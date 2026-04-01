@@ -1,0 +1,19 @@
+{
+  "name": "directorist-elementor",
+  "version": "0.1.0",
+  "description": "Directorist Elementor integration plugin",
+  "main": "directorist-elementor.php",
+  "scripts": {
+    "start": "wp-scripts start",
+    "build": "wp-scripts build",
+    "format": "wp-scripts format src --ignore-path .gitignore",
+    "lint:js": "wp-scripts lint-js src",
+    "translate": "wp i18n make-pot ./ languages/directorist-elementor.pot --exclude=vendor/,node_modules/ --ignore-domain --allow-root",
+    "lint:php": "composer phpcs",
+    "fix:php": "composer phpcbf"
+  },
+  "license": "GPL-2.0-or-later",
+  "devDependencies": {
+    "@wordpress/scripts": "^27.0.0"
+  }
+}

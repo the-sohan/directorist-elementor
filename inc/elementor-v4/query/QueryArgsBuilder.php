@@ -1,0 +1,126 @@
+<?php
+/**
+ * Directorist query arg mapping.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\ElementorV4\Query;
+
+use DirectoristElementor\Traits\Singleton;
+
+class QueryArgsBuilder {
+	use Singleton;
+
+	/**
+	 * Allowed order by values.
+	 *
+	 * @var array<int,string>
+	 */
+	protected array $allowed_orderby_values = [ 'title', 'date', 'rand', 'price' ];
+
+	/**
+	 * Allowed pagination types.
+	 *
+	 * @var array<int,string>
+	 */
+	protected array $allowed_pagination_types = [ 'numbered', 'infinite_scroll' ];
+
+	/**
+	 * Build normalized Directorist query args from Elementor settings.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @return array<string,mixed>
+	 */
+	public function build( array $settings = [] ): array {
+		$directory_type_ids        = $this->to_int_list( $settings['directory_type_ids'] ?? [] );
+		$default_directory_type_id = absint( $settings['default_directory_type_id'] ?? 0 );
+
+		if (
+			$default_directory_type_id > 0 &&
+			! empty( $directory_type_ids ) &&
+			! in_array( $default_directory_type_id, $directory_type_ids, true )
+		) {
+			$default_directory_type_id = (int) $directory_type_ids[0];
+		}
+
+		if ( $default_directory_type_id <= 0 && ! empty( $directory_type_ids ) ) {
+			$default_directory_type_id = (int) $directory_type_ids[0];
+		}
+
+		$view_type = sanitize_key( (string) ( $settings['view_type'] ?? 'grid' ) );
+		$view_type = in_array( $view_type, [ 'grid', 'list', 'map' ], true ) ? $view_type : 'grid';
+
+		$order_by = sanitize_key( (string) ( $settings['order_by'] ?? 'date' ) );
+		$order_by = in_array( $order_by, $this->allowed_orderby_values, true ) ? $order_by : 'date';
+
+		$order = strtoupper( sanitize_key( (string) ( $settings['order'] ?? 'DESC' ) ) );
+		$order = in_array( $order, [ 'ASC', 'DESC' ], true ) ? $order : 'DESC';
+
+		$pagination_type = sanitize_key( (string) ( $settings['pagination_type'] ?? 'numbered' ) );
+		$pagination_type = in_array( $pagination_type, $this->allowed_pagination_types, true ) ? $pagination_type : 'numbered';
+
+		return [
+			'query_mode'            => QueryModeResolver::get_instance()->normalize_query_mode( $settings['query_mode'] ?? 'default' ),
+			'query_type'            => QueryModeResolver::get_instance()->normalize_query_type( $settings['query_type'] ?? 'regular' ),
+			'directory_type_ids'    => $directory_type_ids,
+			'default_directory_type'=> $default_directory_type_id,
+			'view'                  => $view_type,
+			'columns'               => max( 1, absint( $settings['columns'] ?? 3 ) ),
+			'listings_per_page'     => max( 1, absint( $settings['listings_per_page'] ?? 6 ) ),
+			'orderby'               => $order_by,
+			'order'                 => $order,
+			'pagination_type'       => $pagination_type,
+			'featured_only'         => $this->to_bool( $settings['featured_only'] ?? false ),
+			'popular_only'          => $this->to_bool( $settings['popular_only'] ?? false ),
+			'logged_in_user_only'   => $this->to_bool( $settings['logged_in_user_only'] ?? false ),
+			'category'              => $this->to_int_list( $settings['category_ids'] ?? [] ),
+			'location'              => $this->to_int_list( $settings['location_ids'] ?? [] ),
+			'tag'                   => $this->to_int_list( $settings['tag_ids'] ?? [] ),
+			'ids'                   => $this->to_int_list( $settings['listing_ids'] ?? [] ),
+		];
+	}
+
+	/**
+	 * Normalize a bool-like value.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return bool
+	 */
+	protected function to_bool( $value ): bool {
+		if ( is_bool( $value ) ) {
+			return $value;
+		}
+
+		if ( is_numeric( $value ) ) {
+			return (int) $value > 0;
+		}
+
+		if ( is_string( $value ) ) {
+			return in_array( strtolower( trim( $value ) ), [ '1', 'true', 'yes', 'on' ], true );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Normalize integer lists from string or array input.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return array<int,int>
+	 */
+	protected function to_int_list( $value ): array {
+		if ( is_string( $value ) ) {
+			$value = array_filter( array_map( 'trim', explode( ',', $value ) ) );
+		}
+
+		if ( ! is_array( $value ) ) {
+			return [];
+		}
+
+		$values = array_map( 'absint', $value );
+		$values = array_values( array_filter( $values ) );
+
+		return array_values( array_unique( $values ) );
+	}
+}

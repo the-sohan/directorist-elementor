@@ -1,0 +1,163 @@
+<?php
+/**
+ * Main plugin bootstrap class.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\Core;
+
+use DirectoristElementor\ElementorV4\Bootstrap;
+use DirectoristElementor\Services\DirectoristDependencyService;
+use DirectoristElementor\Traits\Singleton;
+
+final class Plugin {
+	use Singleton;
+
+	/**
+	 * Plugin URL.
+	 *
+	 * @var string
+	 */
+	public static string $plugin_url;
+
+	/**
+	 * Plugin path.
+	 *
+	 * @var string
+	 */
+	public static string $plugin_path;
+
+	/**
+	 * Plugin version.
+	 *
+	 * @var string
+	 */
+	public static string $version = '0.1.0';
+
+	/**
+	 * Constructor.
+	 *
+	 * @return void
+	 */
+	protected function __construct() {
+		$this->define_constants();
+		$this->check_requirements();
+		$this->setup_hooks();
+		$this->init_services();
+	}
+
+	/**
+	 * Define plugin constants.
+	 *
+	 * @return void
+	 */
+	protected function define_constants(): void {
+		self::$plugin_path = trailingslashit( dirname( __DIR__, 2 ) );
+		self::$plugin_url  = plugin_dir_url( self::$plugin_path . 'directorist-elementor.php' );
+	}
+
+	/**
+	 * Register generic WordPress/PHP requirement notices.
+	 *
+	 * @return void
+	 */
+	protected function check_requirements(): void {
+		global $wp_version;
+
+		if ( version_compare( $wp_version, '6.5', '<' ) ) {
+			add_action( 'admin_notices', [ $this, 'render_wp_version_notice' ] );
+		}
+
+		if ( version_compare( PHP_VERSION, '8.0', '<' ) ) {
+			add_action( 'admin_notices', [ $this, 'render_php_version_notice' ] );
+		}
+	}
+
+	/**
+	 * Set up hooks.
+	 *
+	 * @return void
+	 */
+	protected function setup_hooks(): void {
+		add_action( 'plugins_loaded', [ $this, 'load_textdomain' ], 1 );
+		add_action( 'plugins_loaded', [ $this, 'boot_integration_services' ], 20 );
+	}
+
+	/**
+	 * Initialize always-on services.
+	 *
+	 * @return void
+	 */
+	protected function init_services(): void {
+		DirectoristDependencyService::get_instance();
+	}
+
+	/**
+	 * Boot integration services once Directorist is active.
+	 *
+	 * @return void
+	 */
+	public function boot_integration_services(): void {
+		if ( ! DirectoristDependencyService::get_instance()->is_directorist_active() ) {
+			return;
+		}
+
+		Bootstrap::get_instance();
+	}
+
+	/**
+	 * Load text domain.
+	 *
+	 * @return void
+	 */
+	public function load_textdomain(): void {
+		load_plugin_textdomain(
+			'directorist-elementor',
+			false,
+			dirname( plugin_basename( self::$plugin_path . 'directorist-elementor.php' ) ) . '/languages'
+		);
+	}
+
+	/**
+	 * Render WordPress version notice.
+	 *
+	 * @return void
+	 */
+	public function render_wp_version_notice(): void {
+		?>
+		<div class="notice notice-error">
+			<p>
+				<?php
+				printf(
+					/* translators: %s: Required WordPress version. */
+					esc_html__( 'Directorist Elementor requires WordPress version %s or higher.', 'directorist-elementor' ),
+					'6.5'
+				);
+				?>
+			</p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render PHP version notice.
+	 *
+	 * @return void
+	 */
+	public function render_php_version_notice(): void {
+		?>
+		<div class="notice notice-error">
+			<p>
+				<?php
+				printf(
+					/* translators: %s: Required PHP version. */
+					esc_html__( 'Directorist Elementor requires PHP version %s or higher.', 'directorist-elementor' ),
+					'8.0'
+				);
+				?>
+			</p>
+		</div>
+		<?php
+	}
+}
