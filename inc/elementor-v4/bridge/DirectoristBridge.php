@@ -149,4 +149,257 @@ class DirectoristBridge {
 
 		return is_array( $fields ) ? $fields : [];
 	}
+
+	/**
+	 * Get listing title.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_title( int $listing_id ): string {
+		return $listing_id > 0 ? (string) get_the_title( $listing_id ) : '';
+	}
+
+	/**
+	 * Get listing permalink.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_permalink( int $listing_id ): string {
+		return $listing_id > 0 ? (string) get_permalink( $listing_id ) : '';
+	}
+
+	/**
+	 * Get listing terms for a taxonomy.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $taxonomy Taxonomy.
+	 * @return array<int,\WP_Term>
+	 */
+	public function get_listing_terms( int $listing_id, string $taxonomy ): array {
+		if ( $listing_id <= 0 || '' === $taxonomy ) {
+			return [];
+		}
+
+		$terms = get_the_terms( $listing_id, $taxonomy );
+
+		if ( is_wp_error( $terms ) || ! is_array( $terms ) ) {
+			return [];
+		}
+
+		return array_values(
+			array_filter(
+				$terms,
+				static fn( $term ) => $term instanceof \WP_Term
+			)
+		);
+	}
+
+	/**
+	 * Get the first location label for a listing.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_location_label( int $listing_id ): string {
+		$terms = $this->get_listing_terms( $listing_id, $this->get_location_taxonomy() );
+
+		return ! empty( $terms[0] ) ? (string) $terms[0]->name : '';
+	}
+
+	/**
+	 * Get the primary category term for a listing.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return \WP_Term|null
+	 */
+	public function get_listing_primary_category( int $listing_id ) {
+		$terms = $this->get_listing_terms( $listing_id, $this->get_category_taxonomy() );
+
+		return $terms[0] ?? null;
+	}
+
+	/**
+	 * Get listing image url with Directorist fallbacks.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $size Image size.
+	 * @return string
+	 */
+	public function get_listing_image_url( int $listing_id, string $size = 'full' ): string {
+		if ( $listing_id <= 0 ) {
+			return '';
+		}
+
+		$image_id = 0;
+
+		if ( function_exists( 'directorist_get_listing_preview_image' ) ) {
+			$preview_candidates = array_filter( (array) directorist_get_listing_preview_image( $listing_id ), 'is_numeric' );
+			$image_id           = ! empty( $preview_candidates ) ? (int) reset( $preview_candidates ) : 0;
+		}
+
+		if ( $image_id <= 0 && function_exists( 'directorist_get_listing_gallery_images' ) ) {
+			$gallery_candidates = array_filter( (array) directorist_get_listing_gallery_images( $listing_id ), 'is_numeric' );
+			$image_id           = ! empty( $gallery_candidates ) ? (int) reset( $gallery_candidates ) : 0;
+		}
+
+		if ( $image_id <= 0 ) {
+			$image_id = get_post_thumbnail_id( $listing_id );
+		}
+
+		if ( $image_id > 0 ) {
+			$image_url = wp_get_attachment_image_url( $image_id, $size );
+
+			if ( is_string( $image_url ) && '' !== $image_url ) {
+				return $image_url;
+			}
+		}
+
+		if ( class_exists( '\\Directorist\\Helper' ) ) {
+			return (string) \Directorist\Helper::default_preview_image_src( $this->get_listing_directory_type_id( $listing_id ) );
+		}
+
+		return '';
+	}
+
+	/**
+	 * Get recent listing options for editor preview selectors.
+	 *
+	 * @param int $limit Max number of listings.
+	 * @return array<int,string>
+	 */
+	public function get_recent_listing_options( int $limit = 20 ): array {
+		$query = new \WP_Query(
+			[
+				'post_type'              => $this->get_listing_post_type(),
+				'post_status'            => 'publish',
+				'posts_per_page'         => max( 1, $limit ),
+				'orderby'                => 'date',
+				'order'                  => 'DESC',
+				'fields'                 => 'ids',
+				'ignore_sticky_posts'    => true,
+				'no_found_rows'          => true,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+			]
+		);
+
+		$options = [];
+
+		foreach ( (array) $query->posts as $listing_id ) {
+			$listing_id = absint( $listing_id );
+
+			if ( $listing_id <= 0 ) {
+				continue;
+			}
+
+			$options[ $listing_id ] = $this->get_listing_title( $listing_id );
+		}
+
+		return $options;
+	}
+
+	/**
+	 * Resolve a single preview listing id for editor rendering.
+	 *
+	 * @return int
+	 */
+	public function get_default_preview_listing_id(): int {
+		$options = $this->get_recent_listing_options( 1 );
+		$ids     = array_keys( $options );
+
+		return ! empty( $ids[0] ) ? absint( $ids[0] ) : 0;
+	}
+
+	/**
+	 * Check whether a preset widget is enabled for a listing directory type.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $widget_name Widget name.
+	 * @return bool
+	 */
+	public function is_preset_widget_allowed( int $listing_id, string $widget_name ): bool {
+		$widget_name = sanitize_key( $widget_name );
+
+		if ( $listing_id <= 0 || '' === $widget_name ) {
+			return false;
+		}
+
+		$directory_type_id = $this->get_listing_directory_type_id( $listing_id );
+
+		if ( $directory_type_id <= 0 ) {
+			return true;
+		}
+
+		$submission_form_fields = $this->get_submission_form_fields( $directory_type_id );
+		$fields                 = is_array( $submission_form_fields['fields'] ?? null )
+			? (array) $submission_form_fields['fields']
+			: ( is_array( $submission_form_fields ) ? $submission_form_fields : [] );
+
+		if ( empty( $fields ) ) {
+			return true;
+		}
+
+		foreach ( $fields as $field_data ) {
+			if ( ! is_array( $field_data ) ) {
+				continue;
+			}
+
+			if ( 'preset' !== (string) ( $field_data['widget_group'] ?? '' ) ) {
+				continue;
+			}
+
+			if ( $widget_name === sanitize_key( (string) ( $field_data['widget_name'] ?? '' ) ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Get a Directorist single listing model instance for a listing id.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return \Directorist\Directorist_Single_Listing|null
+	 */
+	public function get_single_listing_instance( int $listing_id = 0 ) {
+		if ( ! class_exists( '\\Directorist\\Directorist_Single_Listing' ) ) {
+			return null;
+		}
+
+		$listing = \Directorist\Directorist_Single_Listing::instance( $listing_id );
+
+		if ( ! ( $listing instanceof \Directorist\Directorist_Single_Listing ) ) {
+			return null;
+		}
+
+		if ( $listing_id > 0 && (int) $listing->id !== $listing_id && method_exists( $listing, 'prepare_data' ) ) {
+			$listing->id = $listing_id;
+			$listing->prepare_data();
+		}
+
+		return $listing;
+	}
+
+	/**
+	 * Render a Directorist single field template.
+	 *
+	 * @param int                 $listing_id Listing id.
+	 * @param array<string,mixed> $field_data Field config.
+	 * @return string
+	 */
+	public function render_single_listing_field( int $listing_id, array $field_data ): string {
+		$listing = $this->get_single_listing_instance( $listing_id );
+
+		if ( ! $listing ) {
+			return '';
+		}
+
+		ob_start();
+		$listing->field_template( $field_data );
+
+		return trim( (string) ob_get_clean() );
+	}
 }

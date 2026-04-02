@@ -33,20 +33,25 @@ class RenderContext {
 	 * @param array  $query_args Query args.
 	 * @param string $active_view Active view.
 	 * @param int    $active_directory Active directory type id.
+	 * @param array  $extra_context Additional loop runtime state.
 	 * @return array<string,mixed>
 	 */
 	public function push_loop_context(
 		string $instance_id,
 		array $query_args = [],
 		string $active_view = 'grid',
-		int $active_directory = 0
+		int $active_directory = 0,
+		array $extra_context = []
 	): array {
-		$context = [
+		$context = array_merge(
+			[
 			'instance_id'       => sanitize_key( $instance_id ),
 			'query_args'        => $query_args,
 			'active_view'       => in_array( $active_view, [ 'grid', 'list', 'map' ], true ) ? $active_view : 'grid',
 			'active_directory'  => max( 0, $active_directory ),
-		];
+			],
+			$extra_context
+		);
 
 		$this->loop_context_stack[] = $context;
 

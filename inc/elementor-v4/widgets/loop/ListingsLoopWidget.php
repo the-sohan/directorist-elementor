@@ -8,14 +8,16 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Loop;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\Composition\StructureDefaults;
 use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Query\ListingsQueryService;
-use DirectoristElementor\ElementorV4\Widgets\Base\AbstractDirectoristWidget;
+use DirectoristElementor\ElementorV4\Widgets\Base\AbstractDirectoristNestedWidget;
 use Elementor\Controls_Manager;
+use Elementor\Plugin as ElementorPlugin;
 
-class ListingsLoopWidget extends AbstractDirectoristWidget {
+class ListingsLoopWidget extends AbstractDirectoristNestedWidget {
 
 	/**
 	 * Get widget slug.
@@ -54,6 +56,71 @@ class ListingsLoopWidget extends AbstractDirectoristWidget {
 	}
 
 	/**
+	 * Resolve child elements for loop composition.
+	 *
+	 * The loop owns a single internal slot container. This override keeps runtime
+	 * compatibility with saved data that may contain direct widget children.
+	 *
+	 * @param array<string,mixed> $element_data Child element data.
+	 * @return \Elementor\Element_Base|\Elementor\Widget_Base|null
+	 */
+	protected function _get_default_child_type( array $element_data ) {
+		$element_type = (string) ( $element_data['elType'] ?? '' );
+		$widget_type  = (string) ( $element_data['widgetType'] ?? '' );
+
+		if ( '' !== $element_type ) {
+			$element = ElementorPlugin::$instance->elements_manager->get_element_types( $element_type );
+
+			if ( $element ) {
+				return $element;
+			}
+		}
+
+		if ( '' !== $widget_type ) {
+			return ElementorPlugin::$instance->widgets_manager->get_widget_types( $widget_type );
+		}
+
+		return null;
+	}
+
+	/**
+	 * Get default nested children.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function get_default_children_elements() {
+		return StructureDefaults::get_instance()->get_default_loop_children_elements();
+	}
+
+	/**
+	 * Get repeater title key.
+	 *
+	 * @return string
+	 */
+	protected function get_default_repeater_title_setting_key() {
+		return 'label';
+	}
+
+	/**
+	 * Get default child title.
+	 *
+	 * @return string
+	 */
+	protected function get_default_children_title() {
+		/* translators: %d: Content area number. */
+		return esc_html__( 'Loop Content #%d', 'directorist-elementor' );
+	}
+
+	/**
+	 * Get child placeholder selector.
+	 *
+	 * @return string
+	 */
+	protected function get_default_children_placeholder_selector() {
+		return '.directorist-elementor-loop__inner';
+	}
+
+	/**
 	 * Register widget controls.
 	 *
 	 * @return void
@@ -61,6 +128,7 @@ class ListingsLoopWidget extends AbstractDirectoristWidget {
 	protected function register_widget_controls(): void {
 		$directory_options     = DirectoristBridge::get_instance()->get_directory_options();
 		$directory_options_all = DirectoristBridge::get_instance()->get_directory_options( true );
+		$listing_options       = DirectoristBridge::get_instance()->get_recent_listing_options( 50 );
 
 		$this->start_controls_section(
 			'section_loop_content',
@@ -94,6 +162,21 @@ class ListingsLoopWidget extends AbstractDirectoristWidget {
 				],
 				'condition' => [
 					'query_mode' => 'custom',
+				],
+			]
+		);
+
+		$this->add_control(
+			'listing_ids',
+			[
+				'label'       => __( 'Listings', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT2,
+				'multiple'    => true,
+				'label_block' => true,
+				'options'     => $listing_options,
+				'condition'   => [
+					'query_mode' => 'custom',
+					'query_type' => 'selective',
 				],
 			]
 		);
@@ -150,6 +233,69 @@ class ListingsLoopWidget extends AbstractDirectoristWidget {
 		);
 
 		$this->add_control(
+			'order_by',
+			[
+				'label'   => __( 'Order By', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'date',
+				'options' => [
+					'date'  => __( 'Date', 'directorist-elementor' ),
+					'title' => __( 'Title', 'directorist-elementor' ),
+					'rand'  => __( 'Random', 'directorist-elementor' ),
+				],
+			]
+		);
+
+		$this->add_control(
+			'order',
+			[
+				'label'   => __( 'Order', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'DESC',
+				'options' => [
+					'DESC' => __( 'Descending', 'directorist-elementor' ),
+					'ASC'  => __( 'Ascending', 'directorist-elementor' ),
+				],
+			]
+		);
+
+		$this->add_control(
+			'columns',
+			[
+				'label'   => __( 'Grid Columns', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => '3',
+				'options' => [
+					'1' => '1',
+					'2' => '2',
+					'3' => '3',
+					'4' => '4',
+				],
+			]
+		);
+
+		$this->add_control(
+			'card_gap',
+			[
+				'label'   => __( 'Card Gap', 'directorist-elementor' ),
+				'type'    => Controls_Manager::NUMBER,
+				'default' => 20,
+				'min'     => 0,
+			]
+		);
+
+		$this->add_control(
+			'empty_state_message',
+			[
+				'label'       => __( 'Empty State Message', 'directorist-elementor' ),
+				'type'        => Controls_Manager::TEXTAREA,
+				'default'     => __( 'No listings matched the current settings.', 'directorist-elementor' ),
+				'rows'        => 2,
+				'placeholder' => __( 'No listings matched the current settings.', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
 			'active_directory_type_id',
 			[
 				'label'   => __( 'Preview Directory', 'directorist-elementor' ),
@@ -173,6 +319,19 @@ class ListingsLoopWidget extends AbstractDirectoristWidget {
 			]
 		);
 
+		$this->add_control(
+			'editor_preview_mode',
+			[
+				'label'   => __( 'Editor Preview', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'structure',
+				'options' => [
+					'structure' => __( 'Structure', 'directorist-elementor' ),
+					'results'   => __( 'Results Preview', 'directorist-elementor' ),
+				],
+			]
+		);
+
 		$this->end_controls_section();
 	}
 
@@ -182,83 +341,161 @@ class ListingsLoopWidget extends AbstractDirectoristWidget {
 	 * @return void
 	 */
 	protected function render(): void {
-		$settings           = $this->get_settings_for_display();
-		$query_result       = ListingsQueryService::get_instance()->query_listings( $settings, $this->is_editor_context() ? 3 : null );
-		$directorist_args   = $query_result['query_args'];
-		$instance_id        = InstanceState::get_instance()->normalize_instance_id( 'dgbi-loop-' . $this->get_id() );
-		$active_directory   = $this->is_editor_context()
+		$instance_id      = InstanceState::get_instance()->normalize_instance_id( 'dgbi-loop-' . $this->get_id() );
+		$settings         = $this->get_settings_for_display();
+		$children         = array_values( $this->get_children() );
+		$has_composition  = $this->has_composition_children( $children );
+		$query_result     = ListingsQueryService::get_instance()->query_listings( $settings, $this->is_editor_context() ? 3 : null, $instance_id );
+		$directorist_args = $query_result['query_args'];
+		$active_directory = $this->is_editor_context()
 			? EditorContext::get_instance()->resolve_preview_directory_type_id( $settings )
-			: absint( $directorist_args['default_directory_type'] ?? 0 );
-		$active_view        = $this->is_editor_context()
+			: absint( $query_result['active_directory_type_id'] ?? $directorist_args['default_directory_type'] ?? 0 );
+		$active_view      = $this->is_editor_context()
 			? EditorContext::get_instance()->resolve_preview_view_type( $settings )
-			: (string) ( $directorist_args['view'] ?? 'grid' );
-		$root_attributes    = InstanceState::get_instance()->build_widget_root_attributes(
+			: (string) ( $query_result['active_view'] ?? $directorist_args['view'] ?? 'grid' );
+		$listing_ids      = array_values( array_map( 'absint', (array) ( $query_result['ids'] ?? [] ) ) );
+		$total            = (int) ( $query_result['total'] ?? 0 );
+		$max_pages        = (int) ( $query_result['max_pages'] ?? 1 );
+		$empty_message    = trim( (string) ( $settings['empty_state_message'] ?? '' ) );
+		$empty_message    = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
+		$data_atts        = is_array( $query_result['data_atts'] ?? null ) ? (array) $query_result['data_atts'] : [];
+		$editor_preview_mode = $this->is_editor_context()
+			? $this->resolve_editor_preview_mode( $settings )
+			: '';
+		$root_attributes  = InstanceState::get_instance()->build_widget_root_attributes(
 			$instance_id,
 			'listings-loop',
 			[
-				'class' => 'directorist-elementor-loop directorist-elementor-loop--' . sanitize_html_class( $active_view ),
+				'class'               => [
+					'directorist-elementor-loop',
+					'directorist-elementor-loop--' . sanitize_html_class( $active_view ),
+				],
+				'style'               => $this->build_loop_style( $settings, $active_view ),
+				'data-atts'           => ! empty( $data_atts ) ? wp_json_encode( $data_atts ) : null,
+				'data-dgbi-view'      => $active_view,
+				'data-dgbi-directory' => (string) $active_directory,
+				'data-pagination-type'=> (string) ( $directorist_args['pagination_type'] ?? 'numbered' ),
+				'data-listings-count' => (string) count( $listing_ids ),
 			]
 		);
-		$listing_ids        = (array) ( $query_result['ids'] ?? [] );
-		$total              = (int) ( $query_result['total'] ?? 0 );
 
-		RenderContext::get_instance()->push_loop_context( $instance_id, $directorist_args, $active_view, $active_directory );
+		RenderContext::get_instance()->push_loop_context(
+			$instance_id,
+			$directorist_args,
+			$active_view,
+			$active_directory,
+			[
+				'controller'      => $query_result['controller'] ?? null,
+				'data_atts'       => $data_atts,
+				'query_state'     => is_array( $query_result['query_state'] ?? null ) ? (array) $query_result['query_state'] : [],
+				'listing_ids'    => $listing_ids,
+				'total'          => $total,
+				'max_pages'      => $max_pages,
+				'current_page'   => (int) ( $query_result['current_page'] ?? 1 ),
+				'empty_message'  => $empty_message,
+				'pagination_type'=> (string) ( $directorist_args['pagination_type'] ?? 'numbered' ),
+				'listings_columns' => (int) ( $directorist_args['columns'] ?? 3 ),
+				'directory_type_ids' => array_values( array_map( 'absint', (array) ( $directorist_args['directory_type_ids'] ?? [] ) ) ),
+				'default_directory_type_id' => $active_directory,
+				'editor_preview_mode' => $editor_preview_mode,
+			]
+		);
 
 		try {
 			echo '<div ' . $this->format_html_attributes( $root_attributes ) . '>';
 
-			if ( empty( $listing_ids ) ) {
-				echo wp_kses_post(
-					$this->render_placeholder(
-						__( 'Listings Loop', 'directorist-elementor' ),
-						__( 'No listings matched the current settings.', 'directorist-elementor' ),
-						__( 'The query service is wired and ready for the next composition phase.', 'directorist-elementor' )
+			if ( $this->is_editor_context() ) {
+				printf(
+					'<div class="directorist-elementor-loop__state"><p class="directorist-elementor-loop__state-title">%1$s</p><p>%2$s</p><p class="directorist-elementor-loop__state-meta">%3$s</p></div>',
+					esc_html__( 'Listings Loop', 'directorist-elementor' ),
+					esc_html(
+						'results' === $editor_preview_mode
+							? __( 'Previewing repeated loop results. Switch Editor Preview back to Structure when you want to edit the branch canvases directly.', 'directorist-elementor' )
+							: __( 'Use the loop canvas to add child widgets. The internal slot container is handled automatically so inserted widgets still use native Elementor controls and styles.', 'directorist-elementor' )
+					),
+					esc_html(
+						sprintf(
+							/* translators: 1: listing count, 2: active view, 3: page count. */
+							__( '%1$d preview listings resolved, active view: %2$s, total pages: %3$d.', 'directorist-elementor' ),
+							$total,
+							$active_view,
+							max( 1, $max_pages )
+						)
 					)
 				);
-				echo '</div>';
-
-				return;
 			}
 
-			printf(
-				'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">%1$s</p><p>%2$s</p><p class="directorist-elementor-placeholder__meta">%3$s</p></div>',
-				esc_html__( 'Listings Loop', 'directorist-elementor' ),
-				esc_html__( 'Phase 0 scaffold: query, instance state, and runtime context are active.', 'directorist-elementor' ),
-				esc_html(
-					sprintf(
-						/* translators: 1: listing count, 2: active view. */
-						__( '%1$d listings resolved, active view: %2$s.', 'directorist-elementor' ),
-						$total,
-						$active_view
-					)
-				)
-			);
+			echo '<div class="directorist-elementor-loop__inner">';
 
-			echo '<ul class="directorist-elementor-loop-list">';
-
-			foreach ( $listing_ids as $index => $listing_id ) {
-				$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
-				$directory_label   = DirectoristBridge::get_instance()->get_directory_label( $directory_type_id );
-				$permalink         = get_permalink( $listing_id );
-
-				RenderContext::get_instance()->push_listing_context( $listing_id, $index, $directory_type_id );
-
-				try {
-					printf(
-						'<li class="directorist-elementor-loop-list__item"><a href="%1$s">%2$s</a>%3$s</li>',
-						esc_url( $permalink ?: '#' ),
-						esc_html( get_the_title( $listing_id ) ?: sprintf( __( 'Listing #%d', 'directorist-elementor' ), $listing_id ) ),
-						'' !== $directory_label ? ' <span class="directorist-elementor-placeholder__meta">(' . esc_html( $directory_label ) . ')</span>' : ''
-					);
-				} finally {
-					RenderContext::get_instance()->pop_listing_context();
+			foreach ( $children as $child ) {
+				if ( is_object( $child ) && method_exists( $child, 'print_element' ) ) {
+					$child->print_element();
 				}
 			}
 
-			echo '</ul>';
+			if ( ! $has_composition ) {
+				echo wp_kses_post(
+					$this->render_placeholder(
+						__( 'Loop Content Missing', 'directorist-elementor' ),
+						__( 'Add child widgets directly inside Listings Loop. Insert Listing Card Template where repeated listings should appear.', 'directorist-elementor' )
+					)
+				);
+			}
+
+			echo '</div>';
 			echo '</div>';
 		} finally {
 			RenderContext::get_instance()->pop_loop_context();
 		}
+	}
+
+	/**
+	 * Build CSS custom properties for the loop wrapper.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param string              $active_view Active view.
+	 * @return string
+	 */
+	protected function build_loop_style( array $settings, string $active_view ): string {
+		$columns = 'grid' === $active_view ? max( 1, min( 4, absint( $settings['columns'] ?? 3 ) ) ) : 1;
+		$gap     = max( 0, absint( $settings['card_gap'] ?? 20 ) );
+
+		return sprintf(
+			'--dgbi-loop-columns:%1$d;--dgbi-loop-gap:%2$dpx;',
+			$columns,
+			$gap
+		);
+	}
+
+	/**
+	 * Resolve the editor rendering mode.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @return string
+	 */
+	protected function resolve_editor_preview_mode( array $settings ): string {
+		$preview_mode = sanitize_key( (string) ( $settings['editor_preview_mode'] ?? 'structure' ) );
+
+		return in_array( $preview_mode, [ 'structure', 'results' ], true ) ? $preview_mode : 'structure';
+	}
+
+	/**
+	 * Editor template for nested host behavior.
+	 *
+	 * @return void
+	 */
+	protected function content_template() {
+		?>
+		<#
+		const previewView = settings.active_view_type || settings.view_type || 'grid';
+		#>
+		<div class="directorist-elementor-loop directorist-elementor-loop--{{ previewView }}">
+			<div class="directorist-elementor-loop__state">
+				<p class="directorist-elementor-loop__state-title"><?php echo esc_html__( 'Listings Loop', 'directorist-elementor' ); ?></p>
+				<p><?php echo esc_html__( 'Add child widgets through the loop canvas. Listings Loop routes insertion into its internal slot automatically.', 'directorist-elementor' ); ?></p>
+			</div>
+			<div class="directorist-elementor-loop__inner"></div>
+		</div>
+		<?php
 	}
 }

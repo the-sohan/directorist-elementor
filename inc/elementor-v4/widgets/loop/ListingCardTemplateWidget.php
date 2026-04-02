@@ -7,18 +7,19 @@
 
 namespace DirectoristElementor\ElementorV4\Widgets\Loop;
 
+use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\Composition\BranchResolver;
 use DirectoristElementor\ElementorV4\Composition\StructureDefaults;
 use DirectoristElementor\ElementorV4\Composition\StructureSerializer;
 use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
+use DirectoristElementor\ElementorV4\Widgets\Base\AbstractDirectoristNestedWidget;
 use Elementor\Controls_Manager;
-use Elementor\Modules\NestedElements\Base\Widget_Nested_Base;
 use Elementor\Modules\NestedElements\Controls\Control_Nested_Repeater;
 use Elementor\Repeater;
 
-class ListingCardTemplateWidget extends Widget_Nested_Base {
+class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 
 	/**
 	 * Get widget slug.
@@ -45,15 +46,6 @@ class ListingCardTemplateWidget extends Widget_Nested_Base {
 	 */
 	public function get_icon(): string {
 		return 'eicon-nested-tabs';
-	}
-
-	/**
-	 * Get categories.
-	 *
-	 * @return array<int,string>
-	 */
-	public function get_categories(): array {
-		return [ \DirectoristElementor\ElementorV4\CategoryRegistrar::CATEGORY_SLUG ];
 	}
 
 	/**
@@ -99,7 +91,33 @@ class ListingCardTemplateWidget extends Widget_Nested_Base {
 	 * @return string
 	 */
 	protected function get_default_children_placeholder_selector() {
-		return '.directorist-elementor-card-template__content';
+		return '.directorist-elementor-card-template__branches';
+	}
+
+	/**
+	 * Get child container placeholder selector.
+	 *
+	 * @return string
+	 */
+	protected function get_default_children_container_placeholder_selector() {
+		return '.directorist-elementor-card-template__branch-canvas';
+	}
+
+	/**
+	 * Initial config for improved nested repeaters.
+	 *
+	 * @return array<string,mixed>
+	 */
+	protected function get_initial_config(): array {
+		return array_merge(
+			parent::get_initial_config(),
+			[
+				'support_improved_repeaters' => true,
+				'target_container'           => [ '.directorist-elementor-card-template__branches' ],
+				'node'                       => 'div',
+				'is_interlaced'             => true,
+			]
+		);
 	}
 
 	/**
@@ -119,7 +137,7 @@ class ListingCardTemplateWidget extends Widget_Nested_Base {
 			'template_status',
 			[
 				'type'            => Controls_Manager::RAW_HTML,
-				'raw'             => esc_html__( 'This nested widget owns directory/view composition branches. Child containers are the branch trees.', 'directorist-elementor' ),
+				'raw'             => esc_html__( 'This widget is the loop composition slot. Insert field widgets inside each branch canvas.', 'directorist-elementor' ),
 				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
 			]
 		);
@@ -151,7 +169,7 @@ class ListingCardTemplateWidget extends Widget_Nested_Base {
 				'label'   => __( 'Directory', 'directorist-elementor' ),
 				'type'    => Controls_Manager::SELECT,
 				'default' => '0',
-				'options' => \DirectoristElementor\ElementorV4\Bridge\DirectoristBridge::get_instance()->get_directory_options( true ),
+				'options' => DirectoristBridge::get_instance()->get_directory_options( true ),
 			]
 		);
 
@@ -182,6 +200,49 @@ class ListingCardTemplateWidget extends Widget_Nested_Base {
 		);
 
 		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_preview',
+			[
+				'label' => __( 'Preview', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'active_directory_type_id',
+			[
+				'label'   => __( 'Preview Directory', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 0,
+				'options' => DirectoristBridge::get_instance()->get_directory_options( true ),
+			]
+		);
+
+		$this->add_control(
+			'active_view_type',
+			[
+				'label'   => __( 'Preview View', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'grid',
+				'options' => [
+					'grid' => __( 'Grid', 'directorist-elementor' ),
+					'list' => __( 'List', 'directorist-elementor' ),
+					'map'  => __( 'Map', 'directorist-elementor' ),
+				],
+			]
+		);
+
+		$this->add_control(
+			'preview_listing_id',
+			[
+				'label'       => __( 'Preview Listing', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT2,
+				'label_block' => true,
+				'options'     => DirectoristBridge::get_instance()->get_recent_listing_options( 30 ),
+			]
+		);
+
+		$this->end_controls_section();
 	}
 
 	/**
@@ -190,59 +251,437 @@ class ListingCardTemplateWidget extends Widget_Nested_Base {
 	 * @return void
 	 */
 	protected function render() {
-		$settings      = $this->get_settings_for_display();
-		$children      = $this->get_children();
-		$branches      = StructureSerializer::get_instance()->normalize_branches( $settings['branches'] ?? [] );
-		$loop_context  = RenderContext::get_instance()->current_loop_context();
-		$active_view   = ! empty( $loop_context['active_view'] )
-			? (string) $loop_context['active_view']
-			: EditorContext::get_instance()->resolve_preview_view_type( $settings );
-		$active_dir    = ! empty( $loop_context['active_directory'] )
-			? absint( $loop_context['active_directory'] )
-			: EditorContext::get_instance()->resolve_preview_directory_type_id( $settings );
-		$selected      = BranchResolver::get_instance()->resolve( $branches, $active_dir, $active_view );
-		$selected_idx  = isset( $selected['_index'] ) ? (int) $selected['_index'] : 0;
-		$instance_id   = InstanceState::get_instance()->normalize_instance_id( 'dgbi-card-template-' . $this->get_id() );
-		$attributes    = InstanceState::get_instance()->build_widget_root_attributes(
+		$settings                  = $this->get_settings_for_display();
+		$children                  = array_values( $this->get_children() );
+		$branches                  = StructureSerializer::get_instance()->normalize_branches( $settings['branches'] ?? [] );
+		$loop_context              = RenderContext::get_instance()->current_loop_context();
+		$listing_context           = RenderContext::get_instance()->current_listing_context();
+		$has_runtime_context       = ! empty( $loop_context ) || ! empty( $listing_context );
+		$editor_results_preview    = $this->should_render_results_preview_in_editor( $loop_context );
+
+		if ( $this->is_editor_context() && ! $editor_results_preview ) {
+			$this->render_editor_composition( $children, $branches, $settings );
+
+			return;
+		}
+
+		if ( ! $has_runtime_context && ! $this->is_editor_context() ) {
+			return;
+		}
+
+		$selected                  = $this->resolve_selected_branch( $branches, $settings, $loop_context, $listing_context );
+		$selected_idx              = isset( $selected['_index'] ) ? (int) $selected['_index'] : 0;
+		$active_view               = (string) ( $selected['_view'] ?? EditorContext::get_instance()->resolve_preview_view_type( $settings ) );
+		$active_dir                = (int) ( $selected['_directory_type_id'] ?? EditorContext::get_instance()->resolve_preview_directory_type_id( $settings ) );
+		$instance_id               = InstanceState::get_instance()->normalize_instance_id( 'dgbi-card-template-' . $this->get_id() );
+		$attributes                = InstanceState::get_instance()->build_widget_root_attributes(
 			$instance_id,
 			'listing-card-template',
 			[
-				'class' => 'directorist-elementor-card-template',
+				'class'               => [
+					'directorist-elementor-card-template',
+					'directorist-elementor-card-template--' . sanitize_html_class( $active_view ),
+				],
+				'data-dgbi-branch'    => (string) ( $selected['branch_key'] ?? '' ),
+				'data-dgbi-view'      => $active_view,
+				'data-dgbi-directory' => (string) $active_dir,
 			]
 		);
 
-		echo '<div';
+		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
 
-		foreach ( $attributes as $attribute_name => $attribute_value ) {
-			printf( ' %1$s="%2$s"', esc_attr( $attribute_name ), esc_attr( $attribute_value ) );
+		if ( $listing_context ) {
+			$this->render_single_listing_card( $children, $selected );
+		} elseif ( ! empty( $loop_context ) ) {
+			$this->render_loop_cards( $children, $branches, $settings, $loop_context );
+		} else {
+			$this->render_standalone_preview( $children, $branches, $settings );
 		}
 
-		echo '>';
+		echo '</div>';
+	}
 
-		if ( EditorContext::get_instance()->is_editor_request() ) {
-			printf(
-				'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">%1$s</p><p class="directorist-elementor-placeholder__meta">%2$s</p></div>',
-				esc_html__( 'Active Branch', 'directorist-elementor' ),
-				esc_html(
-					sprintf(
-						/* translators: 1: branch label, 2: active view. */
-						__( '%1$s selected for %2$s view.', 'directorist-elementor' ),
-						(string) ( $selected['label'] ?? __( 'Default branch', 'directorist-elementor' ) ),
-						$active_view
-					)
+	/**
+	 * Render editable branch canvases in Elementor editor mode.
+	 *
+	 * @param array<int,mixed>            $children Child elements.
+	 * @param array<int,array<string,mixed>> $branches Branch definitions.
+	 * @param array<string,mixed>         $settings Widget settings.
+	 * @return void
+	 */
+	protected function render_editor_composition( array $children, array $branches, array $settings ): void {
+		$active_view         = EditorContext::get_instance()->resolve_preview_view_type( $settings );
+		$active_directory_id = EditorContext::get_instance()->resolve_preview_directory_type_id( $settings );
+		$preview_listing_id  = $this->resolve_preview_listing_id( $settings );
+		$preview_directory_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $preview_listing_id );
+		$preview_title       = $preview_listing_id > 0
+			? DirectoristBridge::get_instance()->get_listing_title( $preview_listing_id )
+			: __( 'No preview listing selected', 'directorist-elementor' );
+		$instance_id         = InstanceState::get_instance()->normalize_instance_id( 'dgbi-card-template-' . $this->get_id() );
+		$attributes          = InstanceState::get_instance()->build_widget_root_attributes(
+			$instance_id,
+			'listing-card-template',
+			[
+				'class'               => [
+					'directorist-elementor-card-template',
+					'directorist-elementor-card-template--editor',
+					'directorist-elementor-card-template--' . sanitize_html_class( $active_view ),
+				],
+				'data-dgbi-view'      => $active_view,
+				'data-dgbi-directory' => (string) $active_directory_id,
+			]
+		);
+
+		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
+		printf(
+			'<div class="directorist-elementor-card-template__state"><p class="directorist-elementor-card-template__state-title">%1$s</p><p class="directorist-elementor-card-template__state-meta">%2$s</p></div>',
+			esc_html__( 'Listing Card Template', 'directorist-elementor' ),
+			esc_html(
+				sprintf(
+					/* translators: 1: preview listing title, 2: active view. */
+					__( 'Selecting this widget and adding elements targets the active branch automatically. Preview listing: %1$s. Active view: %2$s.', 'directorist-elementor' ),
+					$preview_title,
+					$active_view
+				)
+			)
+		);
+		echo '<div class="directorist-elementor-card-template__branches">';
+
+		if ( $preview_listing_id > 0 ) {
+			RenderContext::get_instance()->push_listing_context( $preview_listing_id, 0, $preview_directory_id );
+		}
+
+		try {
+			foreach ( $branches as $index => $branch ) {
+				$this->render_editor_branch_canvas( $children, $index, $branch );
+			}
+		} finally {
+			if ( $preview_listing_id > 0 ) {
+				RenderContext::get_instance()->pop_listing_context();
+			}
+		}
+
+		echo '</div>';
+		echo '</div>';
+	}
+
+	/**
+	 * Render a single branch canvas in editor mode.
+	 *
+	 * @param array<int,mixed>       $children Child elements.
+	 * @param int                    $index Branch index.
+	 * @param array<string,mixed>    $branch Branch metadata.
+	 * @return void
+	 */
+	protected function render_editor_branch_canvas( array $children, int $index, array $branch ): void {
+		$directory_type_id = absint( $branch['directory_type_id'] ?? 0 );
+		$directory_label   = $directory_type_id > 0
+			? DirectoristBridge::get_instance()->get_directory_label( $directory_type_id )
+			: __( 'All Directories', 'directorist-elementor' );
+		$view_type         = (string) ( $branch['view_type'] ?? 'grid' );
+		$label             = (string) ( $branch['label'] ?? sprintf( __( 'Branch %d', 'directorist-elementor' ), $index + 1 ) );
+
+		echo '<div class="directorist-elementor-card-template__branch">';
+		echo '<div class="directorist-elementor-card-template__branch-header">';
+		printf(
+			'<span class="directorist-elementor-card-template__branch-label">%s</span>',
+			esc_html( $label )
+		);
+		printf(
+			'<span class="directorist-elementor-card-template__branch-meta">%1$s / %2$s</span>',
+			esc_html( $directory_label ),
+			esc_html( ucfirst( $view_type ) )
+		);
+		echo '</div>';
+		echo '<div class="directorist-elementor-card-template__branch-canvas">';
+
+		if ( isset( $children[ $index ] ) && is_object( $children[ $index ] ) ) {
+			$children[ $index ]->print_element();
+		}
+
+		if ( ! isset( $children[ $index ] ) || ! $this->has_composition_content( $children[ $index ] ) ) {
+			echo wp_kses_post(
+				$this->render_placeholder(
+					__( 'Empty Branch', 'directorist-elementor' ),
+					__( 'Insert Directorist field widgets into this branch canvas.', 'directorist-elementor' )
 				)
 			);
 		}
 
-		echo '<div class="directorist-elementor-card-template__content">';
+		echo '</div>';
+		echo '</div>';
+	}
 
-		if ( isset( $children[ $selected_idx ] ) ) {
-			$children[ $selected_idx ]->print_element();
+	/**
+	 * Render a single listing card when listing context is already set.
+	 *
+	 * @param array<int,mixed> $children Child elements.
+	 * @param array<string,mixed> $selected Selected branch metadata.
+	 * @return void
+	 */
+	protected function render_single_listing_card( array $children, array $selected ): void {
+		$selected_idx = isset( $selected['_index'] ) ? (int) $selected['_index'] : 0;
+		$attributes   = [
+			'class'               => 'directorist-elementor-card-template__content',
+			'data-dgbi-branch'    => (string) ( $selected['branch_key'] ?? '' ),
+			'data-dgbi-view'      => (string) ( $selected['_view'] ?? 'grid' ),
+			'data-dgbi-directory' => (string) ( $selected['_directory_type_id'] ?? 0 ),
+		];
+		$selected_child = $children[ $selected_idx ] ?? null;
+
+		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
+
+		if ( is_object( $selected_child ) && $this->has_composition_content( $selected_child ) ) {
+			$selected_child->print_element();
 		} else {
 			echo wp_kses_post( StructureDefaults::get_instance()->get_fallback_card_markup() );
 		}
 
 		echo '</div>';
+	}
+
+	/**
+	 * Render repeated cards at the template position inside Listings Loop.
+	 *
+	 * @param array<int,mixed>       $children Child elements.
+	 * @param array<int,array<string,mixed>> $branches Branch definitions.
+	 * @param array<string,mixed>    $settings Widget settings.
+	 * @param array<string,mixed>    $loop_context Loop context.
+	 * @return void
+	 */
+	protected function render_loop_cards( array $children, array $branches, array $settings, array $loop_context ): void {
+		$listing_ids    = array_values( array_map( 'absint', (array) ( $loop_context['listing_ids'] ?? [] ) ) );
+		$empty_message  = trim( (string) ( $loop_context['empty_message'] ?? '' ) );
+		$empty_message  = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
+
+		if ( empty( $listing_ids ) ) {
+			echo wp_kses_post(
+				$this->render_placeholder(
+					__( 'Listing Card Template', 'directorist-elementor' ),
+					$empty_message,
+					$empty_message
+				)
+			);
+
+			return;
+		}
+
+		echo '<div class="directorist-elementor-loop__cards">';
+
+		foreach ( $listing_ids as $index => $listing_id ) {
+			$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
+
+			RenderContext::get_instance()->push_listing_context( $listing_id, $index, $directory_type_id );
+
+			try {
+				$selected = $this->resolve_selected_branch(
+					$branches,
+					$settings,
+					$loop_context,
+					RenderContext::get_instance()->current_listing_context()
+				);
+
+				echo '<article class="directorist-elementor-loop__item">';
+				$this->render_single_listing_card( $children, $selected );
+				echo '</article>';
+			} finally {
+				RenderContext::get_instance()->pop_listing_context();
+			}
+		}
+
 		echo '</div>';
+	}
+
+	/**
+	 * Render standalone editor preview when used outside loop context.
+	 *
+	 * @param array<int,mixed>            $children Child elements.
+	 * @param array<int,array<string,mixed>> $branches Branch definitions.
+	 * @param array<string,mixed>         $settings Widget settings.
+	 * @return void
+	 */
+	protected function render_standalone_preview( array $children, array $branches, array $settings ): void {
+		$preview_listing_id   = $this->resolve_preview_listing_id( $settings );
+		$preview_directory_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $preview_listing_id );
+		$preview_title        = $preview_listing_id > 0
+			? DirectoristBridge::get_instance()->get_listing_title( $preview_listing_id )
+			: __( 'No preview listing selected', 'directorist-elementor' );
+
+		if ( $preview_listing_id > 0 ) {
+			RenderContext::get_instance()->push_listing_context( $preview_listing_id, 0, $preview_directory_id );
+		}
+
+		try {
+			$selected = $this->resolve_selected_branch(
+				$branches,
+				$settings,
+				RenderContext::get_instance()->current_loop_context(),
+				RenderContext::get_instance()->current_listing_context()
+			);
+
+			if ( $this->is_editor_context() ) {
+				printf(
+					'<div class="directorist-elementor-card-template__state"><p class="directorist-elementor-card-template__state-title">%1$s</p><p class="directorist-elementor-card-template__state-meta">%2$s</p></div>',
+					esc_html__( 'Active Branch', 'directorist-elementor' ),
+					esc_html(
+						sprintf(
+							/* translators: 1: branch label, 2: preview listing title. */
+							__( '%1$s. Preview listing: %2$s.', 'directorist-elementor' ),
+							(string) ( $selected['label'] ?? __( 'Default branch', 'directorist-elementor' ) ),
+							$preview_title
+						)
+					)
+				);
+			}
+
+			$this->render_single_listing_card( $children, $selected );
+		} finally {
+			if ( $preview_listing_id > 0 ) {
+				RenderContext::get_instance()->pop_listing_context();
+			}
+		}
+	}
+
+	/**
+	 * Resolve the active branch for the current listing or preview state.
+	 *
+	 * @param array<int,array<string,mixed>> $branches Branch definitions.
+	 * @param array<string,mixed>            $settings Widget settings.
+	 * @param array<string,mixed>            $loop_context Loop context.
+	 * @param array<string,mixed>            $listing_context Listing context.
+	 * @return array<string,mixed>
+	 */
+	protected function resolve_selected_branch(
+		array $branches,
+		array $settings = [],
+		array $loop_context = [],
+		array $listing_context = []
+	): array {
+		$active_view = ! empty( $loop_context['active_view'] )
+			? (string) $loop_context['active_view']
+			: EditorContext::get_instance()->resolve_preview_view_type( $settings );
+		$active_dir  = ! empty( $listing_context['directory_type_id'] )
+			? absint( $listing_context['directory_type_id'] )
+			: (
+				! empty( $loop_context['active_directory'] )
+					? absint( $loop_context['active_directory'] )
+					: EditorContext::get_instance()->resolve_preview_directory_type_id( $settings )
+			);
+		$selected    = BranchResolver::get_instance()->resolve( $branches, $active_dir, $active_view );
+
+		$selected['_view']              = $active_view;
+		$selected['_directory_type_id'] = $active_dir;
+
+		return $selected;
+	}
+
+	/**
+	 * Resolve preview listing id for editor mode.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @return int
+	 */
+	protected function resolve_preview_listing_id( array $settings ): int {
+		$preview_listing_id = absint( $settings['preview_listing_id'] ?? 0 );
+
+		if ( $preview_listing_id > 0 ) {
+			return $preview_listing_id;
+		}
+
+		return DirectoristBridge::get_instance()->get_default_preview_listing_id();
+	}
+
+	/**
+	 * Decide whether the editor should render runtime results instead of branch canvases.
+	 *
+	 * @param array<string,mixed> $loop_context Active loop context.
+	 * @return bool
+	 */
+	protected function should_render_results_preview_in_editor( array $loop_context ): bool {
+		if ( ! $this->is_editor_context() ) {
+			return false;
+		}
+
+		return 'results' === (string) ( $loop_context['editor_preview_mode'] ?? '' );
+	}
+
+	/**
+	 * Template for a newly inserted repeater branch.
+	 *
+	 * @return void
+	 */
+	protected function content_template_single_repeater_item() {
+		?>
+		<#
+		const branchIndex = view.collection.length;
+		const item = data;
+		const branchLabel = item.label || '<?php echo esc_js( __( 'Branch', 'directorist-elementor' ) ); ?> ' + ( branchIndex + 1 );
+		const branchKey = 'directorist-card-branch-' + branchIndex;
+
+		view.addRenderAttribute( branchKey, {
+			'class': [ 'directorist-elementor-card-template__branch' ],
+		}, null, true );
+		#>
+		<div {{{ view.getRenderAttributeString( branchKey ) }}}>
+			<div class="directorist-elementor-card-template__branch-header">
+				<span
+					class="directorist-elementor-card-template__branch-label"
+					data-binding-index="{{ branchIndex + 1 }}"
+					data-binding-type="repeater-item"
+					data-binding-repeater-name="branches"
+					data-binding-setting="label"
+					data-binding-config='{"label":{"editType":"text"}}'
+				>{{{ branchLabel }}}</span>
+				<span class="directorist-elementor-card-template__branch-meta">{{{ item.view_type || 'grid' }}}</span>
+			</div>
+			<div class="directorist-elementor-card-template__branch-canvas"></div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Editor template.
+	 *
+	 * @return void
+	 */
+	protected function content_template() {
+		?>
+		<#
+		const previewView = settings.active_view_type || 'grid';
+		#>
+		<div class="directorist-elementor-card-template directorist-elementor-card-template--{{ previewView }}">
+			<div class="directorist-elementor-card-template__state">
+				<p class="directorist-elementor-card-template__state-title"><?php echo esc_html__( 'Listing Card Template', 'directorist-elementor' ); ?></p>
+				<p class="directorist-elementor-card-template__state-meta"><?php echo esc_html__( 'Each branch below is a real Elementor canvas. Adding elements while this widget is selected targets the active branch automatically.', 'directorist-elementor' ); ?></p>
+			</div>
+			<div class="directorist-elementor-card-template__branches">
+				<# if ( settings['branches'] ) { #>
+					<# _.each( settings['branches'], function( item, index ) {
+						const branchLabel = item.label || '<?php echo esc_js( __( 'Branch', 'directorist-elementor' ) ); ?> ' + ( index + 1 );
+						const branchKey = 'directorist-card-branch-' + index;
+
+						view.addRenderAttribute( branchKey, {
+							'class': [ 'directorist-elementor-card-template__branch' ],
+						} );
+					#>
+						<div {{{ view.getRenderAttributeString( branchKey ) }}}>
+							<div class="directorist-elementor-card-template__branch-header">
+								<span
+									class="directorist-elementor-card-template__branch-label"
+									data-binding-index="{{ index + 1 }}"
+									data-binding-type="repeater-item"
+									data-binding-repeater-name="branches"
+									data-binding-setting="label"
+									data-binding-config='{"label":{"editType":"text"}}'
+								>{{{ branchLabel }}}</span>
+								<span class="directorist-elementor-card-template__branch-meta">{{{ item.view_type || 'grid' }}}</span>
+							</div>
+							<div class="directorist-elementor-card-template__branch-canvas"></div>
+						</div>
+					<# } ); #>
+				<# } #>
+			</div>
+		</div>
+		<?php
 	}
 }

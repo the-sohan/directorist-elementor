@@ -91,6 +91,7 @@ final class Plugin {
 	 */
 	protected function init_services(): void {
 		DirectoristDependencyService::get_instance();
+		Bootstrap::get_instance();
 	}
 
 	/**
@@ -99,11 +100,7 @@ final class Plugin {
 	 * @return void
 	 */
 	public function boot_integration_services(): void {
-		if ( ! DirectoristDependencyService::get_instance()->is_directorist_active() ) {
-			return;
-		}
-
-		Bootstrap::get_instance();
+		Bootstrap::get_instance()->maybe_boot();
 	}
 
 	/**

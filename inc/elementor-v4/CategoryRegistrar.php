@@ -26,6 +26,14 @@ class CategoryRegistrar {
 	 */
 	protected function __construct() {
 		add_action( 'elementor/elements/categories_registered', [ $this, 'register_category' ] );
+
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$plugin = \Elementor\Plugin::instance();
+
+			if ( isset( $plugin->elements_manager ) ) {
+				$this->register_category( $plugin->elements_manager );
+			}
+		}
 	}
 
 	/**

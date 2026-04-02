@@ -9,7 +9,6 @@ namespace DirectoristElementor\ElementorV4;
 
 use DirectoristElementor\ElementorV4\Assets\AssetManager;
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
-use DirectoristElementor\ElementorV4\Bridge\GutenbergBlockBridge;
 use DirectoristElementor\ElementorV4\Composition\BranchResolver;
 use DirectoristElementor\ElementorV4\Composition\StructureDefaults;
 use DirectoristElementor\ElementorV4\Composition\StructureSerializer;
@@ -20,6 +19,7 @@ use DirectoristElementor\ElementorV4\Query\ListingsQueryService;
 use DirectoristElementor\ElementorV4\Query\QueryArgsBuilder;
 use DirectoristElementor\ElementorV4\Query\QueryModeResolver;
 use DirectoristElementor\Services\DirectoristDependencyService;
+use DirectoristElementor\Services\ExtensionStatusService;
 use DirectoristElementor\Traits\Singleton;
 
 class Bootstrap {
@@ -40,8 +40,11 @@ class Bootstrap {
 	protected function __construct() {
 		add_action( 'admin_notices', [ $this, 'render_requirement_notice' ] );
 		add_action( 'elementor/loaded', [ $this, 'maybe_boot' ], 20 );
+		add_action( 'elementor/init', [ $this, 'maybe_boot' ], 20 );
 
-		$this->maybe_boot();
+		if ( did_action( 'elementor/init' ) || did_action( 'elementor/loaded' ) ) {
+			$this->maybe_boot();
+		}
 	}
 
 	/**
@@ -57,6 +60,7 @@ class Bootstrap {
 		CategoryRegistrar::get_instance();
 		WidgetRegistrar::get_instance();
 		AssetManager::get_instance();
+		ExtensionStatusService::get_instance();
 		RenderContext::get_instance();
 		EditorContext::get_instance();
 		InstanceState::get_instance();
@@ -67,7 +71,6 @@ class Bootstrap {
 		StructureSerializer::get_instance();
 		BranchResolver::get_instance();
 		DirectoristBridge::get_instance();
-		GutenbergBlockBridge::get_instance();
 
 		$this->booted = true;
 

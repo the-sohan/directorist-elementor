@@ -7,7 +7,9 @@
 
 namespace DirectoristElementor\ElementorV4\Assets;
 
+use DirectoristElementor\Core\Plugin;
 use DirectoristElementor\Traits\Singleton;
+use Elementor\Plugin as ElementorPlugin;
 
 class EditorAssetManager {
 	use Singleton;
@@ -18,7 +20,43 @@ class EditorAssetManager {
 	 * @return void
 	 */
 	protected function __construct() {
+		add_action( 'elementor/editor/before_enqueue_scripts', [ $this, 'enqueue_nested_editor_scripts' ] );
+		add_action( 'elementor/editor/after_enqueue_scripts', [ $this, 'enqueue_editor_scripts' ] );
 		add_action( 'elementor/editor/after_enqueue_styles', [ $this, 'enqueue_editor_styles' ] );
+	}
+
+	/**
+	 * Enqueue nested-elements editor bindings before Elementor bootstraps canvas views.
+	 *
+	 * @return void
+	 */
+	public function enqueue_nested_editor_scripts(): void {
+		if ( ! ElementorPlugin::$instance->experiments->is_feature_active( 'nested-elements', true ) ) {
+			return;
+		}
+
+		wp_enqueue_script(
+			'directorist-elementor-v4-nested-editor',
+			Plugin::$plugin_url . 'assets/js/directorist-nested-editor.js',
+			[ 'jquery', 'elementor-editor', 'nested-elements' ],
+			Plugin::$version,
+			true
+		);
+	}
+
+	/**
+	 * Enqueue editor-only behavior for context-aware widget availability.
+	 *
+	 * @return void
+	 */
+	public function enqueue_editor_scripts(): void {
+		wp_enqueue_script(
+			'directorist-elementor-v4-editor',
+			Plugin::$plugin_url . 'assets/js/editor-context.js',
+			[ 'jquery', 'elementor-editor' ],
+			Plugin::$version,
+			true
+		);
 	}
 
 	/**
@@ -29,7 +67,7 @@ class EditorAssetManager {
 	public function enqueue_editor_styles(): void {
 		wp_add_inline_style(
 			'elementor-editor',
-			'.directorist-elementor-placeholder{padding:16px;border:1px dashed #9aa3af;border-radius:6px;background:#fff}.directorist-elementor-placeholder__title{margin:0 0 8px;font-weight:600}.directorist-elementor-placeholder__meta{margin:8px 0 0;color:#6b7280;font-size:12px}.directorist-elementor-loop-list{margin:12px 0 0;padding:0;list-style:none}.directorist-elementor-loop-list__item{padding:10px 12px;border:1px solid #e5e7eb;border-radius:4px}.directorist-elementor-card-template{padding:12px;border:1px dashed #d1d5db;border-radius:6px;background:#fcfcfd}'
+			AssetManager::get_inline_styles()
 		);
 	}
 }

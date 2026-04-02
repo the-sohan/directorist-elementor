@@ -44,14 +44,27 @@ class Compatibility {
 			return false;
 		}
 
-		$nested_tabs_path = defined( 'ELEMENTOR_PATH' )
-			? trailingslashit( ELEMENTOR_PATH ) . 'modules/nested-tabs/widgets/nested-tabs.php'
-			: '';
+		if ( 0 === did_action( 'elementor/loaded' ) ) {
+			return false;
+		}
 
-		return class_exists( '\\Elementor\\Modules\\NestedElements\\Base\\Widget_Nested_Base' )
-			&& class_exists( '\\Elementor\\Modules\\NestedElements\\Controls\\Control_Nested_Repeater' )
-			&& '' !== $nested_tabs_path
-			&& file_exists( $nested_tabs_path );
+		if ( ! class_exists( '\\Elementor\\Widget_Base' ) || ! class_exists( '\\Elementor\\Controls_Manager' ) ) {
+			return false;
+		}
+
+		$required_files = [
+			defined( 'ELEMENTOR_PATH' ) ? trailingslashit( ELEMENTOR_PATH ) . 'modules/nested-elements/base/widget-nested-base.php' : '',
+			defined( 'ELEMENTOR_PATH' ) ? trailingslashit( ELEMENTOR_PATH ) . 'modules/nested-elements/controls/control-nested-repeater.php' : '',
+			defined( 'ELEMENTOR_PATH' ) ? trailingslashit( ELEMENTOR_PATH ) . 'modules/nested-tabs/widgets/nested-tabs.php' : '',
+		];
+
+		foreach ( $required_files as $required_file ) {
+			if ( '' === $required_file || ! file_exists( $required_file ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
