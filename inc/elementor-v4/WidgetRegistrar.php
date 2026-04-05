@@ -12,7 +12,6 @@ use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardLocationWid
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardThumbnailWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardTitleWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingCardTemplateWidget;
-use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsLoopWidget;
 use DirectoristElementor\Traits\Singleton;
 
 class WidgetRegistrar {
@@ -47,7 +46,6 @@ class WidgetRegistrar {
 		}
 
 		$widgets = [
-			new ListingsLoopWidget(),
 			new ListingCardTemplateWidget(),
 			new ListingCardThumbnailWidget(),
 			new ListingCardTitleWidget(),

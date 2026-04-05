@@ -68,5 +68,49 @@ class CategoryRegistrar {
 				'icon'  => 'fa fa-plug',
 			]
 		);
+
+		$this->promote_category_to_top( $elements_manager );
+	}
+
+	/**
+	 * Move the Directorist category to the start of Elementor's category registry.
+	 *
+	 * @param object $elements_manager Elementor elements manager.
+	 * @return void
+	 */
+	protected function promote_category_to_top( $elements_manager ): void {
+		if ( ! method_exists( $elements_manager, 'get_categories' ) ) {
+			return;
+		}
+
+		$categories = (array) $elements_manager->get_categories();
+
+		if ( ! isset( $categories[ self::CATEGORY_SLUG ] ) ) {
+			return;
+		}
+
+		$directorist_category = [
+			self::CATEGORY_SLUG => $categories[ self::CATEGORY_SLUG ],
+		];
+
+		unset( $categories[ self::CATEGORY_SLUG ] );
+
+		try {
+			$reflection = new \ReflectionObject( $elements_manager );
+
+			while ( $reflection ) {
+				if ( $reflection->hasProperty( 'categories' ) ) {
+					$property = $reflection->getProperty( 'categories' );
+					$property->setAccessible( true );
+					$property->setValue( $elements_manager, array_merge( $directorist_category, $categories ) );
+
+					return;
+				}
+
+				$reflection = $reflection->getParentClass();
+			}
+		} catch ( \ReflectionException $exception ) {
+			return;
+		}
 	}
 }

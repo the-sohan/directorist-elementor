@@ -24,24 +24,15 @@ class BranchResolver {
 		$branches  = StructureSerializer::get_instance()->normalize_branches( $branches );
 		$view_type = in_array( $view_type, [ 'grid', 'list', 'map' ], true ) ? $view_type : 'grid';
 
-		$candidates = [
-			[ $directory_type_id, $view_type ],
-			[ $directory_type_id, 'grid' ],
-			[ 0, $view_type ],
-			[ 0, 'grid' ],
-		];
-
-		foreach ( $candidates as $candidate ) {
-			foreach ( $branches as $branch ) {
-				if (
-					(int) $branch['directory_type_id'] === (int) $candidate[0]
-					&& (string) $branch['view_type'] === (string) $candidate[1]
-				) {
-					return $branch;
-				}
+		foreach ( $branches as $branch ) {
+			if (
+				(int) $branch['directory_type_id'] === $directory_type_id
+				&& (string) $branch['view_type'] === $view_type
+			) {
+				return $branch;
 			}
 		}
 
-		return $branches[0] ?? [];
+		return [];
 	}
 }

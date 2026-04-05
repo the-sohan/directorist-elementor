@@ -60,15 +60,10 @@ class DirectoristBridge {
 	/**
 	 * Get directory type options for controls.
 	 *
-	 * @param bool $include_all Include "All directories" option.
 	 * @return array<int|string,string>
 	 */
-	public function get_directory_options( bool $include_all = false ): array {
+	public function get_directory_options(): array {
 		$options = [];
-
-		if ( $include_all ) {
-			$options[0] = __( 'All Directories', 'directorist-elementor' );
-		}
 
 		$terms = get_terms(
 			[

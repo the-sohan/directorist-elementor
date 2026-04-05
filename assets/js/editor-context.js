@@ -24,6 +24,20 @@
 	let observer = null;
 	let rafId = null;
 
+	function promoteDirectoristCategory() {
+		document
+			.querySelectorAll( '.elementor-panel-category-directorist-elementor' )
+			.forEach( ( category ) => {
+				const parent = category.parentElement;
+
+				if ( ! parent || parent.firstElementChild === category ) {
+					return;
+				}
+
+				parent.prepend( category );
+			} );
+	}
+
 	function getSelectedContainer() {
 		const elementor = window.elementor;
 		const selection =
@@ -115,6 +129,7 @@
 		} );
 
 		updateCategoryVisibility();
+		promoteDirectoristCategory();
 	}
 
 	function scheduleApply() {

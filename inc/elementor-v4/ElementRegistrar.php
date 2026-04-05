@@ -1,0 +1,42 @@
+<?php
+/**
+ * Elementor element registrar.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\ElementorV4;
+
+use DirectoristElementor\ElementorV4\Elements\Loop\ListingsLoopElement;
+use DirectoristElementor\Traits\Singleton;
+
+class ElementRegistrar {
+	use Singleton;
+
+	/**
+	 * Constructor.
+	 *
+	 * @return void
+	 */
+	protected function __construct() {
+		add_action( 'elementor/elements/elements_registered', [ $this, 'register_elements' ] );
+	}
+
+	/**
+	 * Register custom elements.
+	 *
+	 * @param object $elements_manager Elementor elements manager.
+	 * @return void
+	 */
+	public function register_elements( $elements_manager ): void {
+		if ( ! Compatibility::get_instance()->is_supported() ) {
+			return;
+		}
+
+		if ( ! is_object( $elements_manager ) || ! method_exists( $elements_manager, 'register_element_type' ) ) {
+			return;
+		}
+
+		$elements_manager->register_element_type( new ListingsLoopElement() );
+	}
+}

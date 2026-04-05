@@ -58,6 +58,7 @@ class Bootstrap {
 		}
 
 		CategoryRegistrar::get_instance();
+		ElementRegistrar::get_instance();
 		WidgetRegistrar::get_instance();
 		AssetManager::get_instance();
 		ExtensionStatusService::get_instance();

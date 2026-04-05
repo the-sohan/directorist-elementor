@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4\Assets;
 
+use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\Core\Plugin;
 use DirectoristElementor\Traits\Singleton;
 use Elementor\Plugin as ElementorPlugin;
@@ -35,12 +36,20 @@ class EditorAssetManager {
 			return;
 		}
 
+		$asset_relative_path = 'assets/js/directorist-nested-editor.js';
+
 		wp_enqueue_script(
 			'directorist-elementor-v4-nested-editor',
-			Plugin::$plugin_url . 'assets/js/directorist-nested-editor.js',
+			Plugin::$plugin_url . $asset_relative_path,
 			[ 'jquery', 'elementor-editor', 'nested-elements' ],
-			Plugin::$version,
+			$this->resolve_asset_version( $asset_relative_path ),
 			true
+		);
+
+		wp_add_inline_script(
+			'directorist-elementor-v4-nested-editor',
+			'window.directoristElementorV4Editor = ' . wp_json_encode( $this->get_editor_config() ) . ';',
+			'before'
 		);
 	}
 
@@ -50,12 +59,20 @@ class EditorAssetManager {
 	 * @return void
 	 */
 	public function enqueue_editor_scripts(): void {
+		$asset_relative_path = 'assets/js/editor-context.js';
+
 		wp_enqueue_script(
 			'directorist-elementor-v4-editor',
-			Plugin::$plugin_url . 'assets/js/editor-context.js',
+			Plugin::$plugin_url . $asset_relative_path,
 			[ 'jquery', 'elementor-editor' ],
-			Plugin::$version,
+			$this->resolve_asset_version( $asset_relative_path ),
 			true
+		);
+
+		wp_add_inline_script(
+			'directorist-elementor-v4-editor',
+			'window.directoristElementorV4Editor = window.directoristElementorV4Editor || ' . wp_json_encode( $this->get_editor_config() ) . ';',
+			'before'
 		);
 	}
 
@@ -69,5 +86,48 @@ class EditorAssetManager {
 			'elementor-editor',
 			AssetManager::get_inline_styles()
 		);
+	}
+
+	/**
+	 * Build shared editor config for client-side branch UX.
+	 *
+	 * @return array<string,mixed>
+	 */
+	protected function get_editor_config(): array {
+		return [
+			'directoryOptions' => array_map(
+				'strval',
+				DirectoristBridge::get_instance()->get_directory_options()
+			),
+			'viewLabels'       => [
+				'grid' => __( 'Grid', 'directorist-elementor' ),
+				'list' => __( 'List', 'directorist-elementor' ),
+				'map'  => __( 'Map', 'directorist-elementor' ),
+			],
+			'strings'          => [
+				'directoryFallback'  => __( 'Directory', 'directorist-elementor' ),
+				'cardTemplateTitle'  => __( 'Listing Card Template', 'directorist-elementor' ),
+				'activeBranchPrefix' => __( 'Editing', 'directorist-elementor' ),
+				'editingGridCard'    => __( 'Editing Grid Card', 'directorist-elementor' ),
+				'editingListCard'    => __( 'Editing List Card', 'directorist-elementor' ),
+				'editingMapCard'     => __( 'Editing Map Card', 'directorist-elementor' ),
+			],
+		];
+	}
+
+	/**
+	 * Resolve a stable asset version with local cache busting in development.
+	 *
+	 * @param string $relative_path Asset path relative to the plugin root.
+	 * @return string
+	 */
+	protected function resolve_asset_version( string $relative_path ): string {
+		$asset_path = trailingslashit( Plugin::$plugin_path ) . ltrim( $relative_path, '/\\' );
+
+		if ( file_exists( $asset_path ) ) {
+			return (string) filemtime( $asset_path );
+		}
+
+		return Plugin::$version;
 	}
 }

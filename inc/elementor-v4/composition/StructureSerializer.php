@@ -62,24 +62,4 @@ class StructureSerializer {
 
 		return $normalized;
 	}
-
-	/**
-	 * Build branch registry keyed by branch key.
-	 *
-	 * @param array<string,mixed>           $settings Widget settings.
-	 * @param array<int,array<string,mixed>> $children Child elements.
-	 * @return array<string,array<string,mixed>>
-	 */
-	public function build_branch_registry( array $settings, array $children = [] ): array {
-		$registry = [];
-		$branches = $this->normalize_branches( $settings['branches'] ?? [] );
-
-		foreach ( $branches as $index => $branch ) {
-			$branch['child_index'] = $index;
-			$branch['child_id']    = isset( $children[ $index ]['id'] ) ? sanitize_key( (string) $children[ $index ]['id'] ) : '';
-			$registry[ $branch['branch_key'] ] = $branch;
-		}
-
-		return $registry;
-	}
 }

@@ -1,15 +1,37 @@
 ( function( $, window ) {
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
-	const DIRECTORIST_NESTED_WIDGETS = [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET ];
+	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET ];
 
 	let elementTypesRegistered = false;
 	let panelPatchApplied = false;
 	let retryTimer = 0;
+	let navigatorObserver = null;
+	let navigatorSyncQueued = false;
+	const branchSyncLocks = new Set();
+	const trackedCardTemplateContainers = new Map();
 
 	const registeredElementTypes = {};
 	const viewCache = {};
 	const modelCache = {};
+
+	function getEditorConfig() {
+		const config = window.directoristElementorV4Editor || {};
+
+		return {
+			directoryOptions: config.directoryOptions || {},
+			viewLabels: config.viewLabels || {
+				grid: 'Grid',
+				list: 'List',
+				map: 'Map',
+			},
+			strings: config.strings || {
+				directoryFallback: 'Directory',
+				cardTemplateTitle: 'Listing Card Template',
+				activeBranchPrefix: 'Editing',
+			},
+		};
+	}
 
 	function isDirectoristNestedWidget( widgetType ) {
 		return -1 !== DIRECTORIST_NESTED_WIDGETS.indexOf( widgetType );
@@ -97,6 +119,20 @@
 		}
 
 		return container.model.get( 'widgetType' ) || container.model.get( 'elType' ) || '';
+	}
+
+	function getClosestAncestorWidget( container, widgetType ) {
+		let current = container;
+
+		while ( current ) {
+			if ( widgetType === getContainerType( current ) ) {
+				return current;
+			}
+
+			current = current.parent || null;
+		}
+
+		return null;
 	}
 
 	function getContainerView( container ) {
@@ -194,10 +230,105 @@
 		return undefined === value || null === value ? fallback : value;
 	}
 
+	function setSettingValue( container, key, value ) {
+		const settings = getContainerSettings( container );
+
+		if ( ! settings || typeof settings.setExternalChange !== 'function' ) {
+			return;
+		}
+
+		settings.setExternalChange( key, value );
+	}
+
 	function toInt( value ) {
 		const parsed = parseInt( value, 10 );
 
 		return Number.isNaN( parsed ) ? 0 : parsed;
+	}
+
+	function getDirectoryLabel( directoryTypeId ) {
+		const config = getEditorConfig();
+		const key = String( toInt( directoryTypeId ) );
+		const label = config.directoryOptions[ key ];
+
+		return label || config.strings.directoryFallback || 'Directory';
+	}
+
+	function getViewLabel( viewType ) {
+		const config = getEditorConfig();
+		const key = String( viewType || 'grid' );
+
+		return config.viewLabels[ key ] || config.viewLabels.grid || 'Grid';
+	}
+
+	function getCardActiveViewLabel( viewType ) {
+		const strings = getEditorConfig().strings || {};
+
+		switch ( String( viewType || 'grid' ) ) {
+			case 'list':
+				return strings.editingListCard || 'Editing List Card';
+			case 'map':
+				return strings.editingMapCard || 'Editing Map Card';
+			case 'grid':
+			default:
+				return strings.editingGridCard || 'Editing Grid Card';
+		}
+	}
+
+	function getLoopDirectoryTabs( settings ) {
+		const config = getEditorConfig();
+		const directoryOptions = config.directoryOptions || {};
+		const selectedDirectoryIds = Array.isArray( getSettingValue( settings, 'directory_type_ids', [] ) )
+			? getSettingValue( settings, 'directory_type_ids', [] )
+			: [];
+		const seenDirectories = new Set();
+		const tabs = [];
+		const pushDirectoryTab = ( directoryId ) => {
+			const normalizedId = toInt( directoryId );
+
+			if ( normalizedId <= 0 || seenDirectories.has( normalizedId ) ) {
+				return;
+			}
+
+			const key = String( normalizedId );
+
+			if ( undefined === directoryOptions[ key ] ) {
+				return;
+			}
+
+			seenDirectories.add( normalizedId );
+			tabs.push( {
+				id: normalizedId,
+				label: directoryOptions[ key ],
+			} );
+		};
+
+		if ( selectedDirectoryIds.length ) {
+			selectedDirectoryIds.forEach( pushDirectoryTab );
+		} else {
+			Object.keys( directoryOptions ).forEach( pushDirectoryTab );
+		}
+
+		pushDirectoryTab( getSettingValue( settings, 'default_directory_type_id', 0 ) );
+		pushDirectoryTab( getSettingValue( settings, 'active_directory_type_id', 0 ) );
+
+		return tabs;
+	}
+
+	function resolveLoopActiveDirectoryId( settings ) {
+		const tabs = getLoopDirectoryTabs( settings );
+		const candidates = [
+			toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) ),
+			toInt( getSettingValue( settings, 'default_directory_type_id', 0 ) ),
+		];
+
+		for ( let index = 0; index < candidates.length; index++ ) {
+			if ( tabs.some( ( tab ) => tab.id === candidates[ index ] ) ) {
+				return candidates[ index ];
+			}
+		}
+
+		return tabs.length ? tabs[ 0 ].id : 0;
 	}
 
 	function normalizeRepeaterItems( items ) {
@@ -222,43 +353,373 @@
 		return [];
 	}
 
-	function getLoopSlotContainer( container ) {
-		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+	function getBranchDisplayTitle( branch ) {
+		if ( ! branch ) {
+			return '';
+		}
+
+		return `${ getDirectoryLabel( branch.directory_type_id ) } / ${ getViewLabel( branch.view_type ) }`;
+	}
+
+	function buildCardBranchKey( directoryTypeId, viewType ) {
+		return `dir-${ toInt( directoryTypeId ) }-${ String( viewType || 'grid' ) }`;
+	}
+
+	function buildDesiredCardBranch( directoryTypeId, viewType ) {
+		return {
+			branch_key: buildCardBranchKey( directoryTypeId, viewType ),
+			directory_type_id: String( toInt( directoryTypeId ) ),
+			view_type: String( viewType || 'grid' ),
+			label: `${ getDirectoryLabel( directoryTypeId ) } / ${ getViewLabel( viewType ) }`,
+		};
+	}
+
+	function getDesiredCardBranches( container ) {
+		const loopEditingState = getLoopEditingState( container );
+
+		if ( ! loopEditingState ) {
+			return [];
+		}
+
+		const loopSettings = getContainerSettings( loopEditingState.container );
+		const loopTabs = getLoopDirectoryTabs( loopSettings );
+		const directoryTabs = loopTabs.length
+			? loopTabs
+			: [ {
+				id: loopEditingState.activeDirectoryId,
+				label: getDirectoryLabel( loopEditingState.activeDirectoryId ),
+			} ];
+		const views = [ 'grid', 'list', 'map' ];
+		const branches = [];
+
+		directoryTabs.forEach( ( tab ) => {
+			views.forEach( ( viewType ) => {
+				branches.push( buildDesiredCardBranch( tab.id, viewType ) );
+			} );
+		} );
+
+		return branches;
+	}
+
+	function getScopeDisplayTitle( directoryTypeId, viewType ) {
+		return `${ getDirectoryLabel( directoryTypeId ) } / ${ getViewLabel( viewType ) }`;
+	}
+
+	function getActiveCardScopeTitle( container, activeBranch ) {
+		const loopEditingState = getLoopEditingState( container );
+
+		if ( loopEditingState ) {
+			return getScopeDisplayTitle(
+				loopEditingState.activeDirectoryId,
+				loopEditingState.activeView
+			);
+		}
+
+		if ( activeBranch ) {
+			return getScopeDisplayTitle(
+				toInt( activeBranch._directory_type_id || activeBranch.directory_type_id ),
+				String( activeBranch._view || activeBranch.view_type || 'grid' )
+			);
+		}
+
+		return '';
+	}
+
+	function getCardTemplateNavigatorTitle( title ) {
+		const config = getEditorConfig();
+
+		if ( ! title ) {
+			return config.strings.cardTemplateTitle || 'Listing Card Template';
+		}
+
+		return `${ config.strings.cardTemplateTitle || 'Listing Card Template' } · ${ title }`;
+	}
+
+	function getBranchNavigatorTitle( title, isActive ) {
+		const config = getEditorConfig();
+
+		if ( ! title ) {
+			return '';
+		}
+
+		return isActive
+			? `${ config.strings.activeBranchPrefix || 'Editing' }: ${ title }`
+			: title;
+	}
+
+	function getLoopEditingState( container ) {
+		const loopContainer = LOOP_WIDGET === getContainerType( container )
+			? container
+			: getClosestAncestorWidget( container ? container.parent : null, LOOP_WIDGET );
+		const loopSettings = getContainerSettings( loopContainer );
+
+		if ( ! loopContainer || ! loopSettings ) {
 			return null;
 		}
 
-		return getChildContainerAtIndex( container, 0 );
+		return {
+			container: loopContainer,
+			activeView: String( getSettingValue( loopSettings, 'active_view_type', 'grid' ) || 'grid' ),
+			activeDirectoryId: resolveLoopActiveDirectoryId( loopSettings ),
+		};
+	}
+
+	function normalizeLoopScopeSettings( container ) {
+		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const settings = getContainerSettings( container );
+		const activeDirectoryId = resolveLoopActiveDirectoryId( settings );
+		const defaultDirectoryId = toInt( getSettingValue( settings, 'default_directory_type_id', 0 ) );
+
+		if ( activeDirectoryId > 0 && activeDirectoryId !== toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) ) ) {
+			setSettingValue( container, 'active_directory_type_id', String( activeDirectoryId ) );
+		}
+
+		if ( activeDirectoryId > 0 && defaultDirectoryId !== activeDirectoryId ) {
+			setSettingValue( container, 'default_directory_type_id', String( activeDirectoryId ) );
+		}
+	}
+
+	function updateModelEditorSettings( model, patch ) {
+		if (
+			! model ||
+			typeof model.get !== 'function' ||
+			typeof model.set !== 'function'
+		) {
+			return;
+		}
+
+		const currentSettings = model.get( 'editor_settings' ) || {};
+		const nextSettings = $.extend( {}, currentSettings, patch );
+		const hasChanges = Object.keys( patch ).some(
+			( key ) => currentSettings[ key ] !== nextSettings[ key ]
+		);
+
+		if ( ! hasChanges ) {
+			return;
+		}
+
+		model.set( 'editor_settings', nextSettings );
+	}
+
+	function trackCardTemplateContainer( container ) {
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) || ! container ) {
+			return;
+		}
+
+		const containerId = container.id || ( container.model ? container.model.get( 'id' ) : '' );
+
+		if ( ! containerId ) {
+			return;
+		}
+
+		trackedCardTemplateContainers.set( containerId, container );
+	}
+
+	function getNavigatorElement( modelId ) {
+		if ( ! modelId ) {
+			return $();
+		}
+
+		return $( `#elementor-navigator .elementor-navigator__element[data-id="${ modelId }"]` ).first();
+	}
+
+	function syncCardTemplateNavigatorProjection( container, attempt ) {
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const settings = getContainerSettings( container );
+		const branches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
+		const activeBranchIndex = resolveCardBranchIndex( container );
+		let missingNavigatorItems = false;
+
+		branches.forEach( ( branch, index ) => {
+			const childContainer = getChildContainerAtIndex( container, index );
+			const childModelId = childContainer && childContainer.model
+				? childContainer.model.get( 'id' )
+				: '';
+			const $navigatorElement = getNavigatorElement( childModelId );
+
+			if ( ! $navigatorElement.length ) {
+				missingNavigatorItems = true;
+				return;
+			}
+
+			$navigatorElement
+				.toggleClass( 'directorist-elementor-panel-hidden', index !== activeBranchIndex )
+				.attr( 'aria-hidden', index === activeBranchIndex ? 'false' : 'true' );
+		} );
+
+		if ( missingNavigatorItems && ( attempt || 0 ) < 4 ) {
+			window.requestAnimationFrame( function() {
+				syncCardTemplateNavigatorProjection( container, ( attempt || 0 ) + 1 );
+			} );
+		}
+	}
+
+	function queueTrackedCardTemplateNavigatorSync() {
+		if ( navigatorSyncQueued ) {
+			return;
+		}
+
+		navigatorSyncQueued = true;
+
+		window.requestAnimationFrame( function() {
+			navigatorSyncQueued = false;
+
+			trackedCardTemplateContainers.forEach( function( container, key ) {
+				if ( ! container || ! container.model ) {
+					trackedCardTemplateContainers.delete( key );
+					return;
+				}
+
+				syncCardTemplateNavigatorProjection( container, 0 );
+			} );
+		} );
+	}
+
+	function initNavigatorObserver() {
+		const navigatorRoot = document.getElementById( 'elementor-navigator' );
+
+		if ( navigatorObserver || ! navigatorRoot || 'undefined' === typeof MutationObserver ) {
+			return !! navigatorRoot;
+		}
+
+		navigatorObserver = new MutationObserver( function() {
+			queueTrackedCardTemplateNavigatorSync();
+		} );
+		navigatorObserver.observe( navigatorRoot, {
+			childList: true,
+			subtree: true,
+		} );
+
+		return true;
 	}
 
 	function resolveCardBranchIndex( container ) {
 		const settings = getContainerSettings( container );
 		const branches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
-		const activeView = String( getSettingValue( settings, 'active_view_type', 'grid' ) || 'grid' );
-		const activeDirectoryId = toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) );
-		const matchers = [
-			( branch ) =>
-				toInt( branch.directory_type_id ) === activeDirectoryId &&
-				String( branch.view_type || 'grid' ) === activeView,
-			( branch ) =>
-				0 === toInt( branch.directory_type_id ) &&
-				String( branch.view_type || 'grid' ) === activeView,
-			( branch ) => toInt( branch.directory_type_id ) === activeDirectoryId,
-			( branch ) => 0 === toInt( branch.directory_type_id ),
-		];
-
+		const loopEditingState = getLoopEditingState( container );
+		const activeView = loopEditingState
+			? loopEditingState.activeView
+			: String( getSettingValue( settings, 'active_view_type', 'grid' ) || 'grid' );
+		const activeDirectoryId = loopEditingState
+			? loopEditingState.activeDirectoryId
+			: toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) );
 		if ( ! branches.length ) {
 			return 0;
 		}
 
-		for ( let matcherIndex = 0; matcherIndex < matchers.length; matcherIndex++ ) {
-			const matchIndex = branches.findIndex( matchers[ matcherIndex ] );
+		const matchIndex = branches.findIndex(
+			( branch ) =>
+				toInt( branch.directory_type_id ) === activeDirectoryId &&
+				String( branch.view_type || 'grid' ) === activeView
+		);
 
-			if ( -1 !== matchIndex ) {
-				return matchIndex;
-			}
+		return -1 !== matchIndex ? matchIndex : 0;
+	}
+
+	function syncCardTemplateBranches( container ) {
+		if (
+			CARD_TEMPLATE_WIDGET !== getContainerType( container ) ||
+			! window.$e ||
+			typeof window.$e.run !== 'function'
+		) {
+			return;
 		}
 
-		return 0;
+		const settings = getContainerSettings( container );
+		const branchesCollection =
+			settings && typeof settings.get === 'function'
+				? settings.get( 'branches' )
+				: null;
+		const desiredBranches = getDesiredCardBranches( container );
+		const lockKey = container.id || ( container.model ? container.model.cid : '' );
+
+		if (
+			! lockKey ||
+			branchSyncLocks.has( lockKey ) ||
+			! desiredBranches.length ||
+			! branchesCollection ||
+			typeof branchesCollection.at !== 'function'
+		) {
+			return;
+		}
+
+		branchSyncLocks.add( lockKey );
+
+		try {
+			const desiredKeys = new Set( desiredBranches.map( ( branch ) => branch.branch_key ) );
+			const preservedKeys = new Set();
+			let currentBranches = normalizeRepeaterItems( branchesCollection );
+
+			for ( let index = currentBranches.length - 1; index >= 0; index-- ) {
+				const branchKey = String( currentBranches[ index ]?.branch_key || '' );
+
+				if ( ! desiredKeys.has( branchKey ) || preservedKeys.has( branchKey ) ) {
+					window.$e.run( 'document/repeater/remove', {
+						container: container,
+						name: 'branches',
+						index: index,
+					} );
+
+					continue;
+				}
+
+				preservedKeys.add( branchKey );
+			}
+
+			desiredBranches.forEach( ( desiredBranch, desiredIndex ) => {
+				currentBranches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
+
+				let currentIndex = currentBranches.findIndex(
+					( branch ) => String( branch.branch_key || '' ) === desiredBranch.branch_key
+				);
+
+				if ( -1 === currentIndex ) {
+					window.$e.run( 'document/repeater/insert', {
+						container: container,
+						name: 'branches',
+						model: desiredBranch,
+						options: {
+							at: desiredIndex,
+						},
+					} );
+
+					currentIndex = desiredIndex;
+				} else if ( currentIndex !== desiredIndex ) {
+					window.$e.run( 'document/repeater/move', {
+						container: container,
+						name: 'branches',
+						sourceIndex: currentIndex,
+						targetIndex: desiredIndex,
+					} );
+
+					currentIndex = desiredIndex;
+				}
+
+				const branchModel = settings.get( 'branches' )?.at( currentIndex );
+
+				if ( branchModel && typeof branchModel.set === 'function' ) {
+					const patch = {};
+
+					[ 'branch_key', 'directory_type_id', 'view_type', 'label' ].forEach( ( key ) => {
+						if ( branchModel.get( key ) !== desiredBranch[ key ] ) {
+							patch[ key ] = desiredBranch[ key ];
+						}
+					} );
+
+					if ( Object.keys( patch ).length ) {
+						branchModel.set( patch );
+					}
+				}
+			} );
+		} finally {
+			branchSyncLocks.delete( lockKey );
+		}
 	}
 
 	function getActiveCardBranchContainer( container ) {
@@ -274,15 +735,219 @@
 			return null;
 		}
 
-		if ( LOOP_WIDGET === getContainerType( container ) ) {
-			return getLoopSlotContainer( container );
-		}
-
 		if ( CARD_TEMPLATE_WIDGET === getContainerType( container ) ) {
+			syncCardTemplateBranches( container );
+
 			return getActiveCardBranchContainer( container );
 		}
 
 		return null;
+	}
+
+	function walkDescendantContainers( container, callback ) {
+		if ( ! container || 'function' !== typeof callback ) {
+			return;
+		}
+
+		const childModels =
+			container.model && typeof container.model.get === 'function'
+				? container.model.get( 'elements' )
+				: null;
+
+		if ( ! childModels || 'function' !== typeof childModels.forEach ) {
+			return;
+		}
+
+		childModels.forEach( function( childModel ) {
+			if (
+				! childModel ||
+				! window.elementor ||
+				'function' !== typeof window.elementor.getContainer
+			) {
+				return;
+			}
+
+			const childContainer = window.elementor.getContainer( childModel.get( 'id' ) );
+
+			if ( ! childContainer ) {
+				return;
+			}
+
+			callback( childContainer );
+			walkDescendantContainers( childContainer, callback );
+		} );
+	}
+
+	function syncCardTemplateNavigatorState( container ) {
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) || ! container.model ) {
+			return;
+		}
+
+		trackCardTemplateContainer( container );
+
+		const settings = getContainerSettings( container );
+		const branches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
+		const activeBranchIndex = resolveCardBranchIndex( container );
+		const activeBranch = branches[ activeBranchIndex ] || branches[ 0 ] || null;
+		const activeScopeTitle = getActiveCardScopeTitle( container, activeBranch );
+
+		updateModelEditorSettings(
+			container.model,
+			{
+				title: getCardTemplateNavigatorTitle( activeScopeTitle ),
+			}
+		);
+
+		branches.forEach( ( branch, index ) => {
+			const childContainer = getChildContainerAtIndex( container, index );
+			const branchTitle = index === activeBranchIndex
+				? activeScopeTitle
+				: getBranchDisplayTitle( branch );
+
+			if ( childContainer && childContainer.model ) {
+				updateModelEditorSettings(
+					childContainer.model,
+					{
+						title: getBranchNavigatorTitle( branchTitle, index === activeBranchIndex ),
+						is_hidden: index !== activeBranchIndex,
+					}
+				);
+			}
+		} );
+
+		window.requestAnimationFrame( function() {
+			syncCardTemplateNavigatorProjection( container, 0 );
+		} );
+	}
+
+	function syncCardTemplateCanvasState( container ) {
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+
+		if ( ! view || ! view.$el ) {
+			return;
+		}
+
+		const settings = getContainerSettings( container );
+		const branches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
+		const activeBranchIndex = resolveCardBranchIndex( container );
+		const activeBranch = branches[ activeBranchIndex ] || branches[ 0 ] || null;
+		const activeScopeTitle = getActiveCardScopeTitle( container, activeBranch );
+		const activeView = getLoopEditingState( container )
+			? getLoopEditingState( container ).activeView
+			: String( activeBranch?._view || activeBranch?.view_type || 'grid' );
+		const $root = view.$el;
+
+		$root.attr( 'data-dgbi-active-branch', String( activeBranchIndex ) );
+		$root.attr( 'data-dgbi-active-branch-title', activeScopeTitle );
+
+		$root
+			.find( '.directorist-elementor-card-template__branch' )
+			.each( function( index ) {
+				const branch = branches[ index ] || null;
+				const isActive = index === activeBranchIndex;
+				const branchTitle = isActive
+					? activeScopeTitle
+					: getBranchDisplayTitle( branch );
+
+				$( this )
+					.toggleClass( 'is-active', isActive )
+					.toggleClass( 'is-inactive', ! isActive )
+					.attr( 'data-dgbi-branch-active', isActive ? 'true' : 'false' )
+					.attr( 'data-dgbi-branch-title', branchTitle )
+					.find( '.directorist-elementor-card-template__branch-meta' )
+					.text( branchTitle );
+			} );
+
+		$root
+			.find( '.directorist-elementor-card-template__active-view' )
+			.text( getCardActiveViewLabel( activeView ) );
+	}
+
+	function syncCardTemplateEditorState( container ) {
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		trackCardTemplateContainer( container );
+
+		window.requestAnimationFrame( function() {
+			syncCardTemplateBranches( container );
+			window.$e.run( 'document/repeater/select', {
+				container: container,
+				index: resolveCardBranchIndex( container ),
+				options: {
+					useHistory: false,
+				},
+			} );
+			syncCardTemplateNavigatorState( container );
+			syncCardTemplateCanvasState( container );
+			syncCardTemplateNavigatorProjection( container, 0 );
+		} );
+	}
+
+	function syncLoopCanvasState( container ) {
+		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+
+		if ( ! view || ! view.$el ) {
+			return;
+		}
+
+		const settings = getContainerSettings( container );
+		const activeDirectoryId = String( resolveLoopActiveDirectoryId( settings ) || '0' );
+		const activeView = String( getSettingValue( settings, 'active_view_type', 'grid' ) || 'grid' );
+		const $root = view.$el;
+
+		$root
+			.attr( 'data-dgbi-active-directory', activeDirectoryId )
+			.attr( 'data-dgbi-active-view', activeView );
+
+		$root
+			.find( '[data-dgbi-loop-directory]' )
+			.each( function() {
+				const isActive = String( $( this ).attr( 'data-dgbi-loop-directory' ) || '' ) === activeDirectoryId;
+
+				$( this ).toggleClass( 'is-active', isActive );
+			} );
+
+		$root
+			.find( '[data-dgbi-loop-view]' )
+			.each( function() {
+				const isActive = String( $( this ).attr( 'data-dgbi-loop-view' ) || '' ) === activeView;
+
+				$( this ).toggleClass( 'is-active', isActive );
+			} );
+	}
+
+	function syncLoopDescendantCardTemplates( container ) {
+		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		walkDescendantContainers( container, function( descendantContainer ) {
+			if ( CARD_TEMPLATE_WIDGET === getContainerType( descendantContainer ) ) {
+				syncCardTemplateEditorState( descendantContainer );
+			}
+		} );
+	}
+
+	function syncLoopEditorState( container ) {
+		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		window.requestAnimationFrame( function() {
+			normalizeLoopScopeSettings( container );
+			syncLoopCanvasState( container );
+			syncLoopDescendantCardTemplates( container );
+		} );
 	}
 
 	function getDefaultChildrenModels( container ) {
@@ -491,18 +1156,171 @@
 		return true;
 	}
 
-	function getProxySelector( widgetType ) {
-		if ( LOOP_WIDGET === widgetType ) {
-			return '.directorist-elementor-loop, .directorist-elementor-loop__state, .directorist-elementor-loop__inner';
-		}
-
+	function getProxySelector() {
 		return '.directorist-elementor-card-template, .directorist-elementor-card-template__state, .directorist-elementor-card-template__branches';
 	}
 
-	function createNestedViewClass( BaseView, widgetType ) {
-		const selector = getProxySelector( widgetType );
+	function createLoopElementViewClass( BaseView ) {
+		if ( viewCache[ `loop:${ LOOP_WIDGET }` ] ) {
+			return viewCache[ `loop:${ LOOP_WIDGET }` ];
+		}
+
+		viewCache[ `loop:${ LOOP_WIDGET }` ] = BaseView.extend( {
+			getTemplate: function() {
+				return Marionette.TemplateCache.get( `#tmpl-elementor-${ LOOP_WIDGET }-content` );
+			},
+
+			initialize: function() {
+				if ( 'function' === typeof BaseView.prototype.initialize ) {
+					BaseView.prototype.initialize.apply( this, arguments );
+				}
+
+				const settings = this.model.get( 'settings' );
+				const elements = this.model.get( 'elements' );
+
+				if ( settings ) {
+					this.listenTo(
+						settings,
+						'change:active_directory_type_id change:active_view_type change:directory_type_ids change:default_directory_type_id',
+						this.onDirectoristLoopStateChange
+					);
+				}
+
+				if ( elements ) {
+					this.listenTo(
+						elements,
+						'add remove sort reset update',
+						this.onDirectoristLoopStateChange
+					);
+				}
+			},
+
+			events: function() {
+				const parentEvents =
+					'function' === typeof BaseView.prototype.events
+						? BaseView.prototype.events.apply( this, arguments )
+						: ( BaseView.prototype.events || {} );
+
+				return $.extend( {}, parentEvents, {
+					'click .directorist-elementor-loop__scope-button--directory': 'onDirectoristLoopDirectoryClick',
+					'click .directorist-elementor-loop__scope-button--view': 'onDirectoristLoopViewClick',
+				} );
+			},
+
+			getChildViewContainer: function() {
+				const selector = this.isBoxedWidth()
+					? '> .e-con-inner > .directorist-elementor-loop__inner'
+					: '> .directorist-elementor-loop__inner';
+
+				return this.$el.find( selector );
+			},
+
+			getCorrectContainerElement: function() {
+				return this.getChildViewContainer();
+			},
+
+			getDroppableOptions: function() {
+				const options =
+					'function' === typeof BaseView.prototype.getDroppableOptions
+						? BaseView.prototype.getDroppableOptions.apply( this, arguments )
+						: {};
+
+				options.items = '> .elementor-element, > .elementor-empty-view .elementor-first-add';
+
+				return options;
+			},
+
+			droppableDestroy: function() {
+				const $container = this.getCorrectContainerElement();
+
+				if ( $container && $container.length ) {
+					$container.html5Droppable( 'destroy' );
+				}
+			},
+
+			droppableInitialize: function() {
+				const $container = this.getCorrectContainerElement();
+
+				if ( $container && $container.length ) {
+					$container.html5Droppable( this.getDroppableOptions() );
+				}
+			},
+
+			onDirectoristLoopStateChange: function() {
+				syncLoopEditorState( this.getContainer() );
+			},
+
+			onDirectoristLoopDirectoryClick: function( event ) {
+				event.preventDefault();
+				event.stopPropagation();
+
+				setSettingValue(
+					this.getContainer(),
+					'active_directory_type_id',
+					String( $( event.currentTarget ).attr( 'data-dgbi-loop-directory' ) || '0' )
+				);
+			},
+
+			onDirectoristLoopViewClick: function( event ) {
+				event.preventDefault();
+				event.stopPropagation();
+
+				setSettingValue(
+					this.getContainer(),
+					'active_view_type',
+					String( $( event.currentTarget ).attr( 'data-dgbi-loop-view' ) || 'grid' )
+				);
+			},
+
+			onRender: function() {
+				if ( 'function' === typeof BaseView.prototype.onRender ) {
+					BaseView.prototype.onRender.apply( this, arguments );
+				}
+
+				syncLoopEditorState( this.getContainer() );
+			},
+
+			renderOnChange: function() {
+				if ( 'function' === typeof BaseView.prototype.renderOnChange ) {
+					BaseView.prototype.renderOnChange.apply( this, arguments );
+				}
+
+				syncLoopEditorState( this.getContainer() );
+			},
+		} );
+
+		return viewCache[ `loop:${ LOOP_WIDGET }` ];
+	}
+
+	function createNestedViewClass( BaseView ) {
+		const selector = getProxySelector();
 
 		return BaseView.extend( {
+			initialize: function() {
+				if ( 'function' === typeof BaseView.prototype.initialize ) {
+					BaseView.prototype.initialize.apply( this, arguments );
+				}
+
+				const settings = this.model.get( 'settings' );
+				const elements = this.model.get( 'elements' );
+
+				if ( settings ) {
+					this.listenTo(
+						settings,
+						'change:active_directory_type_id change:active_view_type change:branches',
+						this.onDirectoristCardTemplateStateChange
+					);
+				}
+
+				if ( elements ) {
+					this.listenTo(
+						elements,
+						'add remove sort reset update',
+						this.onDirectoristCardTemplateStateChange
+					);
+				}
+			},
+
 			events: function() {
 				const parentEvents =
 					'function' === typeof BaseView.prototype.events
@@ -533,6 +1351,10 @@
 				selectContainer( targetContainer );
 			},
 
+			onDirectoristCardTemplateStateChange: function() {
+				syncCardTemplateEditorState( this.getContainer() );
+			},
+
 			renderHTML: function() {
 				const templateType = this.getTemplateType();
 				const editModel = this.getEditModel();
@@ -540,12 +1362,66 @@
 				if ( 'js' === templateType ) {
 					editModel.setHtmlCache();
 					this.render();
+					syncCardTemplateEditorState( this.getContainer() );
 					return;
 				}
 
 				editModel.renderRemoteServer();
 			},
+
+			onRender: function() {
+				if ( 'function' === typeof BaseView.prototype.onRender ) {
+					BaseView.prototype.onRender.apply( this, arguments );
+				}
+
+				syncCardTemplateEditorState( this.getContainer() );
+			},
 		} );
+	}
+
+	function getContainerElementTypeBase() {
+		if (
+			! window.elementor ||
+			! window.elementor.elementsManager ||
+			'function' !== typeof window.elementor.elementsManager.getElementTypeClass
+		) {
+			return null;
+		}
+
+		return window.elementor.elementsManager.getElementTypeClass( 'container' ) || null;
+	}
+
+	function createLoopElementTypeClass( BaseTypeInstance ) {
+		if ( viewCache[ `type:${ LOOP_WIDGET }` ] ) {
+			return viewCache[ `type:${ LOOP_WIDGET }` ];
+		}
+
+		const BaseConstructor = BaseTypeInstance.constructor;
+		const BaseView = BaseTypeInstance.getView();
+		const LoopView = createLoopElementViewClass( BaseView );
+
+		viewCache[ LOOP_WIDGET ] = LoopView;
+		viewCache[ `type:${ LOOP_WIDGET }` ] = class DirectoristLoopElementType extends BaseConstructor {
+			getType() {
+				return LOOP_WIDGET;
+			}
+
+			getView() {
+				return LoopView;
+			}
+
+			getEmptyView() {
+				return 'function' === typeof BaseTypeInstance.getEmptyView
+					? BaseTypeInstance.getEmptyView()
+					: LoopView;
+			}
+
+			getModel() {
+				return BaseTypeInstance.getModel();
+			}
+		};
+
+		return viewCache[ `type:${ LOOP_WIDGET }` ];
 	}
 
 	function getNestedElementTypeBase() {
@@ -571,7 +1447,7 @@
 		}
 
 		const SafeModel = getSafeNestedModelClass( nestedRepeater, widgetType );
-		const NestedView = createNestedViewClass( nestedRepeater.NestedViewBase, widgetType );
+		const NestedView = createNestedViewClass( nestedRepeater.NestedViewBase );
 
 		viewCache[ widgetType ] = NestedView;
 		viewCache[ `type:${ widgetType }` ] = class DirectoristNestedElementType extends BaseType {
@@ -599,11 +1475,33 @@
 		return viewCache[ `type:${ widgetType }` ];
 	}
 
-	function registerNestedElementTypes() {
-		if ( elementTypesRegistered ) {
+	function registerLoopElementType() {
+		if ( registeredElementTypes[ LOOP_WIDGET ] ) {
 			return true;
 		}
 
+		const BaseTypeInstance = getContainerElementTypeBase();
+
+		if (
+			! BaseTypeInstance ||
+			! window.elementor ||
+			! window.elementor.elementsManager ||
+			typeof window.elementor.elementsManager.registerElementType !== 'function'
+		) {
+			return false;
+		}
+
+		const ElementTypeClass = createLoopElementTypeClass( BaseTypeInstance );
+
+		window.elementor.elementsManager.registerElementType(
+			new ElementTypeClass()
+		);
+		registeredElementTypes[ LOOP_WIDGET ] = true;
+
+		return true;
+	}
+
+	function registerNestedElementTypes() {
 		const nestedRepeater = getNestedRepeaterExports();
 		const BaseType = getNestedElementTypeBase();
 
@@ -630,18 +1528,20 @@
 			registeredElementTypes[ widgetType ] = true;
 		} );
 
-		elementTypesRegistered = DIRECTORIST_NESTED_WIDGETS.every(
+		return DIRECTORIST_NESTED_WIDGETS.every(
 			( widgetType ) => !! registeredElementTypes[ widgetType ]
 		);
-
-		return true;
 	}
 
 	function ensureNestedCompositionSupport() {
-		const elementTypesReady = registerNestedElementTypes();
+		const loopTypeReady = registerLoopElementType();
+		const nestedTypesReady = registerNestedElementTypes();
 		const panelReady = patchPanelElementAddToPage();
+		const navigatorReady = initNavigatorObserver();
 
-		if ( elementTypesReady && panelReady ) {
+		elementTypesRegistered = loopTypeReady && nestedTypesReady;
+
+		if ( elementTypesRegistered && panelReady && navigatorReady ) {
 			return;
 		}
 
