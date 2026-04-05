@@ -103,13 +103,18 @@ class ListingsLoopElement extends Container {
 	 * @return void
 	 */
 	protected function register_loop_controls(): void {
-		$directory_options = DirectoristBridge::get_instance()->get_directory_options();
-		$listing_options   = DirectoristBridge::get_instance()->get_recent_listing_options( 50 );
+		$bridge                    = DirectoristBridge::get_instance();
+		$directory_options         = $bridge->get_directory_options();
+		$listing_options           = $bridge->get_recent_listing_options( 50 );
+		$category_options          = $this->get_taxonomy_term_options( $bridge->get_category_taxonomy() );
+		$tag_options               = $this->get_taxonomy_term_options( $bridge->get_tag_taxonomy() );
+		$location_options          = $this->get_taxonomy_term_options( $bridge->get_location_taxonomy() );
+		$default_directory_options = [ 0 => __( 'Use First Selected Directory', 'directorist-elementor' ) ];
 
 		$this->start_controls_section(
-			'section_loop_content',
+			'section_loop_settings',
 			[
-				'label' => __( 'Loop', 'directorist-elementor' ),
+				'label' => __( 'Settings', 'directorist-elementor' ),
 				'tab'   => Controls_Manager::TAB_CONTENT,
 			]
 		);
@@ -117,12 +122,196 @@ class ListingsLoopElement extends Container {
 		$this->add_control(
 			'query_mode',
 			[
-				'label'   => __( 'Query Mode', 'directorist-elementor' ),
-				'type'    => Controls_Manager::SELECT,
-				'default' => 'default',
+				'label'   => __( 'Query Type', 'directorist-elementor' ),
+				'type'    => Controls_Manager::CHOOSE,
+				'default' => 'custom',
 				'options' => [
-					'default' => __( 'Default', 'directorist-elementor' ),
-					'custom'  => __( 'Custom', 'directorist-elementor' ),
+					'default' => [
+						'title' => __( 'Default', 'directorist-elementor' ),
+						'icon'  => 'eicon-post-list',
+					],
+					'custom' => [
+						'title' => __( 'Custom', 'directorist-elementor' ),
+						'icon'  => 'eicon-edit',
+					],
+				],
+				'toggle'  => false,
+			]
+		);
+
+		$this->add_control(
+			'query_mode_notice',
+			[
+				'type'            => Controls_Manager::RAW_HTML,
+				'raw'             => esc_html__( 'Default mode uses the current template query on the frontend. Switch to Custom to configure directory, view, and listing filters manually.', 'directorist-elementor' ),
+				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
+				'condition' => [
+					'query_mode' => 'default',
+				],
+			]
+		);
+
+		$this->add_control(
+			'directory_type_ids',
+			[
+				'label'       => __( 'Directory Types', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT2,
+				'multiple'    => true,
+				'label_block' => true,
+				'options'     => $directory_options,
+				'description' => __( 'Select one or more directories that this loop can switch between.', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'default_directory_type_id',
+			[
+				'label'       => __( 'Default Directory', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT,
+				'default'     => 0,
+				'options'     => $default_directory_options,
+				'description' => __( 'Controls the initial active directory when multiple directories are selected.', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'view_type',
+			[
+				'label'   => __( 'Default View', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'grid',
+				'options' => [
+					'grid' => __( 'Grid', 'directorist-elementor' ),
+					'list' => __( 'List', 'directorist-elementor' ),
+					'map'  => __( 'Map', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'query_mode' => 'custom',
+				],
+			]
+		);
+
+		$this->add_control(
+			'columns',
+			[
+				'label'       => __( 'Columns', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT,
+				'default'     => '3',
+				'options'     => [
+					'1' => '1',
+					'2' => '2',
+					'3' => '3',
+					'4' => '4',
+					'6' => '6',
+				],
+				'description' => __( 'Applied to grid view.', 'directorist-elementor' ),
+				'condition'   => [
+					'query_mode' => 'custom',
+				],
+			]
+		);
+
+		$this->add_control(
+			'listings_per_page',
+			[
+				'label'   => __( 'Listings Per Page', 'directorist-elementor' ),
+				'type'    => Controls_Manager::NUMBER,
+				'default' => 6,
+				'min'     => 1,
+				'condition' => [
+					'query_mode' => 'custom',
+				],
+			]
+		);
+
+		$this->add_control(
+			'order_by',
+			[
+				'label'   => __( 'Order By', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'date',
+				'options' => [
+					'title' => __( 'Title', 'directorist-elementor' ),
+					'date'  => __( 'Date', 'directorist-elementor' ),
+					'rand'  => __( 'Random', 'directorist-elementor' ),
+					'price' => __( 'Price', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'query_mode' => 'custom',
+				],
+			]
+		);
+
+		$this->add_control(
+			'order',
+			[
+				'label'   => __( 'Order', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'DESC',
+				'options' => [
+					'ASC'  => __( 'ASC', 'directorist-elementor' ),
+					'DESC' => __( 'DESC', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'query_mode' => 'custom',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_type',
+			[
+				'label'   => __( 'Pagination Type', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'numbered',
+				'options' => [
+					'numbered'        => __( 'Numbered', 'directorist-elementor' ),
+					'infinite_scroll' => __( 'Infinite Scroll', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'query_mode' => 'custom',
+				],
+			]
+		);
+
+		$this->add_control(
+			'featured_only',
+			[
+				'label'        => __( 'Featured Listings Only', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'condition'    => [
+					'query_mode' => 'custom',
+				],
+			]
+		);
+
+		$this->add_control(
+			'popular_only',
+			[
+				'label'        => __( 'Popular Listings Only', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'condition'    => [
+					'query_mode' => 'custom',
+				],
+			]
+		);
+
+		$this->add_control(
+			'logged_in_user_only',
+			[
+				'label'        => __( 'Logged-In Users Only', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'condition'    => [
+					'query_mode' => 'custom',
 				],
 			]
 		);
@@ -130,10 +319,10 @@ class ListingsLoopElement extends Container {
 		$this->add_control(
 			'query_type',
 			[
-				'label'   => __( 'Query Type', 'directorist-elementor' ),
-				'type'    => Controls_Manager::SELECT,
-				'default' => 'regular',
-				'options' => [
+				'label'     => __( 'Query Type', 'directorist-elementor' ),
+				'type'      => Controls_Manager::SELECT,
+				'default'   => 'regular',
+				'options'   => [
 					'regular'   => __( 'Regular', 'directorist-elementor' ),
 					'selective' => __( 'Selective', 'directorist-elementor' ),
 				],
@@ -159,89 +348,46 @@ class ListingsLoopElement extends Container {
 		);
 
 		$this->add_control(
-			'directory_type_ids',
+			'category_ids',
 			[
-				'label'       => __( 'Directories', 'directorist-elementor' ),
+				'label'       => __( 'Categories', 'directorist-elementor' ),
 				'type'        => Controls_Manager::SELECT2,
 				'multiple'    => true,
 				'label_block' => true,
-				'options'     => $directory_options,
+				'options'     => $category_options,
 				'condition'   => [
 					'query_mode' => 'custom',
+					'query_type' => 'regular',
 				],
 			]
 		);
 
 		$this->add_control(
-			'default_directory_type_id',
+			'tag_ids',
 			[
-				'type'    => Controls_Manager::HIDDEN,
-				'default' => 0,
-			]
-		);
-
-		$this->add_control(
-			'view_type',
-			[
-				'label'   => __( 'Frontend View', 'directorist-elementor' ),
-				'type'    => Controls_Manager::SELECT,
-				'default' => 'grid',
-				'options' => [
-					'grid' => __( 'Grid', 'directorist-elementor' ),
-					'list' => __( 'List', 'directorist-elementor' ),
-					'map'  => __( 'Map', 'directorist-elementor' ),
+				'label'       => __( 'Tags', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT2,
+				'multiple'    => true,
+				'label_block' => true,
+				'options'     => $tag_options,
+				'condition'   => [
+					'query_mode' => 'custom',
+					'query_type' => 'regular',
 				],
 			]
 		);
 
 		$this->add_control(
-			'listings_per_page',
+			'location_ids',
 			[
-				'label'   => __( 'Listings Per Page', 'directorist-elementor' ),
-				'type'    => Controls_Manager::NUMBER,
-				'default' => 6,
-				'min'     => 1,
-			]
-		);
-
-		$this->add_control(
-			'order_by',
-			[
-				'label'   => __( 'Order By', 'directorist-elementor' ),
-				'type'    => Controls_Manager::SELECT,
-				'default' => 'date',
-				'options' => [
-					'date'  => __( 'Date', 'directorist-elementor' ),
-					'title' => __( 'Title', 'directorist-elementor' ),
-					'rand'  => __( 'Random', 'directorist-elementor' ),
-				],
-			]
-		);
-
-		$this->add_control(
-			'order',
-			[
-				'label'   => __( 'Order', 'directorist-elementor' ),
-				'type'    => Controls_Manager::SELECT,
-				'default' => 'DESC',
-				'options' => [
-					'DESC' => __( 'Descending', 'directorist-elementor' ),
-					'ASC'  => __( 'Ascending', 'directorist-elementor' ),
-				],
-			]
-		);
-
-		$this->add_control(
-			'columns',
-			[
-				'label'   => __( 'Grid Columns', 'directorist-elementor' ),
-				'type'    => Controls_Manager::SELECT,
-				'default' => '3',
-				'options' => [
-					'1' => '1',
-					'2' => '2',
-					'3' => '3',
-					'4' => '4',
+				'label'       => __( 'Locations', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT2,
+				'multiple'    => true,
+				'label_block' => true,
+				'options'     => $location_options,
+				'condition'   => [
+					'query_mode' => 'custom',
+					'query_type' => 'regular',
 				],
 			]
 		);
@@ -249,21 +395,8 @@ class ListingsLoopElement extends Container {
 		$this->add_control(
 			'card_gap',
 			[
-				'label'   => __( 'Card Gap', 'directorist-elementor' ),
-				'type'    => Controls_Manager::NUMBER,
+				'type'    => Controls_Manager::HIDDEN,
 				'default' => 20,
-				'min'     => 0,
-			]
-		);
-
-		$this->add_control(
-			'empty_state_message',
-			[
-				'label'       => __( 'Empty State Message', 'directorist-elementor' ),
-				'type'        => Controls_Manager::TEXTAREA,
-				'default'     => __( 'No listings matched the current settings.', 'directorist-elementor' ),
-				'rows'        => 2,
-				'placeholder' => __( 'No listings matched the current settings.', 'directorist-elementor' ),
 			]
 		);
 
@@ -292,6 +425,63 @@ class ListingsLoopElement extends Container {
 		);
 
 		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_loop_advanced',
+			[
+				'label' => __( 'Advanced', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_CONTENT,
+			]
+		);
+
+		$this->add_control(
+			'empty_state_message',
+			[
+				'label'       => __( 'Empty State Message', 'directorist-elementor' ),
+				'type'        => Controls_Manager::TEXTAREA,
+				'default'     => __( 'No listings matched the current settings.', 'directorist-elementor' ),
+				'rows'        => 2,
+				'placeholder' => __( 'No listings matched the current settings.', 'directorist-elementor' ),
+				'render_type' => 'none',
+			]
+		);
+
+		$this->end_controls_section();
+	}
+
+	/**
+	 * Get term options for a taxonomy.
+	 *
+	 * @param string $taxonomy Taxonomy name.
+	 * @return array<int|string,string>
+	 */
+	protected function get_taxonomy_term_options( string $taxonomy ): array {
+		$options = [];
+
+		if ( '' === $taxonomy ) {
+			return $options;
+		}
+
+		$terms = get_terms(
+			[
+				'taxonomy'   => $taxonomy,
+				'hide_empty' => false,
+			]
+		);
+
+		if ( is_wp_error( $terms ) || empty( $terms ) ) {
+			return $options;
+		}
+
+		foreach ( $terms as $term ) {
+			if ( ! $term instanceof \WP_Term ) {
+				continue;
+			}
+
+			$options[ $term->term_id ] = $term->name;
+		}
+
+		return $options;
 	}
 
 	/**
@@ -382,7 +572,16 @@ class ListingsLoopElement extends Container {
 		const editorConfig = window.directoristElementorV4Editor || {};
 		const directoryOptions = editorConfig.directoryOptions || {};
 		const viewLabels = editorConfig.viewLabels || { grid: 'Grid', list: 'List', map: 'Map' };
-		const selectedDirectoryIds = Array.isArray( settings.directory_type_ids ) ? settings.directory_type_ids : [];
+		const selectedDirectoryIds = Array.isArray( settings.directory_type_ids )
+			? _.chain( settings.directory_type_ids )
+				.map( function( directoryId ) {
+					return parseInt( directoryId, 10 ) || 0;
+				} )
+				.filter( function( directoryId ) {
+					return directoryId > 0;
+				} )
+				.value()
+			: [];
 		const previewView = settings.active_view_type || settings.view_type || 'grid';
 		const seenDirectories = {};
 		const directoryTabs = [];
@@ -421,12 +620,13 @@ class ListingsLoopElement extends Container {
 			} );
 		}
 
-		pushDirectoryTab( settings.default_directory_type_id || 0 );
-		pushDirectoryTab( settings.active_directory_type_id || 0 );
+		const activeDirectoryCandidate = String( settings.active_directory_type_id || '0' );
 		const activeDirectoryId = String(
-			settings.active_directory_type_id ||
-			settings.default_directory_type_id ||
-			( directoryTabs.length ? directoryTabs[ 0 ].id : 0 )
+			_.some( directoryTabs, function( tab ) {
+				return String( tab.id ) === activeDirectoryCandidate;
+			} )
+				? activeDirectoryCandidate
+				: ( directoryTabs.length ? directoryTabs[ 0 ].id : 0 )
 		);
 		#>
 		<# if ( 'boxed' === settings.content_width ) { #>

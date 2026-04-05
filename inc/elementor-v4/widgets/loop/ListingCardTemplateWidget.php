@@ -142,6 +142,14 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		);
 
 		$this->add_control(
+			'_dgbi_show_branch_manager',
+			[
+				'type'    => Controls_Manager::HIDDEN,
+				'default' => '',
+			]
+		);
+
+		$this->add_control(
 			'template_status',
 			[
 				'type'            => Controls_Manager::RAW_HTML,
@@ -155,7 +163,10 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		$this->start_controls_section(
 			'section_branches',
 			[
-				'label' => __( 'Manage Branches', 'directorist-elementor' ),
+				'label'     => __( 'Manage Branches', 'directorist-elementor' ),
+				'condition' => [
+					'_dgbi_show_branch_manager' => 'yes',
+				],
 			]
 		);
 
@@ -227,7 +238,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 	protected function render() {
 		$settings                  = $this->get_settings_for_display();
 		$children                  = array_values( $this->get_children() );
-		$branches                  = StructureSerializer::get_instance()->normalize_branches( $settings['branches'] ?? [] );
+		$branches                  = $this->get_resolved_branches( $settings );
 		$loop_context              = RenderContext::get_instance()->current_loop_context();
 		$listing_context           = RenderContext::get_instance()->current_listing_context();
 		$has_runtime_context       = ! empty( $loop_context ) || ! empty( $listing_context );
@@ -343,12 +354,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			try {
 				$this->render_editor_preview_card(
 					$children,
-					$this->resolve_selected_branch(
-						$branches,
-						$settings,
-						$loop_context,
-						RenderContext::get_instance()->current_listing_context()
-					),
+					$selected,
 					$listing_id,
 					$active_view
 				);
@@ -579,6 +585,34 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		$this->render_child_raw_elements = $normalized;
 
 		return $this->render_child_raw_elements;
+	}
+
+	/**
+	 * Resolve branch settings from normalized widget settings or raw element data.
+	 *
+	 * Elementor preview instances can drop nested repeater values from
+	 * `get_settings_for_display()` while still preserving them in the raw payload.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function get_resolved_branches( array $settings ): array {
+		$branches = $settings['branches'] ?? [];
+
+		if ( empty( $branches ) ) {
+			$raw_data = $this->get_current_widget_raw_data();
+
+			if ( null === $raw_data ) {
+				$raw_data = $this->get_raw_data();
+			}
+
+			$raw_settings = is_array( $raw_data['settings'] ?? null ) ? (array) $raw_data['settings'] : [];
+			$branches     = $raw_settings['branches'] ?? [];
+		}
+
+		return StructureSerializer::get_instance()->normalize_branches(
+			is_array( $branches ) ? $branches : []
+		);
 	}
 
 	/**
@@ -927,6 +961,9 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 	 */
 	protected function resolve_editor_preview_listing_ids( array $loop_context, int $active_directory_id, string $active_view = 'grid' ): array {
 		$listing_ids = array_values( array_filter( array_map( 'absint', (array) ( $loop_context['listing_ids'] ?? [] ) ) ) );
+		$preview_limit = 'map' === sanitize_key( $active_view )
+			? 1
+			: max( 1, absint( $loop_context['query_args']['listings_per_page'] ?? $loop_context['query_state']['listingsPerPage'] ?? count( $listing_ids ) ) );
 
 		if ( $active_directory_id > 0 ) {
 			$matching_listing_ids = array_values(
@@ -940,16 +977,14 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 
 			if ( ! empty( $matching_listing_ids ) ) {
 				$listing_ids = $matching_listing_ids;
+			} else {
+				$listing_ids = DirectoristBridge::get_instance()->get_recent_listing_ids( $preview_limit, $active_directory_id );
 			}
 		}
 
 		if ( empty( $listing_ids ) ) {
 			return [ 0 ];
 		}
-
-		$preview_limit = 'map' === sanitize_key( $active_view )
-			? 1
-			: max( 1, absint( $loop_context['query_args']['listings_per_page'] ?? $loop_context['query_state']['listingsPerPage'] ?? count( $listing_ids ) ) );
 
 		return array_slice( $listing_ids, 0, $preview_limit );
 	}

@@ -106,6 +106,7 @@ class EditorAssetManager {
 			],
 			'strings'          => [
 				'directoryFallback'  => __( 'Directory', 'directorist-elementor' ),
+				'firstSelectedDirectory' => __( 'Use First Selected Directory', 'directorist-elementor' ),
 				'cardTemplateTitle'  => __( 'Listing Card Template', 'directorist-elementor' ),
 				'activeBranchPrefix' => __( 'Editing', 'directorist-elementor' ),
 				'editingGridCard'    => __( 'Editing Grid Card', 'directorist-elementor' ),

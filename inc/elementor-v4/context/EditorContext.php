@@ -65,20 +65,7 @@ class EditorContext {
 	 * @return int
 	 */
 	public function resolve_preview_directory_type_id( array $settings ): int {
-		$candidates = [
-			$settings['active_directory_type_id'] ?? 0,
-			$settings['default_directory_type_id'] ?? 0,
-		];
-
-		foreach ( $candidates as $candidate ) {
-			$directory_type_id = absint( $candidate );
-
-			if ( $directory_type_id > 0 ) {
-				return $directory_type_id;
-			}
-		}
-
-		return 0;
+		return absint( $settings['active_directory_type_id'] ?? 0 );
 	}
 
 	/**

@@ -465,7 +465,7 @@ class ListingsQueryService {
 	 * @return int
 	 */
 	protected function resolve_column_width( int $columns ): int {
-		$columns = max( 1, min( 4, $columns ) );
+		$columns = max( 1, min( 6, $columns ) );
 
 		return max( 1, (int) round( 12 / $columns ) );
 	}

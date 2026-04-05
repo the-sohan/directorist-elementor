@@ -259,36 +259,55 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get recent listing ids for editor preview rendering.
+	 *
+	 * @param int $limit Max number of listings.
+	 * @param int $directory_type_id Optional directory filter.
+	 * @return array<int,int>
+	 */
+	public function get_recent_listing_ids( int $limit = 20, int $directory_type_id = 0 ): array {
+		$query_args = [
+			'post_type'              => $this->get_listing_post_type(),
+			'post_status'            => 'publish',
+			'posts_per_page'         => max( 1, $limit ),
+			'orderby'                => 'date',
+			'order'                  => 'DESC',
+			'fields'                 => 'ids',
+			'ignore_sticky_posts'    => true,
+			'no_found_rows'          => true,
+			'update_post_meta_cache' => false,
+			'update_post_term_cache' => false,
+		];
+
+		if ( $directory_type_id > 0 ) {
+			$query_args['tax_query'] = [
+				[
+					'taxonomy' => $this->get_directory_taxonomy(),
+					'field'    => 'term_id',
+					'terms'    => [ $directory_type_id ],
+				],
+			];
+		}
+
+		$query = new \WP_Query( $query_args );
+
+		return array_values(
+			array_filter(
+				array_map( 'absint', (array) $query->posts )
+			)
+		);
+	}
+
+	/**
 	 * Get recent listing options for editor preview selectors.
 	 *
 	 * @param int $limit Max number of listings.
 	 * @return array<int,string>
 	 */
 	public function get_recent_listing_options( int $limit = 20 ): array {
-		$query = new \WP_Query(
-			[
-				'post_type'              => $this->get_listing_post_type(),
-				'post_status'            => 'publish',
-				'posts_per_page'         => max( 1, $limit ),
-				'orderby'                => 'date',
-				'order'                  => 'DESC',
-				'fields'                 => 'ids',
-				'ignore_sticky_posts'    => true,
-				'no_found_rows'          => true,
-				'update_post_meta_cache' => false,
-				'update_post_term_cache' => false,
-			]
-		);
-
 		$options = [];
 
-		foreach ( (array) $query->posts as $listing_id ) {
-			$listing_id = absint( $listing_id );
-
-			if ( $listing_id <= 0 ) {
-				continue;
-			}
-
+		foreach ( $this->get_recent_listing_ids( $limit ) as $listing_id ) {
 			$options[ $listing_id ] = $this->get_listing_title( $listing_id );
 		}
 
@@ -301,8 +320,7 @@ class DirectoristBridge {
 	 * @return int
 	 */
 	public function get_default_preview_listing_id(): int {
-		$options = $this->get_recent_listing_options( 1 );
-		$ids     = array_keys( $options );
+		$ids = $this->get_recent_listing_ids( 1 );
 
 		return ! empty( $ids[0] ) ? absint( $ids[0] ) : 0;
 	}

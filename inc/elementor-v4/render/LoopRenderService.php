@@ -142,23 +142,14 @@ class LoopRenderService {
 	 */
 	public function resolve_editor_scope_tabs( array $settings, int $active_directory = 0 ): array {
 		$directory_options = DirectoristBridge::get_instance()->get_directory_options();
-		$selected_ids      = array_values( array_unique( array_map( 'absint', (array) ( $settings['directory_type_ids'] ?? [] ) ) ) );
-		$default_id        = absint( $settings['default_directory_type_id'] ?? 0 );
-		$tab_ids           = [];
-
-		if ( ! empty( $selected_ids ) ) {
-			$tab_ids = array_merge( $tab_ids, $selected_ids );
-		} else {
-			$tab_ids = array_merge( $tab_ids, array_map( 'absint', array_keys( $directory_options ) ) );
-		}
-
-		if ( $default_id > 0 ) {
-			$tab_ids[] = $default_id;
-		}
-
-		if ( $active_directory > 0 ) {
-			$tab_ids[] = $active_directory;
-		}
+		$selected_ids      = array_values(
+			array_filter(
+				array_unique( array_map( 'absint', (array) ( $settings['directory_type_ids'] ?? [] ) ) )
+			)
+		);
+		$tab_ids           = ! empty( $selected_ids )
+			? $selected_ids
+			: array_map( 'absint', array_keys( $directory_options ) );
 
 		$tabs = [];
 
@@ -194,12 +185,10 @@ class LoopRenderService {
 			)
 		);
 
-		foreach ( [ $settings['active_directory_type_id'] ?? 0, $settings['default_directory_type_id'] ?? 0 ] as $candidate ) {
-			$directory_type_id = absint( $candidate );
+		$active_directory_id = absint( $settings['active_directory_type_id'] ?? 0 );
 
-			if ( $directory_type_id > 0 && in_array( $directory_type_id, $tab_ids, true ) ) {
-				return $directory_type_id;
-			}
+		if ( $active_directory_id > 0 && in_array( $active_directory_id, $tab_ids, true ) ) {
+			return $active_directory_id;
 		}
 
 		return ! empty( $tab_ids ) ? (int) $tab_ids[0] : 0;
@@ -300,7 +289,7 @@ class LoopRenderService {
 	 * @return string
 	 */
 	public function build_loop_style( array $settings, string $active_view ): string {
-		$columns = 'grid' === $active_view ? max( 1, min( 4, absint( $settings['columns'] ?? 3 ) ) ) : 1;
+		$columns = 'grid' === $active_view ? max( 1, min( 6, absint( $settings['columns'] ?? 3 ) ) ) : 1;
 		$gap     = max( 0, absint( $settings['card_gap'] ?? 20 ) );
 
 		return sprintf(
