@@ -14,12 +14,20 @@ use DirectoristElementor\ElementorV4\Composition\StructureSerializer;
 use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
+use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
 use DirectoristElementor\ElementorV4\Widgets\Base\AbstractDirectoristNestedWidget;
 use Elementor\Controls_Manager;
 use Elementor\Modules\NestedElements\Controls\Control_Nested_Repeater;
 use Elementor\Repeater;
 
 class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
+
+	/**
+	 * Cached raw branch child elements from the widget payload.
+	 *
+	 * @var array<int,array<string,mixed>>|null
+	 */
+	protected $render_child_raw_elements = null;
 
 	/**
 	 * Get widget slug.
@@ -137,7 +145,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			'template_status',
 			[
 				'type'            => Controls_Manager::RAW_HTML,
-				'raw'             => esc_html__( 'This widget is the loop composition slot. Insert field widgets inside each branch canvas.', 'directorist-elementor' ),
+				'raw'             => esc_html__( 'This widget renders the active directory and view card from Listings Loop. Add field and layout widgets here and Directorist will keep them isolated per directory and view.', 'directorist-elementor' ),
 				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
 			]
 		);
@@ -155,7 +163,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			'branches_status',
 			[
 				'type'            => Controls_Manager::RAW_HTML,
-				'raw'             => esc_html__( 'Directory and view branches are generated from the parent Listings Loop. Each directory and view combination has its own isolated composition canvas.', 'directorist-elementor' ),
+				'raw'             => esc_html__( 'Directory and view branches are generated automatically from Listings Loop. This section is only for low-level branch inspection while the normal editing surface stays on the active card preview.', 'directorist-elementor' ),
 				'content_classes' => 'elementor-panel-alert elementor-panel-alert-warning',
 			]
 		);
@@ -223,10 +231,15 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		$loop_context              = RenderContext::get_instance()->current_loop_context();
 		$listing_context           = RenderContext::get_instance()->current_listing_context();
 		$has_runtime_context       = ! empty( $loop_context ) || ! empty( $listing_context );
-		$editor_results_preview    = $this->should_render_results_preview_in_editor( $loop_context );
 
-		if ( $this->is_editor_context() && ! $editor_results_preview ) {
-			$this->render_editor_composition( $children, $branches, $settings, $loop_context );
+		if ( $this->is_editor_context() ) {
+			if ( ! empty( $loop_context ) ) {
+				$this->render_editor_results_preview( $children, $branches, $settings, $loop_context );
+
+				return;
+			}
+
+			$this->render_standalone_preview( $children, $branches, $settings );
 
 			return;
 		}
@@ -268,6 +281,87 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 	}
 
 	/**
+	 * Render editor preview cards for the active loop scope.
+	 *
+	 * @param array<int,mixed>               $children Child elements.
+	 * @param array<int,array<string,mixed>> $branches Branch definitions.
+	 * @param array<string,mixed>            $settings Widget settings.
+	 * @param array<string,mixed>            $loop_context Active loop context.
+	 * @return void
+	 */
+	protected function render_editor_results_preview( array $children, array $branches, array $settings, array $loop_context ): void {
+		$selected            = $this->resolve_selected_branch( $branches, $settings, $loop_context );
+		$active_view         = (string) ( $selected['_view'] ?? EditorContext::get_instance()->resolve_preview_view_type( $settings ) );
+		$active_directory_id = (int) ( $selected['_directory_type_id'] ?? EditorContext::get_instance()->resolve_preview_directory_type_id( $settings ) );
+		$preview_listing_ids = $this->resolve_editor_preview_listing_ids( $loop_context, $active_directory_id, $active_view );
+		$instance_id         = InstanceState::get_instance()->normalize_instance_id( 'dgbi-card-template-' . $this->get_id() );
+		$attributes          = InstanceState::get_instance()->build_widget_root_attributes(
+			$instance_id,
+			'listing-card-template',
+			[
+				'class'                    => [
+					'directorist-elementor-card-template',
+					'directorist-elementor-card-template--editor',
+					'directorist-elementor-card-template--preview',
+					'directorist-elementor-card-template--' . sanitize_html_class( $active_view ),
+				],
+				'data-dgbi-view'           => $active_view,
+				'data-dgbi-active-branch'  => (string) ( $selected['_index'] ?? 0 ),
+				'data-dgbi-active-branch-id' => (string) ( $selected['branch_key'] ?? '' ),
+			]
+		);
+
+		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
+		printf(
+			'<div class="directorist-elementor-card-template__state"><p class="directorist-elementor-card-template__notice">%1$s</p><p class="directorist-elementor-card-template__active-view">%2$s</p></div>',
+			esc_html(
+				__( 'Compose grid, list, and map card templates separately. All visible cards share the same template schema and update together.', 'directorist-elementor' )
+			),
+			esc_html( $this->get_editor_active_view_label( $active_view ) )
+		);
+
+		if ( 1 === count( $preview_listing_ids ) && 0 === (int) $preview_listing_ids[0] ) {
+			echo wp_kses_post(
+				$this->render_placeholder(
+					__( 'Listing Card Template', 'directorist-elementor' ),
+					__( 'No listings matched the current loop query. You can still compose the shared card template below.', 'directorist-elementor' )
+				)
+			);
+		}
+
+		printf(
+			'<div class="directorist-elementor-card-template__preview-cards directorist-elementor-card-template__preview-cards--%s">',
+			esc_attr( $active_view )
+		);
+
+		foreach ( $preview_listing_ids as $index => $listing_id ) {
+			$listing_id         = absint( $listing_id );
+			$directory_type_id  = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
+
+			RenderContext::get_instance()->push_listing_context( $listing_id, $index, $directory_type_id );
+
+			try {
+				$this->render_editor_preview_card(
+					$children,
+					$this->resolve_selected_branch(
+						$branches,
+						$settings,
+						$loop_context,
+						RenderContext::get_instance()->current_listing_context()
+					),
+					$listing_id,
+					$active_view
+				);
+			} finally {
+				RenderContext::get_instance()->pop_listing_context();
+			}
+		}
+
+		echo '</div>';
+		echo '</div>';
+	}
+
+	/**
 	 * Render editable branch canvases in Elementor editor mode.
 	 *
 	 * @param array<int,mixed>            $children Child elements.
@@ -302,7 +396,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		printf(
 			'<div class="directorist-elementor-card-template__state"><p class="directorist-elementor-card-template__notice">%1$s</p><p class="directorist-elementor-card-template__active-view">%2$s</p></div>',
 			esc_html(
-				__( 'Compose grid, list, and map card templates separately. All visible cards share the same template schema and update together.', 'directorist-elementor' )
+				__( 'Each directory and view combination has its own isolated card composition. Switch the parent Listings Loop scope to edit another card.', 'directorist-elementor' )
 			),
 			esc_html( $this->get_editor_active_view_label( $active_view ) )
 		);
@@ -425,16 +519,180 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			'data-dgbi-directory' => (string) ( $selected['_directory_type_id'] ?? 0 ),
 		];
 		$selected_child = $children[ $selected_idx ] ?? null;
+		$selected_raw   = $this->get_selected_child_raw_data( $selected );
 
 		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
 
-		if ( ! empty( $selected['_matched'] ) && is_object( $selected_child ) && $this->has_composition_content( $selected_child ) ) {
-			$selected_child->print_element();
+		if ( ! empty( $selected['_matched'] ) && is_array( $selected_raw ) && $this->has_raw_composition_content( $selected_raw ) ) {
+			$this->render_selected_child_raw_data( $selected_raw );
+		} elseif ( ! empty( $selected['_matched'] ) && is_object( $selected_child ) && $this->has_composition_content( $selected_child ) ) {
+			$this->render_selected_child_live_element( $selected_child );
 		} else {
 			echo wp_kses_post( StructureDefaults::get_instance()->get_fallback_card_markup() );
 		}
 
 		echo '</div>';
+	}
+
+	/**
+	 * Resolve the raw child payload for the selected branch.
+	 *
+	 * @param array<string,mixed> $selected Selected branch metadata.
+	 * @return array<string,mixed>|null
+	 */
+	protected function get_selected_child_raw_data( array $selected ): ?array {
+		$selected_idx = isset( $selected['_index'] ) ? (int) $selected['_index'] : 0;
+		$raw_children = $this->get_render_child_raw_elements();
+
+		if ( ! isset( $raw_children[ $selected_idx ] ) || ! is_array( $raw_children[ $selected_idx ] ) ) {
+			return null;
+		}
+
+		return $raw_children[ $selected_idx ];
+	}
+
+	/**
+	 * Get cached raw child elements from the widget payload.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function get_render_child_raw_elements(): array {
+		if ( is_array( $this->render_child_raw_elements ) ) {
+			return $this->render_child_raw_elements;
+		}
+
+		$raw_data = $this->get_current_widget_raw_data();
+
+		if ( null === $raw_data ) {
+			$raw_data = $this->get_raw_data();
+		}
+
+		$raw_children  = array_values( (array) ( $raw_data['elements'] ?? [] ) );
+		$normalized    = [];
+
+		foreach ( $raw_children as $raw_child ) {
+			if ( is_array( $raw_child ) ) {
+				$normalized[] = $raw_child;
+			}
+		}
+
+		$this->render_child_raw_elements = $normalized;
+
+		return $this->render_child_raw_elements;
+	}
+
+	/**
+	 * Resolve the current widget raw data from the active Elementor document.
+	 *
+	 * Frontend repeated rendering needs the saved document payload because the live
+	 * nested widget tree can lose branch descendants while still keeping the top
+	 * branch containers attached to the widget instance.
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	protected function get_current_widget_raw_data(): ?array {
+		if ( $this->is_editor_context() || ! class_exists( '\\Elementor\\Plugin' ) ) {
+			return null;
+		}
+
+		$current_document = \Elementor\Plugin::$instance->documents->get_current();
+
+		if ( ! $current_document || ! method_exists( $current_document, 'get_elements_data' ) ) {
+			return null;
+		}
+
+		$element_data = $this->find_raw_element_by_id(
+			(array) $current_document->get_elements_data(),
+			(string) $this->get_id()
+		);
+
+		return is_array( $element_data ) ? $element_data : null;
+	}
+
+	/**
+	 * Recursively find a raw Elementor element by id.
+	 *
+	 * @param array<int,array<string,mixed>> $elements Raw element collection.
+	 * @param string                         $target_id Target element id.
+	 * @return array<string,mixed>|null
+	 */
+	protected function find_raw_element_by_id( array $elements, string $target_id ): ?array {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			if ( $target_id === (string) ( $element['id'] ?? '' ) ) {
+				return $element;
+			}
+
+			$children = (array) ( $element['elements'] ?? [] );
+
+			if ( empty( $children ) ) {
+				continue;
+			}
+
+			$found = $this->find_raw_element_by_id( $children, $target_id );
+
+			if ( is_array( $found ) ) {
+				return $found;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Determine whether raw branch data contains meaningful composition.
+	 *
+	 * @param array<string,mixed> $element_data Raw element data.
+	 * @return bool
+	 */
+	protected function has_raw_composition_content( array $element_data ): bool {
+		$el_type  = (string) ( $element_data['elType'] ?? '' );
+		$children = (array) ( $element_data['elements'] ?? [] );
+
+		if ( 'container' !== $el_type ) {
+			return true;
+		}
+
+		foreach ( $children as $child ) {
+			if ( is_array( $child ) && $this->has_raw_composition_content( $child ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Render a fresh Elementor element instance for the selected raw branch child.
+	 *
+	 * The same saved branch container is reused across many listings, so the
+	 * runtime must render from raw branch payload rather than the live nested
+	 * element tree bound to the parent widget instance.
+	 *
+	 * @param array<string,mixed> $selected_raw Selected branch raw element data.
+	 * @return void
+	 */
+	protected function render_selected_child_raw_data( array $selected_raw ): void {
+		$fresh_element = ElementTreeRenderService::get_instance()->create_element_instance( $selected_raw );
+
+		if ( $fresh_element && method_exists( $fresh_element, 'print_element' ) ) {
+			$fresh_element->print_element();
+		}
+	}
+
+	/**
+	 * Fallback renderer for the live nested child element.
+	 *
+	 * @param mixed $selected_child Selected branch child element.
+	 * @return void
+	 */
+	protected function render_selected_child_live_element( $selected_child ): void {
+		if ( method_exists( $selected_child, 'print_element' ) ) {
+			$selected_child->print_element();
+		}
 	}
 
 	/**
@@ -447,6 +705,14 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 	 * @return void
 	 */
 	protected function render_loop_cards( array $children, array $branches, array $settings, array $loop_context ): void {
+		$active_view = sanitize_key( (string) ( $loop_context['active_view'] ?? 'grid' ) );
+
+		if ( 'map' === $active_view ) {
+			$this->render_loop_map_view( $loop_context );
+
+			return;
+		}
+
 		$listing_ids    = array_values( array_map( 'absint', (array) ( $loop_context['listing_ids'] ?? [] ) ) );
 		$empty_message  = trim( (string) ( $loop_context['empty_message'] ?? '' ) );
 		$empty_message  = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
@@ -484,6 +750,52 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			} finally {
 				RenderContext::get_instance()->pop_listing_context();
 			}
+		}
+
+		echo '</div>';
+	}
+
+	/**
+	 * Render frontend map output through the active Directorist listings controller.
+	 *
+	 * @param array<string,mixed> $loop_context Active loop context.
+	 * @return void
+	 */
+	protected function render_loop_map_view( array $loop_context ): void {
+		$controller = $loop_context['controller'] ?? null;
+
+		echo '<div class="directorist-elementor-loop__map">';
+
+		if ( class_exists( '\\Directorist_Asset_Loader' ) && method_exists( '\\Directorist_Asset_Loader', 'enqueue_map_scripts' ) ) {
+			\Directorist_Asset_Loader::enqueue_map_scripts();
+		}
+
+		if ( is_object( $controller ) && method_exists( $controller, 'render_map' ) ) {
+			ob_start();
+			$controller->render_map();
+			$map_markup = trim( (string) ob_get_clean() );
+
+			if ( '' !== $map_markup ) {
+				echo $map_markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			} else {
+				echo wp_kses_post(
+					$this->render_placeholder(
+						__( 'Map Preview', 'directorist-elementor' ),
+						__( 'The current loop scope did not return any map output.', 'directorist-elementor' )
+					)
+				);
+			}
+
+			if ( ! empty( $controller->show_pagination ) && method_exists( $controller, 'pagination' ) ) {
+				$controller->pagination();
+			}
+		} else {
+			echo wp_kses_post(
+				$this->render_placeholder(
+					__( 'Map Preview', 'directorist-elementor' ),
+					__( 'Map rendering is unavailable for the current loop context.', 'directorist-elementor' )
+				)
+			);
 		}
 
 		echo '</div>';
@@ -607,6 +919,42 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 	}
 
 	/**
+	 * Resolve preview listing ids for the active editor scope.
+	 *
+	 * @param array<string,mixed> $loop_context Active loop context.
+	 * @param int                 $active_directory_id Active directory type id.
+	 * @return array<int,int>
+	 */
+	protected function resolve_editor_preview_listing_ids( array $loop_context, int $active_directory_id, string $active_view = 'grid' ): array {
+		$listing_ids = array_values( array_filter( array_map( 'absint', (array) ( $loop_context['listing_ids'] ?? [] ) ) ) );
+
+		if ( $active_directory_id > 0 ) {
+			$matching_listing_ids = array_values(
+				array_filter(
+					$listing_ids,
+					static function( int $listing_id ) use ( $active_directory_id ): bool {
+						return $active_directory_id === DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
+					}
+				)
+			);
+
+			if ( ! empty( $matching_listing_ids ) ) {
+				$listing_ids = $matching_listing_ids;
+			}
+		}
+
+		if ( empty( $listing_ids ) ) {
+			return [ 0 ];
+		}
+
+		$preview_limit = 'map' === sanitize_key( $active_view )
+			? 1
+			: max( 1, absint( $loop_context['query_args']['listings_per_page'] ?? $loop_context['query_state']['listingsPerPage'] ?? count( $listing_ids ) ) );
+
+		return array_slice( $listing_ids, 0, $preview_limit );
+	}
+
+	/**
 	 * Decide whether the editor should render runtime results instead of branch canvases.
 	 *
 	 * @param array<string,mixed> $loop_context Active loop context.
@@ -618,6 +966,35 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		}
 
 		return 'results' === (string) ( $loop_context['editor_preview_mode'] ?? '' );
+	}
+
+	/**
+	 * Render the active editable card inside the editor preview.
+	 *
+	 * @param array<int,mixed>    $children Child elements.
+	 * @param array<string,mixed> $selected Selected branch metadata.
+	 * @param int                 $listing_id Preview listing id.
+	 * @param string              $active_view Active loop view.
+	 * @return void
+	 */
+	protected function render_editor_preview_card( array $children, array $selected, int $listing_id, string $active_view ): void {
+		printf(
+			'<article class="directorist-elementor-card-template__preview-card directorist-elementor-card-template__preview-card--%1$s">',
+			esc_attr( sanitize_html_class( $active_view ) )
+		);
+
+		if ( $listing_id > 0 ) {
+			$this->render_single_listing_card( $children, $selected );
+		} else {
+			echo wp_kses_post(
+				$this->render_placeholder(
+					__( 'Listing Preview', 'directorist-elementor' ),
+					__( 'Add listing field widgets to compose the current directory and view card template.', 'directorist-elementor' )
+				)
+			);
+		}
+
+		echo '</article>';
 	}
 
 	/**
@@ -679,11 +1056,13 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		}
 		#>
 		<div class="directorist-elementor-card-template directorist-elementor-card-template--editor directorist-elementor-card-template--{{ previewView }}" data-dgbi-active-branch="{{ activeBranchIndex }}">
-			<div class="directorist-elementor-card-template__state">
-				<p class="directorist-elementor-card-template__notice"><?php echo esc_html__( 'Compose grid, list, and map card templates separately. All visible cards share the same template schema and update together.', 'directorist-elementor' ); ?></p>
-				<p class="directorist-elementor-card-template__active-view"></p>
+			<div class="directorist-elementor-card-template__preview-surface">
+				<div class="directorist-elementor-placeholder directorist-elementor-card-template__preview-loading">
+					<p class="directorist-elementor-placeholder__title"><?php echo esc_html__( 'Loading Preview', 'directorist-elementor' ); ?></p>
+					<p><?php echo esc_html__( 'Rendering the active listing card for the current directory and view scope.', 'directorist-elementor' ); ?></p>
+				</div>
 			</div>
-			<div class="directorist-elementor-card-template__branches">
+			<div class="directorist-elementor-card-template__branches directorist-elementor-card-template__branches--storage" aria-hidden="true">
 				<# if ( settings['branches'] ) { #>
 					<# _.each( settings['branches'], function( item, index ) {
 						const branchLabel = item.label || '<?php echo esc_js( __( 'Branch', 'directorist-elementor' ) ); ?> ' + ( index + 1 );

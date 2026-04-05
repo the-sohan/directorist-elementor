@@ -1,0 +1,312 @@
+<?php
+/**
+ * Shared loop runtime builder.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\ElementorV4\Render;
+
+use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\Context\EditorContext;
+use DirectoristElementor\ElementorV4\Context\RenderContext;
+use DirectoristElementor\ElementorV4\Query\ListingsQueryService;
+use DirectoristElementor\Traits\Singleton;
+
+class LoopRenderService {
+	use Singleton;
+
+	/**
+	 * Build the normalized runtime state for a loop render.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @param string              $instance_id Runtime instance id.
+	 * @param bool                $is_editor Whether this render is for editor preview.
+	 * @param int|null            $preview_limit Optional editor preview limit.
+	 * @return array<string,mixed>
+	 */
+	public function build_runtime_state(
+		array $settings,
+		string $instance_id,
+		bool $is_editor = false,
+		?int $preview_limit = null
+	): array {
+		if ( $is_editor && null === $preview_limit ) {
+			$preview_limit = $this->resolve_editor_preview_limit( $settings );
+		}
+
+		$query_result      = ListingsQueryService::get_instance()->query_listings(
+			$settings,
+			$is_editor ? max( 1, (int) ( $preview_limit ?? 1 ) ) : $preview_limit,
+			$instance_id
+		);
+		$query_args        = is_array( $query_result['query_args'] ?? null ) ? (array) $query_result['query_args'] : [];
+		$data_atts         = is_array( $query_result['data_atts'] ?? null ) ? (array) $query_result['data_atts'] : [];
+		$editor_scope_tabs = $is_editor ? $this->resolve_editor_scope_tabs( $settings ) : [];
+		$active_directory  = $is_editor
+			? $this->resolve_editor_active_directory( $settings, $editor_scope_tabs )
+			: absint( $query_result['active_directory_type_id'] ?? $query_args['default_directory_type'] ?? 0 );
+		$active_view       = $is_editor
+			? EditorContext::get_instance()->resolve_preview_view_type( $settings )
+			: (string) ( $query_result['active_view'] ?? $query_args['view'] ?? 'grid' );
+		$listing_ids       = array_values( array_map( 'absint', (array) ( $query_result['ids'] ?? [] ) ) );
+		$empty_message     = trim( (string) ( $settings['empty_state_message'] ?? '' ) );
+		$empty_message     = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
+
+		return [
+			'instance_id'          => $instance_id,
+			'settings'             => $settings,
+			'query_result'         => $query_result,
+			'query_args'           => $query_args,
+			'data_atts'            => $data_atts,
+			'editor_scope_tabs'    => $editor_scope_tabs,
+			'active_directory'     => $active_directory,
+			'active_view'          => in_array( $active_view, [ 'grid', 'list', 'map' ], true ) ? $active_view : 'grid',
+			'listing_ids'          => $listing_ids,
+			'total'                => (int) ( $query_result['total'] ?? 0 ),
+			'max_pages'            => (int) ( $query_result['max_pages'] ?? 1 ),
+			'current_page'         => (int) ( $query_result['current_page'] ?? 1 ),
+			'empty_message'        => $empty_message,
+			'editor_preview_mode'  => $is_editor ? $this->resolve_editor_preview_mode( $settings ) : '',
+		];
+	}
+
+	/**
+	 * Push the normalized runtime state onto the shared loop render context.
+	 *
+	 * @param array<string,mixed> $runtime_state Loop runtime state.
+	 * @return array<string,mixed>
+	 */
+	public function push_loop_context( array $runtime_state ): array {
+		$query_args = is_array( $runtime_state['query_args'] ?? null ) ? (array) $runtime_state['query_args'] : [];
+
+		return RenderContext::get_instance()->push_loop_context(
+			(string) ( $runtime_state['instance_id'] ?? '' ),
+			$query_args,
+			(string) ( $runtime_state['active_view'] ?? 'grid' ),
+			(int) ( $runtime_state['active_directory'] ?? 0 ),
+			[
+				'controller'                 => $runtime_state['query_result']['controller'] ?? null,
+				'data_atts'                  => is_array( $runtime_state['data_atts'] ?? null ) ? (array) $runtime_state['data_atts'] : [],
+				'query_state'                => is_array( $runtime_state['query_result']['query_state'] ?? null ) ? (array) $runtime_state['query_result']['query_state'] : [],
+				'listing_ids'                => array_values( array_map( 'absint', (array) ( $runtime_state['listing_ids'] ?? [] ) ) ),
+				'total'                      => (int) ( $runtime_state['total'] ?? 0 ),
+				'max_pages'                  => (int) ( $runtime_state['max_pages'] ?? 1 ),
+				'current_page'               => (int) ( $runtime_state['current_page'] ?? 1 ),
+				'empty_message'              => (string) ( $runtime_state['empty_message'] ?? '' ),
+				'pagination_type'            => (string) ( $query_args['pagination_type'] ?? 'numbered' ),
+				'listings_columns'           => (int) ( $query_args['columns'] ?? 3 ),
+				'directory_type_ids'         => array_values( array_map( 'absint', (array) ( $query_args['directory_type_ids'] ?? [] ) ) ),
+				'default_directory_type_id'  => (int) ( $runtime_state['active_directory'] ?? 0 ),
+				'editor_preview_mode'        => (string) ( $runtime_state['editor_preview_mode'] ?? '' ),
+			]
+		);
+	}
+
+	/**
+	 * Resolve the active editor preview mode.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @return string
+	 */
+	public function resolve_editor_preview_mode( array $settings ): string {
+		$preview_mode = sanitize_key( (string) ( $settings['editor_preview_mode'] ?? 'results' ) );
+
+		return in_array( $preview_mode, [ 'structure', 'results' ], true ) ? $preview_mode : 'results';
+	}
+
+	/**
+	 * Resolve how many listings the editor preview should load.
+	 *
+	 * Grid and list follow the loop pagination size. Map uses a single card preview.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @return int
+	 */
+	public function resolve_editor_preview_limit( array $settings ): int {
+		$active_view = EditorContext::get_instance()->resolve_preview_view_type( $settings );
+
+		if ( 'map' === $active_view ) {
+			return 1;
+		}
+
+		return max( 1, absint( $settings['listings_per_page'] ?? 6 ) );
+	}
+
+	/**
+	 * Resolve the visible editor scope tabs.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @param int                 $active_directory Optional active directory.
+	 * @return array<int,array<string,mixed>>
+	 */
+	public function resolve_editor_scope_tabs( array $settings, int $active_directory = 0 ): array {
+		$directory_options = DirectoristBridge::get_instance()->get_directory_options();
+		$selected_ids      = array_values( array_unique( array_map( 'absint', (array) ( $settings['directory_type_ids'] ?? [] ) ) ) );
+		$default_id        = absint( $settings['default_directory_type_id'] ?? 0 );
+		$tab_ids           = [];
+
+		if ( ! empty( $selected_ids ) ) {
+			$tab_ids = array_merge( $tab_ids, $selected_ids );
+		} else {
+			$tab_ids = array_merge( $tab_ids, array_map( 'absint', array_keys( $directory_options ) ) );
+		}
+
+		if ( $default_id > 0 ) {
+			$tab_ids[] = $default_id;
+		}
+
+		if ( $active_directory > 0 ) {
+			$tab_ids[] = $active_directory;
+		}
+
+		$tabs = [];
+
+		foreach ( array_values( array_unique( $tab_ids ) ) as $directory_id ) {
+			if ( $directory_id <= 0 || ! isset( $directory_options[ $directory_id ] ) ) {
+				continue;
+			}
+
+			$tabs[] = [
+				'id'    => (int) $directory_id,
+				'label' => (string) $directory_options[ $directory_id ],
+			];
+		}
+
+		return $tabs;
+	}
+
+	/**
+	 * Resolve the active editor directory to a visible tab.
+	 *
+	 * @param array<string,mixed>            $settings Loop settings.
+	 * @param array<int,array<string,mixed>> $directory_tabs Tabs.
+	 * @return int
+	 */
+	public function resolve_editor_active_directory( array $settings, array $directory_tabs = [] ): int {
+		$directory_tabs = ! empty( $directory_tabs ) ? $directory_tabs : $this->resolve_editor_scope_tabs( $settings );
+		$tab_ids        = array_values(
+			array_filter(
+				array_map(
+					static fn( array $tab ): int => absint( $tab['id'] ?? 0 ),
+					$directory_tabs
+				)
+			)
+		);
+
+		foreach ( [ $settings['active_directory_type_id'] ?? 0, $settings['default_directory_type_id'] ?? 0 ] as $candidate ) {
+			$directory_type_id = absint( $candidate );
+
+			if ( $directory_type_id > 0 && in_array( $directory_type_id, $tab_ids, true ) ) {
+				return $directory_type_id;
+			}
+		}
+
+		return ! empty( $tab_ids ) ? (int) $tab_ids[0] : 0;
+	}
+
+	/**
+	 * Render the editor loop state chrome.
+	 *
+	 * @param array<string,mixed> $runtime_state Loop runtime state.
+	 * @return string
+	 */
+	public function render_editor_state_markup( array $runtime_state ): string {
+		$directory_tabs   = is_array( $runtime_state['editor_scope_tabs'] ?? null ) ? (array) $runtime_state['editor_scope_tabs'] : [];
+		$active_directory = absint( $runtime_state['active_directory'] ?? 0 );
+		$active_view      = (string) ( $runtime_state['active_view'] ?? 'grid' );
+		$total            = (int) ( $runtime_state['total'] ?? 0 );
+
+		ob_start();
+		?>
+		<div class="directorist-elementor-loop__state">
+			<p class="directorist-elementor-loop__notice"><?php echo esc_html__( 'Compose your loop with child widgets such as search, header, filters, pagination, and card template.', 'directorist-elementor' ); ?></p>
+			<?php if ( $total > 0 ) : ?>
+				<p class="directorist-elementor-loop__results-meta">
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: %d: listing count. */
+							_n( '%d listing matches the current loop scope.', '%d listings match the current loop scope.', $total, 'directorist-elementor' ),
+							$total
+						)
+					);
+					?>
+				</p>
+			<?php endif; ?>
+			<?php echo $this->render_editor_scope_switcher( $directory_tabs, $active_directory, $active_view ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+		</div>
+		<?php
+
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Render the inline editor scope switcher.
+	 *
+	 * @param array<int,array<string,mixed>> $directory_tabs Directory tabs.
+	 * @param int                            $active_directory Active directory.
+	 * @param string                         $active_view Active view.
+	 * @return string
+	 */
+	public function render_editor_scope_switcher( array $directory_tabs, int $active_directory, string $active_view ): string {
+		$view_labels = [
+			'grid' => __( 'Grid', 'directorist-elementor' ),
+			'list' => __( 'List', 'directorist-elementor' ),
+			'map'  => __( 'Map', 'directorist-elementor' ),
+		];
+		$view_icons  = [
+			'grid' => 'eicon-gallery-grid',
+			'list' => 'eicon-post-list',
+			'map'  => 'eicon-google-maps',
+		];
+
+		ob_start();
+		?>
+		<div class="directorist-elementor-loop__scope" role="group" aria-label="<?php echo esc_attr__( 'Listing branch scope', 'directorist-elementor' ); ?>">
+			<?php if ( ! empty( $directory_tabs ) ) : ?>
+				<div class="directorist-elementor-loop__directory-tabs">
+					<?php foreach ( $directory_tabs as $tab ) : ?>
+						<button
+							type="button"
+							class="directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--directory <?php echo (int) $tab['id'] === $active_directory ? 'is-active' : ''; ?>"
+							data-dgbi-loop-directory="<?php echo esc_attr( (string) $tab['id'] ); ?>"
+						><?php echo esc_html( (string) $tab['label'] ); ?></button>
+					<?php endforeach; ?>
+				</div>
+			<?php endif; ?>
+			<div class="directorist-elementor-loop__view-tabs">
+				<?php foreach ( $view_labels as $view_key => $view_label ) : ?>
+					<button
+						type="button"
+						class="directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--view <?php echo $view_key === $active_view ? 'is-active' : ''; ?>"
+						data-dgbi-loop-view="<?php echo esc_attr( $view_key ); ?>"
+						aria-label="<?php echo esc_attr( $view_label ); ?>"
+						title="<?php echo esc_attr( $view_label ); ?>"
+					><i class="<?php echo esc_attr( $view_icons[ $view_key ] ?? '' ); ?>" aria-hidden="true"></i></button>
+				<?php endforeach; ?>
+			</div>
+		</div>
+		<?php
+
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Build loop CSS variables.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @param string              $active_view Active view.
+	 * @return string
+	 */
+	public function build_loop_style( array $settings, string $active_view ): string {
+		$columns = 'grid' === $active_view ? max( 1, min( 4, absint( $settings['columns'] ?? 3 ) ) ) : 1;
+		$gap     = max( 0, absint( $settings['card_gap'] ?? 20 ) );
+
+		return sprintf(
+			'--dgbi-loop-columns:%1$d;--dgbi-loop-gap:%2$dpx;',
+			$columns,
+			$gap
+		);
+	}
+}

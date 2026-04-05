@@ -10,6 +10,8 @@
 	let navigatorSyncQueued = false;
 	const branchSyncLocks = new Set();
 	const trackedCardTemplateContainers = new Map();
+	const previewTimers = new Map();
+	const previewRequests = new Map();
 
 	const registeredElementTypes = {};
 	const viewCache = {};
@@ -30,6 +32,17 @@
 				cardTemplateTitle: 'Listing Card Template',
 				activeBranchPrefix: 'Editing',
 			},
+			preview: config.preview || {},
+		};
+	}
+
+	function getPreviewConfig() {
+		const preview = getEditorConfig().preview || {};
+
+		return {
+			ajaxUrl: preview.ajaxUrl || '',
+			nonce: preview.nonce || '',
+			actions: preview.actions || {},
 		};
 	}
 
@@ -240,6 +253,19 @@
 		settings.setExternalChange( key, value );
 	}
 
+	function getEditorPostId() {
+		if (
+			window.elementor &&
+			window.elementor.config &&
+			window.elementor.config.document &&
+			window.elementor.config.document.id
+		) {
+			return toInt( window.elementor.config.document.id );
+		}
+
+		return 0;
+	}
+
 	function toInt( value ) {
 		const parsed = parseInt( value, 10 );
 
@@ -351,6 +377,145 @@
 		}
 
 		return [];
+	}
+
+	function serializeEditorValue( value ) {
+		if ( null === value || undefined === value ) {
+			return value;
+		}
+
+		if ( Array.isArray( value ) ) {
+			return value.map( serializeEditorValue );
+		}
+
+		if ( value && value.models && Array.isArray( value.models ) ) {
+			return value.models.map( serializeEditorValue );
+		}
+
+		if ( value && value.attributes ) {
+			const serialized = {};
+
+			Object.keys( value.attributes ).forEach( function( key ) {
+				serialized[ key ] = serializeEditorValue( value.attributes[ key ] );
+			} );
+
+			return serialized;
+		}
+
+		if ( value && 'object' === typeof value ) {
+			const serialized = {};
+
+			Object.keys( value ).forEach( function( key ) {
+				serialized[ key ] = serializeEditorValue( value[ key ] );
+			} );
+
+			return serialized;
+		}
+
+		return value;
+	}
+
+	function serializeElementModel( model ) {
+		if ( ! model || 'function' !== typeof model.get ) {
+			return null;
+		}
+
+		const childElements = model.get( 'elements' );
+		const elements = [];
+
+		if ( childElements && 'function' === typeof childElements.forEach ) {
+			childElements.forEach( function( childModel ) {
+				const serializedChild = serializeElementModel( childModel );
+
+				if ( serializedChild ) {
+					elements.push( serializedChild );
+				}
+			} );
+		}
+
+		const elementData = {
+			id: model.get( 'id' ),
+			elType: model.get( 'elType' ),
+			settings: serializeEditorValue( model.get( 'settings' ) ),
+			elements: elements,
+			isInner: !! model.get( 'isInner' ),
+		};
+
+		if ( model.get( 'widgetType' ) ) {
+			elementData.widgetType = model.get( 'widgetType' );
+		}
+
+		return elementData;
+	}
+
+	function buildLoopPayload( container ) {
+		const settings = getContainerSettings( container );
+
+		if ( ! settings ) {
+			return null;
+		}
+
+		return {
+			id: container && container.model ? container.model.get( 'id' ) : '',
+			settings: serializeEditorValue( settings ),
+		};
+	}
+
+	function abortPreviewRequest( key ) {
+		const request = previewRequests.get( key );
+
+		if ( request && 'function' === typeof request.abort ) {
+			request.abort();
+		}
+
+		previewRequests.delete( key );
+	}
+
+	function sendPreviewRequest( key, action, payload ) {
+		const previewConfig = getPreviewConfig();
+
+		if ( ! previewConfig.ajaxUrl || ! previewConfig.nonce || ! action ) {
+			return $.Deferred().reject().promise();
+		}
+
+		abortPreviewRequest( key );
+
+		const request = $.ajax( {
+			url: previewConfig.ajaxUrl,
+			method: 'POST',
+			dataType: 'json',
+			data: {
+				action: action,
+				nonce: previewConfig.nonce,
+				payload: JSON.stringify( $.extend( {
+					editor_post_id: getEditorPostId(),
+				}, payload || {} ) ),
+			},
+		} );
+
+		previewRequests.set( key, request );
+
+		request.always( function() {
+			if ( previewRequests.get( key ) === request ) {
+				previewRequests.delete( key );
+			}
+		} );
+
+		return request;
+	}
+
+	function queuePreviewRequest( key, callback, delay ) {
+		if ( previewTimers.has( key ) ) {
+			window.clearTimeout( previewTimers.get( key ) );
+		}
+
+		previewTimers.set(
+			key,
+			window.setTimeout( function() {
+				previewTimers.delete( key );
+				callback();
+			}, delay || 120 )
+		);
 	}
 
 	function getBranchDisplayTitle( branch ) {
@@ -472,6 +637,9 @@
 		const settings = getContainerSettings( container );
 		const activeDirectoryId = resolveLoopActiveDirectoryId( settings );
 		const defaultDirectoryId = toInt( getSettingValue( settings, 'default_directory_type_id', 0 ) );
+		const activeView = String( getSettingValue( settings, 'active_view_type', '' ) || '' );
+		const frontendView = String( getSettingValue( settings, 'view_type', 'grid' ) || 'grid' );
+		const previewMode = String( getSettingValue( settings, 'editor_preview_mode', '' ) || '' );
 
 		if ( activeDirectoryId > 0 && activeDirectoryId !== toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) ) ) {
 			setSettingValue( container, 'active_directory_type_id', String( activeDirectoryId ) );
@@ -479,6 +647,14 @@
 
 		if ( activeDirectoryId > 0 && defaultDirectoryId !== activeDirectoryId ) {
 			setSettingValue( container, 'default_directory_type_id', String( activeDirectoryId ) );
+		}
+
+		if ( activeView !== frontendView ) {
+			setSettingValue( container, 'active_view_type', frontendView );
+		}
+
+		if ( 'results' !== previewMode ) {
+			setSettingValue( container, 'editor_preview_mode', 'results' );
 		}
 	}
 
@@ -534,7 +710,18 @@
 		const settings = getContainerSettings( container );
 		const branches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
 		const activeBranchIndex = resolveCardBranchIndex( container );
+		const containerModelId =
+			container && container.model && 'function' === typeof container.model.get
+				? container.model.get( 'id' )
+				: '';
+		const $cardNavigatorElement = getNavigatorElement( containerModelId );
 		let missingNavigatorItems = false;
+
+		if ( $cardNavigatorElement.length ) {
+			$cardNavigatorElement
+				.addClass( 'directorist-elementor-navigator-card-template' )
+				.attr( 'data-dgbi-active-branch', String( activeBranchIndex ) );
+		}
 
 		branches.forEach( ( branch, index ) => {
 			const childContainer = getChildContainerAtIndex( container, index );
@@ -550,6 +737,7 @@
 
 			$navigatorElement
 				.toggleClass( 'directorist-elementor-panel-hidden', index !== activeBranchIndex )
+				.toggleClass( 'directorist-elementor-navigator-bridge', index === activeBranchIndex )
 				.attr( 'aria-hidden', index === activeBranchIndex ? 'false' : 'true' );
 		} );
 
@@ -778,6 +966,93 @@
 		} );
 	}
 
+	function walkElementModels( model, callback, depth ) {
+		if ( ! model || 'function' !== typeof callback ) {
+			return;
+		}
+
+		const currentDepth = Number.isInteger( depth ) ? depth : 0;
+
+		callback( model, currentDepth );
+
+		if ( 'function' !== typeof model.get ) {
+			return;
+		}
+
+		const childModels = model.get( 'elements' );
+
+		if ( ! childModels || 'function' !== typeof childModels.forEach ) {
+			return;
+		}
+
+		childModels.forEach( function( childModel ) {
+			walkElementModels( childModel, callback, currentDepth + 1 );
+		} );
+	}
+
+	function clearCardTemplateDescendantBindings( view ) {
+		const bindings = Array.isArray( view.__directoristDescendantBindings )
+			? view.__directoristDescendantBindings
+			: [];
+
+		bindings.forEach( function( binding ) {
+			if ( binding && binding.target && binding.event && binding.handler ) {
+				view.stopListening( binding.target, binding.event, binding.handler );
+			}
+		} );
+
+		view.__directoristDescendantBindings = [];
+	}
+
+	function bindCardTemplateDescendantBindings( view ) {
+		if ( ! view || ! view.model || 'function' !== typeof view.listenTo ) {
+			return;
+		}
+
+		clearCardTemplateDescendantBindings( view );
+
+		const bindings = [];
+		const registerBinding = function( target, eventName, handler ) {
+			if ( ! target || ! eventName || 'function' !== typeof handler ) {
+				return;
+			}
+
+			view.listenTo( target, eventName, handler );
+			bindings.push( {
+				target: target,
+				event: eventName,
+				handler: handler,
+			} );
+		};
+
+		walkElementModels( view.model, function( elementModel, depth ) {
+			if ( depth <= 0 || ! elementModel || 'function' !== typeof elementModel.get ) {
+				return;
+			}
+
+			const settings = elementModel.get( 'settings' );
+			const elements = elementModel.get( 'elements' );
+
+			if ( settings ) {
+				registerBinding(
+					settings,
+					'change',
+					view.onDirectoristCardTemplateDescendantSettingsChange
+				);
+			}
+
+			if ( elements ) {
+				registerBinding(
+					elements,
+					'add remove sort reset update',
+					view.onDirectoristCardTemplateDescendantStructureChange
+				);
+			}
+		} );
+
+		view.__directoristDescendantBindings = bindings;
+	}
+
 	function syncCardTemplateNavigatorState( container ) {
 		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) || ! container.model ) {
 			return;
@@ -889,6 +1164,80 @@
 		} );
 	}
 
+	function requestLoopPreview( container ) {
+		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const loopPayload = buildLoopPayload( container );
+
+		if ( ! view || ! view.$el || ! loopPayload ) {
+			return;
+		}
+
+		sendPreviewRequest(
+			`loop:${ container.id || '' }`,
+			getPreviewConfig().actions.loop,
+			{
+				loop: loopPayload,
+			}
+		).done( function( response ) {
+			if ( ! response || ! response.success || ! response.data || ! view.$el ) {
+				return;
+			}
+
+			const html = response.data.html || '';
+
+			if ( html ) {
+				view.$el.find( '.directorist-elementor-loop__state' ).replaceWith( html );
+			}
+
+			syncLoopCanvasState( container );
+		} );
+	}
+
+	function requestCardTemplatePreview( container ) {
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const loopEditingState = getLoopEditingState( container );
+		const $previewSurface = view && view.$el
+			? view.$el.find( '.directorist-elementor-card-template__preview-surface' ).first()
+			: $();
+
+		if ( ! view || ! view.$el || ! $previewSurface.length || ! container || ! container.model ) {
+			return;
+		}
+
+		$previewSurface.attr( 'data-dgbi-preview-state', 'loading' );
+
+		sendPreviewRequest(
+			`card:${ container.id || '' }`,
+			getPreviewConfig().actions.cardTemplate,
+			{
+				loop: loopEditingState ? buildLoopPayload( loopEditingState.container ) : null,
+				card: serializeElementModel( container.model ),
+			}
+		).done( function( response ) {
+			if ( ! response || ! response.success || ! response.data || ! view.$el ) {
+				return;
+			}
+
+			$previewSurface
+				.attr( 'data-dgbi-preview-state', 'ready' )
+				.html( response.data.html || '' );
+		} ).fail( function() {
+			$previewSurface
+				.attr( 'data-dgbi-preview-state', 'error' )
+				.html(
+					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The active card preview could not be rendered for the current loop scope.</p></div>'
+				);
+		} );
+	}
+
 	function syncLoopCanvasState( container ) {
 		if ( LOOP_WIDGET !== getContainerType( container ) ) {
 			return;
@@ -934,6 +1283,12 @@
 		walkDescendantContainers( container, function( descendantContainer ) {
 			if ( CARD_TEMPLATE_WIDGET === getContainerType( descendantContainer ) ) {
 				syncCardTemplateEditorState( descendantContainer );
+				queuePreviewRequest(
+					`card:${ descendantContainer.id || '' }`,
+					function() {
+						requestCardTemplatePreview( descendantContainer );
+					}
+				);
 			}
 		} );
 	}
@@ -946,6 +1301,12 @@
 		window.requestAnimationFrame( function() {
 			normalizeLoopScopeSettings( container );
 			syncLoopCanvasState( container );
+			queuePreviewRequest(
+				`loop:${ container.id || '' }`,
+				function() {
+					requestLoopPreview( container );
+				}
+			);
 			syncLoopDescendantCardTemplates( container );
 		} );
 	}
@@ -1157,7 +1518,52 @@
 	}
 
 	function getProxySelector() {
-		return '.directorist-elementor-card-template, .directorist-elementor-card-template__state, .directorist-elementor-card-template__branches';
+		return '.directorist-elementor-card-template, .directorist-elementor-card-template__state, .directorist-elementor-card-template__branches, .directorist-elementor-card-template__preview-cards, .directorist-elementor-card-template__preview-card';
+	}
+
+	function getContainerByModelId( modelId ) {
+		if (
+			! modelId ||
+			! window.elementor ||
+			'function' !== typeof window.elementor.getContainer
+		) {
+			return null;
+		}
+
+		return window.elementor.getContainer( modelId ) || null;
+	}
+
+	function resolvePreviewClickContainer( cardTemplateContainer, eventTarget ) {
+		const view = getContainerView( cardTemplateContainer );
+		const previewSurface =
+			view && view.$el
+				? view.$el.find( '.directorist-elementor-card-template__preview-surface' ).get( 0 )
+				: null;
+
+		if ( ! previewSurface || ! eventTarget || ! previewSurface.contains( eventTarget ) ) {
+			return null;
+		}
+
+		const activeBranchContainer = getActiveCardBranchContainer( cardTemplateContainer );
+		const activeBranchModelId =
+			activeBranchContainer &&
+			activeBranchContainer.model &&
+			'function' === typeof activeBranchContainer.model.get
+				? String( activeBranchContainer.model.get( 'id' ) || '' )
+				: '';
+		const previewElement = eventTarget.closest( '.elementor-element[data-id]' );
+
+		if ( previewElement && previewSurface.contains( previewElement ) ) {
+			const previewModelId = String( previewElement.getAttribute( 'data-id' ) || '' );
+
+			if ( activeBranchModelId && previewModelId === activeBranchModelId ) {
+				return cardTemplateContainer;
+			}
+
+			return getContainerByModelId( previewModelId );
+		}
+
+		return cardTemplateContainer;
 	}
 
 	function createLoopElementViewClass( BaseView ) {
@@ -1265,10 +1671,18 @@
 				event.preventDefault();
 				event.stopPropagation();
 
+				const nextView = String( $( event.currentTarget ).attr( 'data-dgbi-loop-view' ) || 'grid' );
+
 				setSettingValue(
 					this.getContainer(),
 					'active_view_type',
-					String( $( event.currentTarget ).attr( 'data-dgbi-loop-view' ) || 'grid' )
+					nextView
+				);
+
+				setSettingValue(
+					this.getContainer(),
+					'view_type',
+					nextView
 				);
 			},
 
@@ -1319,6 +1733,12 @@
 						this.onDirectoristCardTemplateStateChange
 					);
 				}
+
+				bindCardTemplateDescendantBindings( this );
+			},
+
+			getTemplateType: function() {
+				return 'js';
 			},
 
 			events: function() {
@@ -1333,9 +1753,12 @@
 			},
 
 			onDirectoristCompositionClick: function( event ) {
-				const closestElement = event.target.closest( '.elementor-element' );
+				const previewClickContainer = resolvePreviewClickContainer( this.getContainer(), event.target );
 
-				if ( closestElement && closestElement !== this.el ) {
+				if ( previewClickContainer ) {
+					event.preventDefault();
+					event.stopPropagation();
+					selectContainer( previewClickContainer );
 					return;
 				}
 
@@ -1352,7 +1775,29 @@
 			},
 
 			onDirectoristCardTemplateStateChange: function() {
+				bindCardTemplateDescendantBindings( this );
 				syncCardTemplateEditorState( this.getContainer() );
+				queuePreviewRequest(
+					`card:${ this.getContainer().id || '' }`,
+					() => requestCardTemplatePreview( this.getContainer() )
+				);
+			},
+
+			onDirectoristCardTemplateDescendantSettingsChange: function() {
+				queuePreviewRequest(
+					`card:${ this.getContainer().id || '' }`,
+					() => requestCardTemplatePreview( this.getContainer() ),
+					60
+				);
+			},
+
+			onDirectoristCardTemplateDescendantStructureChange: function() {
+				bindCardTemplateDescendantBindings( this );
+				queuePreviewRequest(
+					`card:${ this.getContainer().id || '' }`,
+					() => requestCardTemplatePreview( this.getContainer() ),
+					40
+				);
 			},
 
 			renderHTML: function() {
@@ -1362,11 +1807,14 @@
 				if ( 'js' === templateType ) {
 					editModel.setHtmlCache();
 					this.render();
+					bindCardTemplateDescendantBindings( this );
 					syncCardTemplateEditorState( this.getContainer() );
+					queuePreviewRequest(
+						`card:${ this.getContainer().id || '' }`,
+						() => requestCardTemplatePreview( this.getContainer() )
+					);
 					return;
 				}
-
-				editModel.renderRemoteServer();
 			},
 
 			onRender: function() {
@@ -1374,7 +1822,20 @@
 					BaseView.prototype.onRender.apply( this, arguments );
 				}
 
+				bindCardTemplateDescendantBindings( this );
 				syncCardTemplateEditorState( this.getContainer() );
+				queuePreviewRequest(
+					`card:${ this.getContainer().id || '' }`,
+					() => requestCardTemplatePreview( this.getContainer() )
+				);
+			},
+
+			onBeforeDestroy: function() {
+				clearCardTemplateDescendantBindings( this );
+
+				if ( 'function' === typeof BaseView.prototype.onBeforeDestroy ) {
+					BaseView.prototype.onBeforeDestroy.apply( this, arguments );
+				}
 			},
 		} );
 	}

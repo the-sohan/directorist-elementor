@@ -112,6 +112,14 @@ class EditorAssetManager {
 				'editingListCard'    => __( 'Editing List Card', 'directorist-elementor' ),
 				'editingMapCard'     => __( 'Editing Map Card', 'directorist-elementor' ),
 			],
+			'preview'          => [
+				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+				'nonce'   => wp_create_nonce( 'directorist_elementor_v4_preview' ),
+				'actions' => [
+					'loop'         => 'directorist_elementor_v4_preview_loop',
+					'cardTemplate' => 'directorist_elementor_v4_preview_card_template',
+				],
+			],
 		];
 	}
 

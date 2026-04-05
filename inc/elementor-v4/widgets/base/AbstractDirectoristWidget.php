@@ -15,6 +15,18 @@ use Elementor\Widget_Base;
 abstract class AbstractDirectoristWidget extends Widget_Base {
 
 	/**
+	 * Directorist field widgets must render inline inside loop/listing context.
+	 *
+	 * Elementor's deferred shortcode render path breaks that context because the
+	 * second-pass shortcode expansion runs after the loop listing stack is gone.
+	 *
+	 * @return bool
+	 */
+	protected function is_dynamic_content(): bool {
+		return false;
+	}
+
+	/**
 	 * Get widget categories.
 	 *
 	 * @return array<int,string>

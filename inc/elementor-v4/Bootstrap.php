@@ -15,9 +15,12 @@ use DirectoristElementor\ElementorV4\Composition\StructureSerializer;
 use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
+use DirectoristElementor\ElementorV4\Editor\EditorPreviewController;
 use DirectoristElementor\ElementorV4\Query\ListingsQueryService;
 use DirectoristElementor\ElementorV4\Query\QueryArgsBuilder;
 use DirectoristElementor\ElementorV4\Query\QueryModeResolver;
+use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
+use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use DirectoristElementor\Services\DirectoristDependencyService;
 use DirectoristElementor\Services\ExtensionStatusService;
 use DirectoristElementor\Traits\Singleton;
@@ -71,6 +74,9 @@ class Bootstrap {
 		StructureDefaults::get_instance();
 		StructureSerializer::get_instance();
 		BranchResolver::get_instance();
+		LoopRenderService::get_instance();
+		ElementTreeRenderService::get_instance();
+		EditorPreviewController::get_instance();
 		DirectoristBridge::get_instance();
 
 		$this->booted = true;

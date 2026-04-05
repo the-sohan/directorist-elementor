@@ -12,18 +12,18 @@ use DirectoristElementor\ElementorV4\CategoryRegistrar;
 use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
-use DirectoristElementor\ElementorV4\Query\ListingsQueryService;
+use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use Elementor\Controls_Manager;
 use Elementor\Includes\Elements\Container;
 
 class ListingsLoopElement extends Container {
 
 	/**
-	 * Cached query results keyed by instance id.
+	 * Cached loop runtime state keyed by instance id.
 	 *
 	 * @var array<string,array<string,mixed>>
 	 */
-	protected array $query_result_cache = [];
+	protected array $runtime_state_cache = [];
 
 	/**
 	 * Get element type.
@@ -287,7 +287,7 @@ class ListingsLoopElement extends Container {
 			'editor_preview_mode',
 			[
 				'type'    => Controls_Manager::HIDDEN,
-				'default' => 'structure',
+				'default' => 'results',
 			]
 		);
 
@@ -304,19 +304,12 @@ class ListingsLoopElement extends Container {
 
 		$settings         = $this->get_settings_for_display();
 		$instance_id      = InstanceState::get_instance()->normalize_instance_id( 'dgbi-loop-' . $this->get_id() );
-		$query_result     = $this->get_query_result( $settings, $instance_id );
-		$directorist_args = $query_result['query_args'];
-		$editor_scope_tabs = $this->is_editor_context()
-			? $this->resolve_editor_scope_tabs( $settings )
-			: [];
-		$active_directory = $this->is_editor_context()
-			? $this->resolve_editor_active_directory( $settings, $editor_scope_tabs )
-			: absint( $query_result['active_directory_type_id'] ?? $directorist_args['default_directory_type'] ?? 0 );
-		$active_view      = $this->is_editor_context()
-			? EditorContext::get_instance()->resolve_preview_view_type( $settings )
-			: (string) ( $query_result['active_view'] ?? $directorist_args['view'] ?? 'grid' );
-		$listing_ids      = array_values( array_map( 'absint', (array) ( $query_result['ids'] ?? [] ) ) );
-		$data_atts        = is_array( $query_result['data_atts'] ?? null ) ? (array) $query_result['data_atts'] : [];
+		$runtime_state    = $this->get_runtime_state( $settings, $instance_id );
+		$query_args       = is_array( $runtime_state['query_args'] ?? null ) ? (array) $runtime_state['query_args'] : [];
+		$active_directory = (int) ( $runtime_state['active_directory'] ?? 0 );
+		$active_view      = (string) ( $runtime_state['active_view'] ?? 'grid' );
+		$listing_ids      = array_values( array_map( 'absint', (array) ( $runtime_state['listing_ids'] ?? [] ) ) );
+		$data_atts        = is_array( $runtime_state['data_atts'] ?? null ) ? (array) $runtime_state['data_atts'] : [];
 
 		$this->add_render_attribute(
 			'_wrapper',
@@ -325,11 +318,11 @@ class ListingsLoopElement extends Container {
 					'directorist-elementor-loop',
 					'directorist-elementor-loop--' . sanitize_html_class( $active_view ),
 				],
-				'style'               => $this->build_loop_style( $settings, $active_view ),
+				'style'               => LoopRenderService::get_instance()->build_loop_style( $settings, $active_view ),
 				'data-atts'           => ! empty( $data_atts ) ? wp_json_encode( $data_atts ) : null,
 				'data-dgbi-view'      => $active_view,
 				'data-dgbi-directory' => (string) $active_directory,
-				'data-pagination-type'=> (string) ( $directorist_args['pagination_type'] ?? 'numbered' ),
+				'data-pagination-type'=> (string) ( $query_args['pagination_type'] ?? 'numbered' ),
 				'data-listings-count' => (string) count( $listing_ids ),
 				'data-dgbi-instance'  => $instance_id,
 			]
@@ -346,59 +339,13 @@ class ListingsLoopElement extends Container {
 		$settings         = $this->get_settings_for_display();
 		$children         = array_values( $this->get_children() );
 		$has_composition  = $this->has_composition_children( $children );
-		$query_result     = $this->get_query_result( $settings, $instance_id );
-		$directorist_args = $query_result['query_args'];
-		$editor_scope_tabs = $this->is_editor_context()
-			? $this->resolve_editor_scope_tabs( $settings )
-			: [];
-		$active_directory = $this->is_editor_context()
-			? $this->resolve_editor_active_directory( $settings, $editor_scope_tabs )
-			: absint( $query_result['active_directory_type_id'] ?? $directorist_args['default_directory_type'] ?? 0 );
-		$active_view      = $this->is_editor_context()
-			? EditorContext::get_instance()->resolve_preview_view_type( $settings )
-			: (string) ( $query_result['active_view'] ?? $directorist_args['view'] ?? 'grid' );
-		$listing_ids      = array_values( array_map( 'absint', (array) ( $query_result['ids'] ?? [] ) ) );
-		$total            = (int) ( $query_result['total'] ?? 0 );
-		$max_pages        = (int) ( $query_result['max_pages'] ?? 1 );
-		$empty_message    = trim( (string) ( $settings['empty_state_message'] ?? '' ) );
-		$empty_message    = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
-		$data_atts        = is_array( $query_result['data_atts'] ?? null ) ? (array) $query_result['data_atts'] : [];
-		$editor_scope_ui   = $this->render_editor_scope_switcher( $editor_scope_tabs, $active_directory, $active_view );
-		$editor_preview_mode = $this->is_editor_context()
-			? $this->resolve_editor_preview_mode( $settings )
-			: '';
+		$runtime_state    = $this->get_runtime_state( $settings, $instance_id );
 
-		RenderContext::get_instance()->push_loop_context(
-			$instance_id,
-			$directorist_args,
-			$active_view,
-			$active_directory,
-			[
-				'controller'      => $query_result['controller'] ?? null,
-				'data_atts'       => $data_atts,
-				'query_state'     => is_array( $query_result['query_state'] ?? null ) ? (array) $query_result['query_state'] : [],
-				'listing_ids'     => $listing_ids,
-				'total'           => $total,
-				'max_pages'       => $max_pages,
-				'current_page'    => (int) ( $query_result['current_page'] ?? 1 ),
-				'empty_message'   => $empty_message,
-				'pagination_type' => (string) ( $directorist_args['pagination_type'] ?? 'numbered' ),
-				'listings_columns' => (int) ( $directorist_args['columns'] ?? 3 ),
-				'directory_type_ids' => array_values( array_map( 'absint', (array) ( $directorist_args['directory_type_ids'] ?? [] ) ) ),
-				'default_directory_type_id' => $active_directory,
-				'editor_preview_mode' => $editor_preview_mode,
-			]
-		);
+		LoopRenderService::get_instance()->push_loop_context( $runtime_state );
 
 		try {
 			if ( $this->is_editor_context() ) {
-				printf(
-					'<div class="directorist-elementor-loop__state"><p class="directorist-elementor-loop__notice">%1$s</p>%2$s</div>',
-					esc_html(
-						__( 'Compose your loop with child widgets such as search, header, filters, pagination, and card template.', 'directorist-elementor' )
-					),
-					$editor_scope_ui
-				);
+				echo LoopRenderService::get_instance()->render_editor_state_markup( $runtime_state ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
 
 			echo '<div class="directorist-elementor-loop__inner">';
@@ -516,181 +463,25 @@ class ListingsLoopElement extends Container {
 	}
 
 	/**
-	 * Build loop CSS variables.
-	 *
-	 * @param array<string,mixed> $settings Settings.
-	 * @param string              $active_view Active view.
-	 * @return string
-	 */
-	protected function build_loop_style( array $settings, string $active_view ): string {
-		$columns = 'grid' === $active_view ? max( 1, min( 4, absint( $settings['columns'] ?? 3 ) ) ) : 1;
-		$gap     = max( 0, absint( $settings['card_gap'] ?? 20 ) );
-
-		return sprintf(
-			'--dgbi-loop-columns:%1$d;--dgbi-loop-gap:%2$dpx;',
-			$columns,
-			$gap
-		);
-	}
-
-	/**
-	 * Resolve and cache query result for the current element instance.
+	 * Resolve and cache loop runtime state for the current element instance.
 	 *
 	 * @param array<string,mixed> $settings Settings.
 	 * @param string              $instance_id Instance id.
 	 * @return array<string,mixed>
 	 */
-	protected function get_query_result( array $settings, string $instance_id ): array {
-		if ( isset( $this->query_result_cache[ $instance_id ] ) ) {
-			return $this->query_result_cache[ $instance_id ];
+	protected function get_runtime_state( array $settings, string $instance_id ): array {
+		if ( isset( $this->runtime_state_cache[ $instance_id ] ) ) {
+			return $this->runtime_state_cache[ $instance_id ];
 		}
 
-		$this->query_result_cache[ $instance_id ] = ListingsQueryService::get_instance()->query_listings(
+		$this->runtime_state_cache[ $instance_id ] = LoopRenderService::get_instance()->build_runtime_state(
 			$settings,
-			$this->is_editor_context() ? 3 : null,
-			$instance_id
+			$instance_id,
+			$this->is_editor_context(),
+			null
 		);
 
-		return $this->query_result_cache[ $instance_id ];
-	}
-
-	/**
-	 * Resolve editor preview mode.
-	 *
-	 * @param array<string,mixed> $settings Settings.
-	 * @return string
-	 */
-	protected function resolve_editor_preview_mode( array $settings ): string {
-		$preview_mode = sanitize_key( (string) ( $settings['editor_preview_mode'] ?? 'structure' ) );
-
-		return in_array( $preview_mode, [ 'structure', 'results' ], true ) ? $preview_mode : 'structure';
-	}
-
-	/**
-	 * Resolve directory tabs for editor scope.
-	 *
-	 * @param array<string,mixed> $settings Settings.
-	 * @param int                 $active_directory Active directory.
-	 * @return array<int,array<string,mixed>>
-	 */
-	protected function resolve_editor_scope_tabs( array $settings, int $active_directory = 0 ): array {
-		$directory_options = DirectoristBridge::get_instance()->get_directory_options();
-		$selected_ids      = array_values( array_unique( array_map( 'absint', (array) ( $settings['directory_type_ids'] ?? [] ) ) ) );
-		$default_id        = absint( $settings['default_directory_type_id'] ?? 0 );
-		$tab_ids           = [];
-
-		if ( ! empty( $selected_ids ) ) {
-			$tab_ids = array_merge( $tab_ids, $selected_ids );
-		} else {
-			$tab_ids = array_merge( $tab_ids, array_map( 'absint', array_keys( $directory_options ) ) );
-		}
-
-		if ( $default_id > 0 ) {
-			$tab_ids[] = $default_id;
-		}
-
-		if ( $active_directory > 0 ) {
-			$tab_ids[] = $active_directory;
-		}
-
-		$tabs = [];
-
-		foreach ( array_values( array_unique( $tab_ids ) ) as $directory_id ) {
-			if ( $directory_id <= 0 ) {
-				continue;
-			}
-
-			if ( ! isset( $directory_options[ $directory_id ] ) ) {
-				continue;
-			}
-
-			$tabs[] = [
-				'id'    => (int) $directory_id,
-				'label' => (string) $directory_options[ $directory_id ],
-			];
-		}
-
-		return $tabs;
-	}
-
-	/**
-	 * Resolve the active editor directory to a real visible scope tab.
-	 *
-	 * @param array<string,mixed>              $settings Widget settings.
-	 * @param array<int,array<string,mixed>>   $directory_tabs Available directory tabs.
-	 * @return int
-	 */
-	protected function resolve_editor_active_directory( array $settings, array $directory_tabs = [] ): int {
-		$directory_tabs = ! empty( $directory_tabs ) ? $directory_tabs : $this->resolve_editor_scope_tabs( $settings );
-		$tab_ids        = array_values(
-			array_filter(
-				array_map(
-					static fn( array $tab ): int => absint( $tab['id'] ?? 0 ),
-					$directory_tabs
-				)
-			)
-		);
-
-		foreach ( [ $settings['active_directory_type_id'] ?? 0, $settings['default_directory_type_id'] ?? 0 ] as $candidate ) {
-			$directory_type_id = absint( $candidate );
-
-			if ( $directory_type_id > 0 && in_array( $directory_type_id, $tab_ids, true ) ) {
-				return $directory_type_id;
-			}
-		}
-
-		return ! empty( $tab_ids ) ? (int) $tab_ids[0] : 0;
-	}
-
-	/**
-	 * Render editor scope switcher.
-	 *
-	 * @param array<int,array<string,mixed>> $directory_tabs Tabs.
-	 * @param int                            $active_directory Active directory.
-	 * @param string                         $active_view Active view.
-	 * @return string
-	 */
-	protected function render_editor_scope_switcher( array $directory_tabs, int $active_directory, string $active_view ): string {
-		$view_labels = [
-			'grid' => __( 'Grid', 'directorist-elementor' ),
-			'list' => __( 'List', 'directorist-elementor' ),
-			'map'  => __( 'Map', 'directorist-elementor' ),
-		];
-		$view_icons  = [
-			'grid' => 'eicon-gallery-grid',
-			'list' => 'eicon-post-list',
-			'map'  => 'eicon-google-maps',
-		];
-
-		ob_start();
-		?>
-		<div class="directorist-elementor-loop__scope" role="group" aria-label="<?php echo esc_attr__( 'Listing branch scope', 'directorist-elementor' ); ?>">
-			<?php if ( ! empty( $directory_tabs ) ) : ?>
-				<div class="directorist-elementor-loop__directory-tabs">
-					<?php foreach ( $directory_tabs as $tab ) : ?>
-						<button
-							type="button"
-							class="directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--directory <?php echo (int) $tab['id'] === $active_directory ? 'is-active' : ''; ?>"
-							data-dgbi-loop-directory="<?php echo esc_attr( (string) $tab['id'] ); ?>"
-						><?php echo esc_html( (string) $tab['label'] ); ?></button>
-					<?php endforeach; ?>
-				</div>
-			<?php endif; ?>
-			<div class="directorist-elementor-loop__view-tabs">
-				<?php foreach ( $view_labels as $view_key => $view_label ) : ?>
-					<button
-						type="button"
-						class="directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--view <?php echo $view_key === $active_view ? 'is-active' : ''; ?>"
-						data-dgbi-loop-view="<?php echo esc_attr( $view_key ); ?>"
-						aria-label="<?php echo esc_attr( $view_label ); ?>"
-						title="<?php echo esc_attr( $view_label ); ?>"
-					><i class="<?php echo esc_attr( $view_icons[ $view_key ] ?? '' ); ?>" aria-hidden="true"></i></button>
-				<?php endforeach; ?>
-			</div>
-		</div>
-		<?php
-
-		return (string) ob_get_clean();
+		return $this->runtime_state_cache[ $instance_id ];
 	}
 
 	/**

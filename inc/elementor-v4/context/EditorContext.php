@@ -13,11 +13,22 @@ class EditorContext {
 	use Singleton;
 
 	/**
+	 * Forced editor-request override used by authenticated preview AJAX.
+	 *
+	 * @var bool
+	 */
+	protected bool $forced_editor_request = false;
+
+	/**
 	 * Check whether the current request is an Elementor editor request.
 	 *
 	 * @return bool
 	 */
 	public function is_editor_request(): bool {
+		if ( $this->forced_editor_request ) {
+			return true;
+		}
+
 		if ( class_exists( '\\Elementor\\Plugin' ) ) {
 			$plugin = \Elementor\Plugin::$instance;
 
@@ -35,6 +46,16 @@ class EditorContext {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Force the current request to behave like an Elementor editor render.
+	 *
+	 * @param bool $is_editor_request Forced editor state.
+	 * @return void
+	 */
+	public function set_forced_editor_request( bool $is_editor_request ): void {
+		$this->forced_editor_request = $is_editor_request;
 	}
 
 	/**
