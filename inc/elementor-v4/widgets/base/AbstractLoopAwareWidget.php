@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
+use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Render\LoopRenderService;
@@ -37,7 +38,13 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 	 * @return int
 	 */
 	protected function get_current_listing_id(): int {
-		return absint( $this->get_listing_context()['listing_id'] ?? 0 );
+		$listing_id = absint( $this->get_listing_context()['listing_id'] ?? 0 );
+
+		if ( $listing_id > 0 ) {
+			return $listing_id;
+		}
+
+		return $this->resolve_single_listing_fallback_id();
 	}
 
 	/**
@@ -46,7 +53,54 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 	 * @return int
 	 */
 	protected function get_current_directory_type_id(): int {
-		return absint( $this->get_listing_context()['directory_type_id'] ?? $this->get_loop_context()['active_directory'] ?? 0 );
+		$directory_type_id = absint( $this->get_listing_context()['directory_type_id'] ?? $this->get_loop_context()['active_directory'] ?? 0 );
+
+		if ( $directory_type_id > 0 ) {
+			return $directory_type_id;
+		}
+
+		$listing_id = $this->resolve_single_listing_fallback_id();
+
+		if ( $listing_id <= 0 ) {
+			return 0;
+		}
+
+		return DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
+	}
+
+	/**
+	 * Resolve the current single-listing fallback id outside loop context.
+	 *
+	 * This lets listing field widgets work inside Theme Builder single listing
+	 * documents, where there is no loop/listing stack but there is a queried or
+	 * preview listing.
+	 *
+	 * @return int
+	 */
+	protected function resolve_single_listing_fallback_id(): int {
+		$post_type = DirectoristBridge::get_instance()->get_listing_post_type();
+
+		if ( is_singular( $post_type ) ) {
+			return absint( get_queried_object_id() );
+		}
+
+		if ( ! class_exists( '\\Elementor\\Plugin' ) ) {
+			return 0;
+		}
+
+		$current_document = \Elementor\Plugin::$instance->documents->get_current();
+
+		if ( ! $current_document || ! method_exists( $current_document, 'get_settings' ) ) {
+			return 0;
+		}
+
+		$preview_type = (string) $current_document->get_settings( 'preview_type' );
+
+		if ( 'single/' . $post_type !== $preview_type ) {
+			return 0;
+		}
+
+		return absint( $current_document->get_settings( 'preview_id' ) );
 	}
 
 	/**

@@ -22,6 +22,7 @@ use DirectoristElementor\ElementorV4\Query\QueryArgsBuilder;
 use DirectoristElementor\ElementorV4\Query\QueryModeResolver;
 use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
 use DirectoristElementor\ElementorV4\Render\LoopRenderService;
+use DirectoristElementor\ElementorV4\ThemeBuilder\ThemeBuilderSupport;
 use DirectoristElementor\Services\DirectoristDependencyService;
 use DirectoristElementor\Services\ExtensionStatusService;
 use DirectoristElementor\Traits\Singleton;
@@ -79,6 +80,7 @@ class Bootstrap {
 		ElementTreeRenderService::get_instance();
 		EditorPreviewController::get_instance();
 		FrontendLoopController::get_instance();
+		ThemeBuilderSupport::get_instance();
 		DirectoristBridge::get_instance();
 
 		$this->booted = true;

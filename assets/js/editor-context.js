@@ -25,15 +25,19 @@
 		},
 		directorist_listing_card_thumbnail: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_title: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_location: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_social_fields: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 	};
 
@@ -67,6 +71,28 @@
 		return selected[ 0 ] ? selected[ 0 ].view.getContainer() : null;
 	}
 
+	function getCurrentDocumentType() {
+		if (
+			! window.elementor ||
+			! window.elementor.documents ||
+			typeof window.elementor.documents.getCurrent !== 'function'
+		) {
+			return '';
+		}
+
+		const currentDocument = window.elementor.documents.getCurrent();
+
+		return currentDocument && currentDocument.config ? currentDocument.config.type || '' : '';
+	}
+
+	function isDirectoristSingleListingDocument() {
+		return 'directorist-single-listing' === getCurrentDocumentType();
+	}
+
+	function isDirectoristDirectorySingleListingDocument() {
+		return 0 === getCurrentDocumentType().indexOf( 'directorist-single-listing-directory-' );
+	}
+
 	function getContainerType( container ) {
 		if ( ! container || ! container.model || typeof container.model.get !== 'function' ) {
 			return '';
@@ -98,6 +124,10 @@
 
 		if ( ! selectedContainer ) {
 			return false;
+		}
+
+		if ( rule.allowSingleDocument && isDirectoristSingleListingDocument() ) {
+			return true;
 		}
 
 		if ( rule.disallowAncestor && hasAncestorWidget( selectedContainer, rule.disallowAncestor ) ) {
@@ -146,6 +176,52 @@
 
 		updateCategoryVisibility();
 		promoteDirectoristCategory();
+		suppressDirectorySingleConditionsUi();
+	}
+
+	function suppressDirectorySingleConditionsUi() {
+		if ( ! isDirectoristDirectorySingleListingDocument() ) {
+			return;
+		}
+
+		if (
+			window.elementor &&
+			window.elementor.config &&
+			window.elementor.config.document &&
+			window.elementor.config.document.theme_builder &&
+			window.elementor.config.document.theme_builder.settings
+		) {
+			window.elementor.config.document.theme_builder.settings.location = '';
+		}
+
+		try {
+			const panelView =
+				window.elementor && typeof window.elementor.getPanelView === 'function'
+					? window.elementor.getPanelView()
+					: null;
+			const footerView = panelView && panelView.footer ? panelView.footer.currentView : null;
+
+			if ( footerView && typeof footerView.removeSubMenuItem === 'function' ) {
+				footerView.removeSubMenuItem( 'saver-options', { name: 'conditions' } );
+			}
+		} catch ( error ) {
+			void error;
+		}
+
+		try {
+			const component =
+				window.$e &&
+				window.$e.components &&
+				typeof window.$e.components.get === 'function'
+					? window.$e.components.get( 'theme-builder-publish' )
+					: null;
+
+			if ( component && typeof component.removeTab === 'function' ) {
+				component.removeTab( 'conditions' );
+			}
+		} catch ( error ) {
+			void error;
+		}
 	}
 
 	function scheduleApply() {

@@ -63,6 +63,12 @@ abstract class AbstractSingleListingWidget extends AbstractLoopAwareWidget {
 			return $context_listing_id;
 		}
 
+		$document_preview_listing_id = $this->resolve_single_listing_fallback_id();
+
+		if ( $document_preview_listing_id > 0 ) {
+			return $document_preview_listing_id;
+		}
+
 		if ( $this->is_editor_context() ) {
 			$settings = $this->get_settings_for_display();
 			$preview_listing_id = absint( $settings['preview_listing_id'] ?? 0 );
@@ -70,12 +76,6 @@ abstract class AbstractSingleListingWidget extends AbstractLoopAwareWidget {
 			if ( $preview_listing_id > 0 ) {
 				return $preview_listing_id;
 			}
-		}
-
-		$post_type = DirectoristBridge::get_instance()->get_listing_post_type();
-
-		if ( is_singular( $post_type ) ) {
-			return absint( get_queried_object_id() );
 		}
 
 		return 0;
