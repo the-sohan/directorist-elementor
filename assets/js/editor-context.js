@@ -171,6 +171,58 @@
 			singleDocumentOnly: true,
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
 		},
+		directorist_single_listing_booking: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_compare: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_claim_listing: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_digital_downloads: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_gallery: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_faq: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_live_chat: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_job_details: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_job_type: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_job_salary: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_job_open_position: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_job_deadline: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_job_application_form: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
 		directorist_single_listing_contact_owner_form: {
 			singleDocumentOnly: true,
 			disallowAncestor: RELATED_LISTINGS_WIDGET,

@@ -47,9 +47,22 @@ use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsSearchWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingAuthorInfoWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBackWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBookmarkWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBookingWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingClaimListingWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingCompareWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingContactOwnerFormWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingCustomContentWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingDigitalDownloadsWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingFaqWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingFormgentFormWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingGalleryWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingJobApplicationFormWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingJobDeadlineWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingJobDetailsWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingJobOpenPositionWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingJobSalaryWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingJobTypeWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingLiveChatWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingRelatedListingsWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReportWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReviewWidget;
@@ -131,6 +144,19 @@ class WidgetRegistrar {
 			new SingleListingReportWidget(),
 			new SingleListingAuthorInfoWidget(),
 			new SingleListingReviewWidget(),
+			new SingleListingBookingWidget(),
+			new SingleListingCompareWidget(),
+			new SingleListingClaimListingWidget(),
+			new SingleListingDigitalDownloadsWidget(),
+			new SingleListingGalleryWidget(),
+			new SingleListingFaqWidget(),
+			new SingleListingLiveChatWidget(),
+			new SingleListingJobDetailsWidget(),
+			new SingleListingJobTypeWidget(),
+			new SingleListingJobSalaryWidget(),
+			new SingleListingJobOpenPositionWidget(),
+			new SingleListingJobDeadlineWidget(),
+			new SingleListingJobApplicationFormWidget(),
 			new SingleListingContactOwnerFormWidget(),
 			new SingleListingCustomContentWidget(),
 			new SingleListingFormgentFormWidget(),
