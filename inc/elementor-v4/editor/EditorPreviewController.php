@@ -26,6 +26,7 @@ class EditorPreviewController {
 	protected function __construct() {
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_loop', [ $this, 'handle_loop_preview' ] );
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_card_template', [ $this, 'handle_card_template_preview' ] );
+		add_action( 'wp_ajax_directorist_elementor_v4_preview_loop_utility', [ $this, 'handle_loop_utility_preview' ] );
 	}
 
 	/**
@@ -108,6 +109,67 @@ class EditorPreviewController {
 				wp_send_json_error(
 					[
 						'message' => __( 'Unable to render the listing card preview.', 'directorist-elementor' ),
+					],
+					500
+				);
+			}
+
+			wp_send_json_success(
+				[
+					'html' => $html,
+				]
+			);
+		} finally {
+			if ( $has_loop ) {
+				RenderContext::get_instance()->pop_loop_context();
+			}
+
+			EditorContext::get_instance()->set_forced_editor_request( false );
+			$this->end_editor_render_session( $session );
+		}
+	}
+
+	/**
+	 * Render a loop utility widget against the live editor loop scope.
+	 *
+	 * Elementor's built-in widget remote render only receives the child widget
+	 * payload, so it cannot see unsaved parent loop state such as the active
+	 * directory tab. This endpoint accepts the live loop payload explicitly.
+	 *
+	 * @return void
+	 */
+	public function handle_loop_utility_preview(): void {
+		$this->authorize_preview_request();
+
+		$payload       = $this->get_payload();
+		$loop_payload  = is_array( $payload['loop'] ?? null ) ? (array) $payload['loop'] : [];
+		$widget_payload = is_array( $payload['widget'] ?? null ) ? (array) $payload['widget'] : [];
+		$loop_settings = is_array( $loop_payload['settings'] ?? null ) ? (array) $loop_payload['settings'] : [];
+		$instance_id   = InstanceState::get_instance()->normalize_instance_id(
+			'dgbi-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
+		);
+		$session       = $this->begin_editor_render_session( absint( $payload['editor_post_id'] ?? 0 ) );
+		$has_loop      = ! empty( $loop_settings );
+
+		EditorContext::get_instance()->set_forced_editor_request( true );
+
+		try {
+			if ( $has_loop ) {
+				$runtime_state = LoopRenderService::get_instance()->build_runtime_state(
+					$loop_settings,
+					$instance_id,
+					true,
+					null
+				);
+				LoopRenderService::get_instance()->push_loop_context( $runtime_state );
+			}
+
+			$html = ElementTreeRenderService::get_instance()->render_widget_content( $widget_payload );
+
+			if ( '' === $html ) {
+				wp_send_json_error(
+					[
+						'message' => __( 'Unable to render the loop utility preview.', 'directorist-elementor' ),
 					],
 					500
 				);

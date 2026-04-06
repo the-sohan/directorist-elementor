@@ -31,23 +31,34 @@ class LoopRenderService {
 		bool $is_editor = false,
 		?int $preview_limit = null
 	): array {
+		$editor_scope_tabs = $is_editor ? $this->resolve_editor_scope_tabs( $settings ) : [];
+		$active_directory  = $is_editor
+			? $this->resolve_editor_active_directory( $settings, $editor_scope_tabs )
+			: 0;
+		$active_view       = $is_editor
+			? EditorContext::get_instance()->resolve_preview_view_type( $settings )
+			: '';
+
 		if ( $is_editor && null === $preview_limit ) {
 			$preview_limit = $this->resolve_editor_preview_limit( $settings );
 		}
 
+		$query_settings = $is_editor
+			? $this->build_editor_query_settings( $settings, $active_directory, $active_view )
+			: $settings;
+
 		$query_result      = ListingsQueryService::get_instance()->query_listings(
-			$settings,
+			$query_settings,
 			$is_editor ? max( 1, (int) ( $preview_limit ?? 1 ) ) : $preview_limit,
 			$instance_id
 		);
 		$query_args        = is_array( $query_result['query_args'] ?? null ) ? (array) $query_result['query_args'] : [];
 		$data_atts         = is_array( $query_result['data_atts'] ?? null ) ? (array) $query_result['data_atts'] : [];
-		$editor_scope_tabs = $is_editor ? $this->resolve_editor_scope_tabs( $settings ) : [];
 		$active_directory  = $is_editor
-			? $this->resolve_editor_active_directory( $settings, $editor_scope_tabs )
+			? $active_directory
 			: absint( $query_result['active_directory_type_id'] ?? $query_args['default_directory_type'] ?? 0 );
 		$active_view       = $is_editor
-			? EditorContext::get_instance()->resolve_preview_view_type( $settings )
+			? $active_view
 			: (string) ( $query_result['active_view'] ?? $query_args['view'] ?? 'grid' );
 		$listing_ids       = array_values( array_map( 'absint', (array) ( $query_result['ids'] ?? [] ) ) );
 		$empty_message     = trim( (string) ( $settings['empty_state_message'] ?? '' ) );
@@ -69,6 +80,31 @@ class LoopRenderService {
 			'empty_message'        => $empty_message,
 			'editor_preview_mode'  => $is_editor ? $this->resolve_editor_preview_mode( $settings ) : '',
 		];
+	}
+
+	/**
+	 * Build the query settings used for editor preview renders.
+	 *
+	 * Editor should always query/render from the currently selected loop scope,
+	 * not from the saved frontend default directory/view.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @param int                 $active_directory Active editor directory.
+	 * @param string              $active_view Active editor view.
+	 * @return array<string,mixed>
+	 */
+	protected function build_editor_query_settings( array $settings, int $active_directory, string $active_view ): array {
+		$query_settings = $settings;
+
+		if ( $active_directory > 0 ) {
+			$query_settings['default_directory_type_id'] = $active_directory;
+		}
+
+		if ( '' !== $active_view ) {
+			$query_settings['view_type'] = $active_view;
+		}
+
+		return $query_settings;
 	}
 
 	/**

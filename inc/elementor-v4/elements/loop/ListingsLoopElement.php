@@ -109,7 +109,7 @@ class ListingsLoopElement extends Container {
 		$category_options          = $this->get_taxonomy_term_options( $bridge->get_category_taxonomy() );
 		$tag_options               = $this->get_taxonomy_term_options( $bridge->get_tag_taxonomy() );
 		$location_options          = $this->get_taxonomy_term_options( $bridge->get_location_taxonomy() );
-		$default_directory_options = [ 0 => __( 'Use First Selected Directory', 'directorist-elementor' ) ];
+		$default_directory_options = [ 0 => __( 'Use First Selected Directory', 'directorist-elementor' ) ] + $directory_options;
 
 		$this->start_controls_section(
 			'section_loop_settings',
@@ -505,15 +505,23 @@ class ListingsLoopElement extends Container {
 			'_wrapper',
 			[
 				'class'               => [
+					'directorist-elementor-listings-loop',
 					'directorist-elementor-loop',
+					'directorist-archive-contents',
+					'directorist-contents-wrap',
+					'directorist-w-100',
 					'directorist-elementor-loop--' . sanitize_html_class( $active_view ),
 				],
 				'style'               => LoopRenderService::get_instance()->build_loop_style( $settings, $active_view ),
 				'data-atts'           => ! empty( $data_atts ) ? wp_json_encode( $data_atts ) : null,
 				'data-dgbi-view'      => $active_view,
 				'data-dgbi-directory' => (string) $active_directory,
+				'data-dgbi-loop-id'   => (string) $this->get_id(),
+				'data-dgbi-post-id'   => (string) get_the_ID(),
 				'data-pagination-type'=> (string) ( $query_args['pagination_type'] ?? 'numbered' ),
 				'data-listings-count' => (string) count( $listing_ids ),
+				'data-current-page'   => (string) (int) ( $runtime_state['current_page'] ?? 1 ),
+				'data-max-pages'      => (string) (int) ( $runtime_state['max_pages'] ?? 1 ),
 				'data-dgbi-instance'  => $instance_id,
 			]
 		);

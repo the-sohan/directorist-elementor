@@ -1,0 +1,324 @@
+<?php
+/**
+ * Frontend loop AJAX controller.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\ElementorV4\Frontend;
+
+use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
+use DirectoristElementor\Traits\Singleton;
+
+class FrontendLoopController {
+	use Singleton;
+
+	/**
+	 * Constructor.
+	 *
+	 * @return void
+	 */
+	protected function __construct() {
+		add_action( 'wp_ajax_directorist_elementor_v4_render_loop', [ $this, 'handle_loop_render' ] );
+		add_action( 'wp_ajax_nopriv_directorist_elementor_v4_render_loop', [ $this, 'handle_loop_render' ] );
+	}
+
+	/**
+	 * Render a saved Elementor listings loop with submitted frontend state.
+	 *
+	 * @return void
+	 */
+	public function handle_loop_render(): void {
+		check_ajax_referer( 'directorist_elementor_v4_frontend', 'nonce' );
+
+		$payload   = $this->get_payload();
+		$post_id   = absint( $payload['postId'] ?? 0 );
+		$loop_id   = sanitize_key( (string) ( $payload['loopId'] ?? '' ) );
+		$state     = is_array( $payload['state'] ?? null ) ? (array) $payload['state'] : [];
+		$request   = is_array( $state['requestVars'] ?? null ) ? (array) $state['requestVars'] : [];
+		$document  = $post_id > 0 && class_exists( '\\Elementor\\Plugin' )
+			? \Elementor\Plugin::$instance->documents->get( $post_id )
+			: null;
+		$elements  = $document && method_exists( $document, 'get_elements_data' )
+			? (array) $document->get_elements_data()
+			: [];
+		$loop_data = '' !== $loop_id ? $this->find_element_by_id( $elements, $loop_id ) : null;
+
+		if ( ! is_array( $loop_data ) ) {
+			wp_send_json_error(
+				[
+					'message' => __( 'Unable to locate the requested listings loop.', 'directorist-elementor' ),
+				],
+				404
+			);
+		}
+
+		$overridden_loop_data = $this->apply_loop_state_overrides( $loop_data, $state, $request );
+		$request_snapshot     = $this->snapshot_request_globals();
+		$previous_post        = $GLOBALS['post'] ?? null;
+
+		$this->apply_request_globals( $request );
+
+		if ( $post_id > 0 ) {
+			$post = get_post( $post_id );
+
+			if ( $post instanceof \WP_Post ) {
+				$GLOBALS['post'] = $post;
+				setup_postdata( $post );
+			}
+		}
+
+		try {
+			$html = ElementTreeRenderService::get_instance()->render_element( $overridden_loop_data );
+
+			if ( '' === $html ) {
+				wp_send_json_error(
+					[
+						'message' => __( 'Unable to render the requested listings loop.', 'directorist-elementor' ),
+					],
+					500
+				);
+			}
+
+			wp_send_json_success(
+				[
+					'html' => $html,
+				]
+			);
+		} finally {
+			$this->restore_request_globals( $request_snapshot );
+			$GLOBALS['post'] = $previous_post;
+			wp_reset_postdata();
+		}
+	}
+
+	/**
+	 * Parse the JSON payload from the AJAX request.
+	 *
+	 * @return array<string,mixed>
+	 */
+	protected function get_payload(): array {
+		$payload = wp_unslash( (string) ( $_POST['payload'] ?? '' ) );
+
+		if ( '' === $payload ) {
+			return [];
+		}
+
+		$decoded = json_decode( $payload, true );
+
+		return is_array( $decoded ) ? $decoded : [];
+	}
+
+	/**
+	 * Recursively find a raw Elementor element by id.
+	 *
+	 * @param array<int,array<string,mixed>> $elements Raw element data.
+	 * @param string                         $target_id Target element id.
+	 * @return array<string,mixed>|null
+	 */
+	protected function find_element_by_id( array $elements, string $target_id ): ?array {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			if ( $target_id === (string) ( $element['id'] ?? '' ) ) {
+				return $element;
+			}
+
+			$children = (array) ( $element['elements'] ?? [] );
+
+			if ( empty( $children ) ) {
+				continue;
+			}
+
+			$found = $this->find_element_by_id( $children, $target_id );
+
+			if ( is_array( $found ) ) {
+				return $found;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Apply current frontend scope overrides to raw loop settings.
+	 *
+	 * @param array<string,mixed> $loop_data Raw loop element data.
+	 * @param array<string,mixed> $state Requested state.
+	 * @param array<string,mixed> $request Requested form/query vars.
+	 * @return array<string,mixed>
+	 */
+	protected function apply_loop_state_overrides( array $loop_data, array $state, array $request ): array {
+		$settings = is_array( $loop_data['settings'] ?? null ) ? (array) $loop_data['settings'] : [];
+
+		$active_view = sanitize_key( (string) ( $state['activeView'] ?? '' ) );
+		if ( in_array( $active_view, [ 'grid', 'list', 'map' ], true ) ) {
+			$settings['active_view_type'] = $active_view;
+			$settings['view_type']        = $active_view;
+		}
+
+		$active_directory_id = absint( $state['activeDirectoryId'] ?? 0 );
+
+		if ( $active_directory_id <= 0 ) {
+			$active_directory_id = $this->resolve_requested_directory_type_id( $request, $settings );
+		}
+
+		if ( $active_directory_id > 0 ) {
+			$settings['active_directory_type_id']  = $active_directory_id;
+			$settings['default_directory_type_id'] = $active_directory_id;
+		}
+
+		$loop_data['settings'] = $settings;
+
+		return $loop_data;
+	}
+
+	/**
+	 * Resolve a requested directory type id from submitted request vars.
+	 *
+	 * @param array<string,mixed> $request Submitted request vars.
+	 * @param array<string,mixed> $settings Saved loop settings.
+	 * @return int
+	 */
+	protected function resolve_requested_directory_type_id( array $request, array $settings ): int {
+		$raw_directory = $request['directory_type'] ?? '';
+
+		if ( is_array( $raw_directory ) ) {
+			$raw_directory = reset( $raw_directory );
+		}
+
+		if ( ! is_scalar( $raw_directory ) ) {
+			return 0;
+		}
+
+		$raw_directory = trim( (string) $raw_directory );
+
+		if ( '' === $raw_directory || 'all' === strtolower( $raw_directory ) ) {
+			return 0;
+		}
+
+		$directory_id = absint( $raw_directory );
+
+		if ( $directory_id <= 0 ) {
+			$term = get_term_by( 'slug', sanitize_title( $raw_directory ), DirectoristBridge::get_instance()->get_directory_taxonomy() );
+
+			if ( $term instanceof \WP_Term ) {
+				$directory_id = (int) $term->term_id;
+			}
+		}
+
+		if ( $directory_id <= 0 ) {
+			return 0;
+		}
+
+		$allowed_directory_ids = array_values(
+			array_filter(
+				array_map( 'absint', (array) ( $settings['directory_type_ids'] ?? [] ) )
+			)
+		);
+
+		if ( ! empty( $allowed_directory_ids ) && ! in_array( $directory_id, $allowed_directory_ids, true ) ) {
+			return (int) $allowed_directory_ids[0];
+		}
+
+		return $directory_id;
+	}
+
+	/**
+	 * Snapshot request globals before temporarily overriding them.
+	 *
+	 * @return array<string,mixed>
+	 */
+	protected function snapshot_request_globals(): array {
+		return [
+			'request' => $_REQUEST,
+			'post'    => $_POST,
+			'get'     => $_GET,
+		];
+	}
+
+	/**
+	 * Apply submitted request vars to PHP superglobals.
+	 *
+	 * Directorist listings/search controllers read from request state directly.
+	 *
+	 * @param array<string,mixed> $request Submitted request vars.
+	 * @return void
+	 */
+	protected function apply_request_globals( array $request ): void {
+		$sanitized_request = $this->sanitize_request_value( $request );
+
+		if ( ! is_array( $sanitized_request ) ) {
+			return;
+		}
+
+		$normalized_request = $this->normalize_request_payload( $sanitized_request );
+
+		$_REQUEST = array_replace_recursive( $_REQUEST, $normalized_request );
+		$_POST    = array_replace_recursive( $_POST, $normalized_request );
+		$_GET     = array_replace_recursive( $_GET, $normalized_request );
+	}
+
+	/**
+	 * Restore previous request globals.
+	 *
+	 * @param array<string,mixed> $snapshot Previous global snapshot.
+	 * @return void
+	 */
+	protected function restore_request_globals( array $snapshot ): void {
+		$_REQUEST = is_array( $snapshot['request'] ?? null ) ? $snapshot['request'] : [];
+		$_POST    = is_array( $snapshot['post'] ?? null ) ? $snapshot['post'] : [];
+		$_GET     = is_array( $snapshot['get'] ?? null ) ? $snapshot['get'] : [];
+	}
+
+	/**
+	 * Sanitize arbitrary request payload values.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return mixed
+	 */
+	protected function sanitize_request_value( $value ) {
+		if ( is_array( $value ) ) {
+			$sanitized = [];
+
+			foreach ( $value as $key => $item ) {
+				$sanitized[ $key ] = $this->sanitize_request_value( $item );
+			}
+
+			return $sanitized;
+		}
+
+		if ( is_bool( $value ) || is_numeric( $value ) ) {
+			return $value;
+		}
+
+		if ( is_string( $value ) ) {
+			return sanitize_text_field( $value );
+		}
+
+		return null;
+	}
+
+	/**
+	 * Normalize request payload keys so names like custom_field[foo] behave like
+	 * a native PHP form submission after AJAX transport.
+	 *
+	 * @param array<string,mixed> $request Sanitized request payload.
+	 * @return array<string,mixed>
+	 */
+	protected function normalize_request_payload( array $request ): array {
+		$query_string = http_build_query( $request, '', '&' );
+
+		if ( '' === $query_string ) {
+			return [];
+		}
+
+		$normalized_request = [];
+		wp_parse_str( $query_string, $normalized_request );
+
+		return is_array( $normalized_request ) ? $normalized_request : [];
+	}
+}

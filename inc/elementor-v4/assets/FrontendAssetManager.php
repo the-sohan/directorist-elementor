@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4\Assets;
 
+use DirectoristElementor\Core\Plugin;
 use DirectoristElementor\Traits\Singleton;
 
 class FrontendAssetManager {
@@ -18,7 +19,38 @@ class FrontendAssetManager {
 	 * @return void
 	 */
 	protected function __construct() {
+		add_action( 'elementor/frontend/after_enqueue_scripts', [ $this, 'enqueue_frontend_scripts' ] );
 		add_action( 'elementor/frontend/after_enqueue_styles', [ $this, 'enqueue_frontend_styles' ] );
+	}
+
+	/**
+	 * Enqueue frontend loop interaction scripts.
+	 *
+	 * @return void
+	 */
+	public function enqueue_frontend_scripts(): void {
+		$asset_relative_path = 'assets/js/directorist-loop-frontend.js';
+
+		wp_enqueue_script(
+			'directorist-elementor-v4-loop-frontend',
+			Plugin::$plugin_url . $asset_relative_path,
+			[ 'jquery' ],
+			$this->resolve_asset_version( $asset_relative_path ),
+			true
+		);
+
+		wp_add_inline_script(
+			'directorist-elementor-v4-loop-frontend',
+			'window.directoristElementorV4Frontend = ' . wp_json_encode(
+				[
+					'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
+					'action'        => 'directorist_elementor_v4_render_loop',
+					'nonce'         => wp_create_nonce( 'directorist_elementor_v4_frontend' ),
+					'currentPostId' => get_the_ID(),
+				]
+			) . ';',
+			'before'
+		);
 	}
 
 	/**
@@ -31,5 +63,21 @@ class FrontendAssetManager {
 			'elementor-frontend',
 			AssetManager::get_inline_styles()
 		);
+	}
+
+	/**
+	 * Resolve a stable asset version with local cache busting in development.
+	 *
+	 * @param string $relative_path Asset path relative to the plugin root.
+	 * @return string
+	 */
+	protected function resolve_asset_version( string $relative_path ): string {
+		$asset_path = trailingslashit( Plugin::$plugin_path ) . ltrim( $relative_path, '/\\' );
+
+		if ( file_exists( $asset_path ) ) {
+			return (string) filemtime( $asset_path );
+		}
+
+		return Plugin::$version;
 	}
 }

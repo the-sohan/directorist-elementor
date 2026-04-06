@@ -50,6 +50,25 @@ class ElementTreeRenderService {
 	}
 
 	/**
+	 * Render a full Elementor element including its outer wrapper.
+	 *
+	 * @param array<string,mixed> $element_data Raw element data.
+	 * @return string
+	 */
+	public function render_element( array $element_data ): string {
+		$element = $this->create_element_instance( $element_data );
+
+		if ( ! $element || ! method_exists( $element, 'print_element' ) ) {
+			return '';
+		}
+
+		ob_start();
+		$element->print_element();
+
+		return trim( (string) ob_get_clean() );
+	}
+
+	/**
 	 * Normalize a raw editor payload into an Elementor element structure.
 	 *
 	 * @param array<string,mixed> $element_data Raw element data.

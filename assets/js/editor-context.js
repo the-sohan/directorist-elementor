@@ -7,6 +7,22 @@
 			ancestor: LOOP_WIDGET,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
+		directorist_listings_search: {
+			ancestor: LOOP_WIDGET,
+			disallowAncestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listings_header: {
+			ancestor: LOOP_WIDGET,
+			disallowAncestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listings_filters: {
+			ancestor: LOOP_WIDGET,
+			disallowAncestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listings_pagination: {
+			ancestor: LOOP_WIDGET,
+			disallowAncestor: CARD_TEMPLATE_WIDGET,
+		},
 		directorist_listing_card_thumbnail: {
 			ancestor: CARD_TEMPLATE_WIDGET,
 		},

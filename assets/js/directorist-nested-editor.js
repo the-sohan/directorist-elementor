@@ -1,6 +1,12 @@
 ( function( $, window ) {
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
+	const LOOP_UTILITY_WIDGETS = [
+		'directorist_listings_search',
+		'directorist_listings_header',
+		'directorist_listings_filters',
+		'directorist_listings_pagination',
+	];
 	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET ];
 
 	let elementTypesRegistered = false;
@@ -49,6 +55,10 @@
 
 	function isDirectoristNestedWidget( widgetType ) {
 		return -1 !== DIRECTORIST_NESTED_WIDGETS.indexOf( widgetType );
+	}
+
+	function isLoopUtilityWidget( widgetType ) {
+		return -1 !== LOOP_UTILITY_WIDGETS.indexOf( widgetType );
 	}
 
 	function isElementCreateTrace() {
@@ -1367,6 +1377,52 @@
 		} );
 	}
 
+	function requestLoopUtilityPreview( container, loopContainer ) {
+		if ( ! isLoopUtilityWidget( getContainerType( container ) ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const loopPayload = buildLoopPayload( loopContainer );
+
+		if ( ! view || ! view.$el || ! container || ! container.model || ! loopPayload ) {
+			return;
+		}
+
+		view.$el.addClass( 'elementor-loading' );
+
+		sendPreviewRequest(
+			`utility:${ container.id || container.model.get( 'id' ) || '' }`,
+			getPreviewConfig().actions.loopUtility,
+			{
+				loop: loopPayload,
+				widget: serializeElementModel( container.model ),
+			}
+		).done( function( response ) {
+			if ( ! response || ! response.success || ! response.data || ! view.$el ) {
+				return;
+			}
+
+			if ( container.model && 'function' === typeof container.model.setHtmlCache ) {
+				container.model.setHtmlCache( response.data.html || '' );
+			}
+
+			view.$el.removeClass( 'elementor-loading' );
+
+			if ( 'function' === typeof view.render ) {
+				view.render();
+				return;
+			}
+
+			view.$el
+				.find( '.elementor-widget-container' )
+				.first()
+				.html( response.data.html || '' );
+		} ).fail( function() {
+			view.$el.removeClass( 'elementor-loading' );
+		} );
+	}
+
 	function syncLoopCanvasState( container ) {
 		if ( LOOP_WIDGET !== getContainerType( container ) ) {
 			return;
@@ -1422,6 +1478,23 @@
 		} );
 	}
 
+	function syncLoopDescendantUtilityWidgets( container ) {
+		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		walkDescendantContainers( container, function( descendantContainer ) {
+			if ( isLoopUtilityWidget( getContainerType( descendantContainer ) ) ) {
+				queuePreviewRequest(
+					`utility:${ descendantContainer.id || ( descendantContainer.model ? descendantContainer.model.get( 'id' ) : '' ) || '' }`,
+					function() {
+						requestLoopUtilityPreview( descendantContainer, container );
+					}
+				);
+			}
+		} );
+	}
+
 	function syncLoopEditorState( container ) {
 		if ( LOOP_WIDGET !== getContainerType( container ) ) {
 			return;
@@ -1437,6 +1510,7 @@
 					requestLoopPreview( container );
 				}
 			);
+			syncLoopDescendantUtilityWidgets( container );
 			syncLoopDescendantCardTemplates( container );
 		} );
 	}

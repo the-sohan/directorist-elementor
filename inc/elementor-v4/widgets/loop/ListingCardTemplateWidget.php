@@ -750,6 +750,16 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		$listing_ids    = array_values( array_map( 'absint', (array) ( $loop_context['listing_ids'] ?? [] ) ) );
 		$empty_message  = trim( (string) ( $loop_context['empty_message'] ?? '' ) );
 		$empty_message  = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
+		$pagination_type = sanitize_key( (string) ( $loop_context['pagination_type'] ?? 'numbered' ) );
+		$cards_classes   = [
+			'directorist-elementor-loop__cards',
+			'directorist-archive-items',
+			'directorist-archive-' . sanitize_html_class( $active_view ) . '-view',
+		];
+
+		if ( 'infinite_scroll' === $pagination_type ) {
+			$cards_classes[] = 'directorist-infinite-scroll';
+		}
 
 		if ( empty( $listing_ids ) ) {
 			echo wp_kses_post(
@@ -763,7 +773,10 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			return;
 		}
 
-		echo '<div class="directorist-elementor-loop__cards">';
+		printf(
+			'<div class="%s">',
+			esc_attr( implode( ' ', $cards_classes ) )
+		);
 
 		foreach ( $listing_ids as $index => $listing_id ) {
 			$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
