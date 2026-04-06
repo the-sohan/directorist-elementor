@@ -8,9 +8,23 @@
 namespace DirectoristElementor\ElementorV4;
 
 use DirectoristElementor\ElementorV4\Widgets\Extensions\SocialFieldsWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardAddressWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeFeaturedWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeNewWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgePopularWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardCategoryWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardEmailWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardLocationWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPhoneWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPostedDateWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPricingWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardRatingWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardThumbnailWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardTitleWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardUserAvatarWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardViewCountWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardWebsiteWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardZipCodeWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingCardTemplateWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsFiltersWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsHeaderWidget;
@@ -55,6 +69,20 @@ class WidgetRegistrar {
 			new ListingsFiltersWidget(),
 			new ListingsPaginationWidget(),
 			new ListingCardTemplateWidget(),
+			new ListingCardAddressWidget(),
+			new ListingCardCategoryWidget(),
+			new ListingCardPricingWidget(),
+			new ListingCardPhoneWidget(),
+			new ListingCardEmailWidget(),
+			new ListingCardWebsiteWidget(),
+			new ListingCardZipCodeWidget(),
+			new ListingCardPostedDateWidget(),
+			new ListingCardViewCountWidget(),
+			new ListingCardRatingWidget(),
+			new ListingCardUserAvatarWidget(),
+			new ListingCardBadgeFeaturedWidget(),
+			new ListingCardBadgeNewWidget(),
+			new ListingCardBadgePopularWidget(),
 			new ListingCardThumbnailWidget(),
 			new ListingCardTitleWidget(),
 			new ListingCardLocationWidget(),

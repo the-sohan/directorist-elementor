@@ -23,6 +23,14 @@
 	const viewCache = {};
 	const modelCache = {};
 
+	function isPromiseLike( value ) {
+		return !! value && ( 'object' === typeof value || 'function' === typeof value ) && 'function' === typeof value.then;
+	}
+
+	function isConstructorLike( value ) {
+		return 'function' === typeof value && value.prototype;
+	}
+
 	function getEditorConfig() {
 		const config = window.directoristElementorV4Editor || {};
 
@@ -136,8 +144,20 @@
 
 		try {
 			const component = window.$e.components.get( 'nested-elements/nested-repeater' );
+			const exports = component && component.exports ? component.exports : null;
 
-			return component && component.exports ? component.exports : null;
+			if (
+				! exports ||
+				isPromiseLike( exports ) ||
+				isPromiseLike( exports.NestedModelBase ) ||
+				isPromiseLike( exports.NestedViewBase ) ||
+				! isConstructorLike( exports.NestedModelBase ) ||
+				! exports.NestedViewBase
+			) {
+				return null;
+			}
+
+			return exports;
 		} catch ( error ) {
 			return null;
 		}
@@ -2058,7 +2078,9 @@
 			return null;
 		}
 
-		return window.elementor.elementsManager.getElementTypeClass( 'container' ) || null;
+		const type = window.elementor.elementsManager.getElementTypeClass( 'container' ) || null;
+
+		return isPromiseLike( type ) ? null : type;
 	}
 
 	function createLoopElementTypeClass( BaseTypeInstance ) {
@@ -2124,16 +2146,34 @@
 			return null;
 		}
 
-		return (
+		const baseType =
 			window.elementor.modules.elements.types.NestedElementBase ||
 			window.elementor.modules.elements.types.NestedElementTypesBase ||
-			null
-		);
+			null;
+
+		if ( isPromiseLike( baseType ) ) {
+			return null;
+		}
+
+		if ( baseType && isConstructorLike( baseType.default ) ) {
+			return baseType.default;
+		}
+
+		return isConstructorLike( baseType ) ? baseType : null;
 	}
 
 	function createNestedElementTypeClass( BaseType, nestedRepeater, widgetType ) {
 		if ( viewCache[ `type:${ widgetType }` ] ) {
 			return viewCache[ `type:${ widgetType }` ];
+		}
+
+		if (
+			! isConstructorLike( BaseType ) ||
+			! nestedRepeater ||
+			! isConstructorLike( nestedRepeater.NestedModelBase ) ||
+			! nestedRepeater.NestedViewBase
+		) {
+			return null;
 		}
 
 		const SafeModel = getSafeNestedModelClass( nestedRepeater, widgetType );
@@ -2211,6 +2251,10 @@
 			}
 
 			const ElementTypeClass = createNestedElementTypeClass( BaseType, nestedRepeater, widgetType );
+
+			if ( ! ElementTypeClass ) {
+				return;
+			}
 
 			window.elementor.elementsManager.registerElementType(
 				new ElementTypeClass()

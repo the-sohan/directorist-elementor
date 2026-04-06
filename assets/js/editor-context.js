@@ -2,6 +2,12 @@
 	const HIDDEN_CLASS = 'directorist-elementor-panel-hidden';
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
+	const DIRECTORIST_CATEGORIES = [
+		'directorist-listings-archive',
+		'directorist-others-fields',
+		'directorist-listing-card-preset-fields',
+		'directorist-listing-card-custom-fields',
+	];
 	const RULES = {
 		directorist_listing_card_template: {
 			ancestor: LOOP_WIDGET,
@@ -27,6 +33,62 @@
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
 		},
+		directorist_listing_card_address: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_category: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_pricing: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_phone: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_email: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_website: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_zip_code: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_posted_date: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_view_count: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_rating: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_user_avatar: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_badge_featured: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_badge_new: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_badge_popular: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
 		directorist_listing_card_title: {
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
@@ -41,21 +103,33 @@
 		},
 	};
 
-	let observer = null;
 	let rafId = null;
 
-	function promoteDirectoristCategory() {
-		document
-			.querySelectorAll( '.elementor-panel-category-directorist-elementor' )
-			.forEach( ( category ) => {
-				const parent = category.parentElement;
+	function releasePanelLoadingState() {
+		if (
+			! document.body ||
+			! document.body.classList.contains( 'elementor-panel-loading' ) ||
+			! window.$e ||
+			'function' !== typeof window.$e.internal ||
+			! window.elementor ||
+			'function' !== typeof window.elementor.getPanelView
+		) {
+			return;
+		}
 
-				if ( ! parent || parent.firstElementChild === category ) {
-					return;
-				}
+		const panelView = window.elementor.getPanelView();
 
-				parent.prepend( category );
-			} );
+		if ( ! panelView || ! panelView.$el || ! panelView.$el.length ) {
+			return;
+		}
+
+		try {
+			window.$e.internal( 'panel/state-ready' );
+		} catch ( error ) {
+			if ( window.console && 'function' === typeof window.console.warn ) {
+				window.console.warn( 'Directorist panel/state-ready release failed', error );
+			}
+		}
 	}
 
 	function getSelectedContainer() {
@@ -66,9 +140,12 @@
 			typeof elementor.selection.getElements === 'function'
 				? elementor.selection.getElements()
 				: [];
-		const selected = selection || [];
+		const selected = Array.isArray( selection ) ? selection : [];
+		const selectedItem = selected[ 0 ] || null;
 
-		return selected[ 0 ] ? selected[ 0 ].view.getContainer() : null;
+		return selectedItem && selectedItem.view && 'function' === typeof selectedItem.view.getContainer
+			? selectedItem.view.getContainer()
+			: null;
 	}
 
 	function getCurrentDocumentType() {
@@ -141,42 +218,35 @@
 		return hasAncestorWidget( selectedContainer, rule.ancestor );
 	}
 
-	function updateCategoryVisibility() {
-		document
-			.querySelectorAll( '.elementor-panel-category-items' )
-			.forEach( ( categoryItems ) => {
-				const category = categoryItems.closest( '.elementor-panel-category' );
-
-				if ( ! category ) {
-					return;
-				}
-
-				const hasVisibleWidget = Array.from(
-					categoryItems.querySelectorAll( '[data-library-element-type]' )
-				).some( ( element ) => ! element.hidden );
-
-				category.hidden = ! hasVisibleWidget;
-			} );
-	}
-
 	function applyContextRules() {
-		const selectedContainer = getSelectedContainer();
+		try {
+			const selectedContainer = getSelectedContainer();
 
-		Object.keys( RULES ).forEach( ( widgetType ) => {
-			const visible = canUseWidget( widgetType, selectedContainer );
+			Object.keys( RULES ).forEach( ( widgetType ) => {
+				const visible = canUseWidget( widgetType, selectedContainer );
 
-			document
-				.querySelectorAll( `[data-library-element-type="${ widgetType }"]` )
-				.forEach( ( element ) => {
-					element.hidden = ! visible;
-					element.classList.toggle( HIDDEN_CLASS, ! visible );
-					element.setAttribute( 'aria-hidden', visible ? 'false' : 'true' );
-				} );
-		} );
+				document
+					.querySelectorAll( `[data-library-element-type="${ widgetType }"]` )
+					.forEach( ( element ) => {
+						if ( element.hidden !== ! visible ) {
+							element.hidden = ! visible;
+						}
 
-		updateCategoryVisibility();
-		promoteDirectoristCategory();
-		suppressDirectorySingleConditionsUi();
+						if ( element.classList.contains( HIDDEN_CLASS ) !== ! visible ) {
+							element.classList.toggle( HIDDEN_CLASS, ! visible );
+						}
+
+						if ( element.getAttribute( 'aria-hidden' ) !== ( visible ? 'false' : 'true' ) ) {
+							element.setAttribute( 'aria-hidden', visible ? 'false' : 'true' );
+						}
+					} );
+			} );
+			suppressDirectorySingleConditionsUi();
+		} catch ( error ) {
+			if ( window.console && 'function' === typeof window.console.warn ) {
+				window.console.warn( 'Directorist editor-context apply failed', error );
+			}
+		}
 	}
 
 	function suppressDirectorySingleConditionsUi() {
@@ -232,33 +302,20 @@
 		rafId = window.requestAnimationFrame( () => {
 			rafId = null;
 			applyContextRules();
-		} );
-	}
-
-	function initObserver() {
-		if ( observer ) {
-			return;
-		}
-
-		observer = new MutationObserver( scheduleApply );
-		observer.observe( document.body, {
-			childList: true,
-			subtree: true,
-			attributes: true,
-			attributeFilter: [ 'class', 'hidden' ],
+			releasePanelLoadingState();
 		} );
 	}
 
 	function init() {
 		scheduleApply();
-		initObserver();
-
-		document.addEventListener( 'click', scheduleApply, true );
-		document.addEventListener( 'keyup', scheduleApply, true );
 
 		if ( window.elementor && typeof window.elementor.on === 'function' ) {
 			window.elementor.on( 'preview:loaded', scheduleApply );
+			window.elementor.on( 'panel:open_editor widget:editor:open', scheduleApply );
 		}
+
+		window.setTimeout( scheduleApply, 250 );
+		window.setTimeout( scheduleApply, 1000 );
 	}
 
 	$( window ).on( 'elementor:init', init );
