@@ -8,10 +8,20 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Extensions;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\CategoryRegistrar;
 use DirectoristElementor\ElementorV4\Widgets\Base\AbstractExtensionWidget;
 use Elementor\Controls_Manager;
 
 class SocialFieldsWidget extends AbstractExtensionWidget {
+
+	/**
+	 * Social fields follow Gutenberg's preset field grouping.
+	 *
+	 * @return string
+	 */
+	protected function get_directorist_category_slug(): string {
+		return CategoryRegistrar::CATEGORY_PRESET;
+	}
 
 	/**
 	 * Get widget slug.

@@ -8,9 +8,19 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\CategoryRegistrar;
 use Elementor\Controls_Manager;
 
 abstract class AbstractSingleListingWidget extends AbstractLoopAwareWidget {
+
+	/**
+	 * Single listing widgets belong to the "Others Fields" category by default.
+	 *
+	 * @return string
+	 */
+	protected function get_directorist_category_slug(): string {
+		return CategoryRegistrar::CATEGORY_OTHERS;
+	}
 
 	/**
 	 * Register shared preview controls for single listing widgets.

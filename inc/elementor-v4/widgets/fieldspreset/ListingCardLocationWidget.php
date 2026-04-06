@@ -8,11 +8,11 @@
 namespace DirectoristElementor\ElementorV4\Widgets\FieldsPreset;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
-use DirectoristElementor\ElementorV4\Widgets\Base\AbstractLoopAwareWidget;
+use DirectoristElementor\ElementorV4\Widgets\Base\AbstractPresetFieldWidget;
 use Elementor\Controls_Manager;
 use Elementor\Group_Control_Typography;
 
-class ListingCardLocationWidget extends AbstractLoopAwareWidget {
+class ListingCardLocationWidget extends AbstractPresetFieldWidget {
 
 	/**
 	 * Get widget slug.
@@ -47,7 +47,7 @@ class ListingCardLocationWidget extends AbstractLoopAwareWidget {
 	 * @return array<int,string>
 	 */
 	public function get_keywords(): array {
-		return array_merge( parent::get_keywords(), [ 'location', 'card', 'preset' ] );
+		return array_merge( parent::get_keywords(), [ 'location' ] );
 	}
 
 	/**
@@ -142,15 +142,9 @@ class ListingCardLocationWidget extends AbstractLoopAwareWidget {
 		$listing_id = $this->get_current_listing_id();
 
 		if ( $listing_id <= 0 ) {
-			if ( $this->is_editor_context() ) {
-				echo wp_kses_post(
-					$this->render_placeholder(
-						__( 'Listing Location', 'directorist-elementor' ),
-						__( 'Place this widget inside a Directorist listing card template to render the first listing location.', 'directorist-elementor' )
-					)
-				);
-			}
-
+			$this->render_preset_context_placeholder(
+				__( 'Place this widget inside a Directorist listing card template to render the first listing location.', 'directorist-elementor' )
+			);
 			return;
 		}
 

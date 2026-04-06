@@ -8,10 +8,10 @@
 namespace DirectoristElementor\ElementorV4\Widgets\FieldsPreset;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
-use DirectoristElementor\ElementorV4\Widgets\Base\AbstractLoopAwareWidget;
+use DirectoristElementor\ElementorV4\Widgets\Base\AbstractMediaFieldWidget;
 use Elementor\Controls_Manager;
 
-class ListingCardThumbnailWidget extends AbstractLoopAwareWidget {
+class ListingCardThumbnailWidget extends AbstractMediaFieldWidget {
 
 	/**
 	 * Get widget slug.
@@ -46,7 +46,7 @@ class ListingCardThumbnailWidget extends AbstractLoopAwareWidget {
 	 * @return array<int,string>
 	 */
 	public function get_keywords(): array {
-		return array_merge( parent::get_keywords(), [ 'thumbnail', 'image', 'card', 'preset' ] );
+		return array_merge( parent::get_keywords(), [ 'thumbnail', 'image' ] );
 	}
 
 	/**
@@ -158,33 +158,20 @@ class ListingCardThumbnailWidget extends AbstractLoopAwareWidget {
 		$listing_id = $this->get_current_listing_id();
 
 		if ( $listing_id <= 0 ) {
-			if ( $this->is_editor_context() ) {
-				echo wp_kses_post(
-					$this->render_placeholder(
-						__( 'Listing Thumbnail', 'directorist-elementor' ),
-						__( 'Place this widget inside a Directorist listing card template to render the listing image.', 'directorist-elementor' )
-					)
-				);
-			}
-
+			$this->render_preset_context_placeholder(
+				__( 'Place this widget inside a Directorist listing card template to render the listing image.', 'directorist-elementor' )
+			);
 			return;
 		}
 
 		$settings   = $this->get_settings_for_display();
-		$image_size = sanitize_key( (string) ( $settings['image_size'] ?? 'large' ) );
-		$image_size = in_array( $image_size, [ 'thumbnail', 'medium', 'large', 'full' ], true ) ? $image_size : 'large';
+		$image_size = $this->sanitize_image_size( (string) ( $settings['image_size'] ?? 'large' ) );
 		$image_url  = DirectoristBridge::get_instance()->get_listing_image_url( $listing_id, $image_size );
 
 		if ( '' === $image_url ) {
-			if ( $this->is_editor_context() ) {
-				echo wp_kses_post(
-					$this->render_placeholder(
-						__( 'Listing Thumbnail', 'directorist-elementor' ),
-						__( 'The selected listing does not have a preview image.', 'directorist-elementor' )
-					)
-				);
-			}
-
+			$this->render_preset_context_placeholder(
+				__( 'The selected listing does not have a preview image.', 'directorist-elementor' )
+			);
 			return;
 		}
 

@@ -31,7 +31,16 @@ abstract class AbstractDirectoristWidget extends Widget_Base {
 	 * @return array<int,string>
 	 */
 	public function get_categories(): array {
-		return [ CategoryRegistrar::CATEGORY_SLUG ];
+		return [ $this->get_directorist_category_slug() ];
+	}
+
+	/**
+	 * Get the primary Elementor category slug for the widget.
+	 *
+	 * @return string
+	 */
+	protected function get_directorist_category_slug(): string {
+		return CategoryRegistrar::CATEGORY_ARCHIVE;
 	}
 
 	/**

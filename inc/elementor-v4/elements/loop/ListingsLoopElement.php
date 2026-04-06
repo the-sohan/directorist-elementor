@@ -79,7 +79,7 @@ class ListingsLoopElement extends Container {
 		$config = parent::get_initial_config();
 
 		$config['show_in_panel'] = true;
-		$config['categories'] = [ CategoryRegistrar::CATEGORY_SLUG ];
+		$config['categories'] = [ CategoryRegistrar::CATEGORY_ARCHIVE ];
 		$config['title'] = $this->get_title();
 		$config['icon'] = $this->get_icon();
 		$config['include_in_widgets_config'] = true;

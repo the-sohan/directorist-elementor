@@ -13,11 +13,52 @@ class CategoryRegistrar {
 	use Singleton;
 
 	/**
-	 * Shared Elementor category slug.
-	 *
-	 * @var string
+	 * Directorist archive widget category slug.
 	 */
-	public const CATEGORY_SLUG = 'directorist-elementor';
+	public const CATEGORY_ARCHIVE = 'directorist-listings-archive';
+
+	/**
+	 * Directorist single/other widget category slug.
+	 */
+	public const CATEGORY_OTHERS = 'directorist-others-fields';
+
+	/**
+	 * Directorist preset field widget category slug.
+	 */
+	public const CATEGORY_PRESET = 'directorist-listing-card-preset-fields';
+
+	/**
+	 * Directorist custom field widget category slug.
+	 */
+	public const CATEGORY_CUSTOM = 'directorist-listing-card-custom-fields';
+
+	/**
+	 * Ordered category definitions matching Gutenberg.
+	 *
+	 * @var array<int,array{slug:string,title:string,icon:string}>
+	 */
+	protected const CATEGORY_DEFINITIONS = [
+		[
+			'slug'  => self::CATEGORY_ARCHIVE,
+			'title' => 'Directorist Listings Archive',
+			'icon'  => 'fa fa-th-large',
+		],
+		[
+			'slug'  => self::CATEGORY_OTHERS,
+			'title' => 'Directorist Others Fields',
+			'icon'  => 'fa fa-list-alt',
+		],
+		[
+			'slug'  => self::CATEGORY_PRESET,
+			'title' => 'Directorist Preset Fields',
+			'icon'  => 'fa fa-th-list',
+		],
+		[
+			'slug'  => self::CATEGORY_CUSTOM,
+			'title' => 'Directorist Custom Fields',
+			'icon'  => 'fa fa-sliders',
+		],
+	];
 
 	/**
 	 * Constructor.
@@ -37,7 +78,7 @@ class CategoryRegistrar {
 	}
 
 	/**
-	 * Register the Directorist Elementor category.
+	 * Register the Directorist Elementor categories.
 	 *
 	 * @param object $elements_manager Elementor elements manager.
 	 * @return void
@@ -51,49 +92,74 @@ class CategoryRegistrar {
 			? (array) $elements_manager->get_categories()
 			: [];
 
-		foreach ( $categories as $category_key => $category ) {
-			if ( self::CATEGORY_SLUG === (string) $category_key ) {
-				return;
+		foreach ( self::CATEGORY_DEFINITIONS as $definition ) {
+			$slug = $definition['slug'];
+
+			if ( $this->category_exists( $categories, $slug ) ) {
+				continue;
 			}
 
-			if ( is_array( $category ) && self::CATEGORY_SLUG === (string) ( $category['name'] ?? $category['slug'] ?? '' ) ) {
-				return;
-			}
+			$elements_manager->add_category(
+				$slug,
+				[
+					'title' => __( $definition['title'], 'directorist-elementor' ),
+					'icon'  => $definition['icon'],
+				]
+			);
 		}
 
-		$elements_manager->add_category(
-			self::CATEGORY_SLUG,
-			[
-				'title' => __( 'Directorist', 'directorist-elementor' ),
-				'icon'  => 'fa fa-plug',
-			]
-		);
-
-		$this->promote_category_to_top( $elements_manager );
+		$this->promote_categories_to_top( $elements_manager );
 	}
 
 	/**
-	 * Move the Directorist category to the start of Elementor's category registry.
+	 * Check whether a category already exists in Elementor.
+	 *
+	 * @param array<string,mixed> $categories Existing categories.
+	 * @param string              $slug Category slug.
+	 * @return bool
+	 */
+	protected function category_exists( array $categories, string $slug ): bool {
+		foreach ( $categories as $category_key => $category ) {
+			if ( $slug === (string) $category_key ) {
+				return true;
+			}
+
+			if ( is_array( $category ) && $slug === (string) ( $category['name'] ?? $category['slug'] ?? '' ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Move the Directorist category group to the start of Elementor's registry.
 	 *
 	 * @param object $elements_manager Elementor elements manager.
 	 * @return void
 	 */
-	protected function promote_category_to_top( $elements_manager ): void {
+	protected function promote_categories_to_top( $elements_manager ): void {
 		if ( ! method_exists( $elements_manager, 'get_categories' ) ) {
 			return;
 		}
 
 		$categories = (array) $elements_manager->get_categories();
+		$directorist_categories = [];
 
-		if ( ! isset( $categories[ self::CATEGORY_SLUG ] ) ) {
-			return;
+		foreach ( self::CATEGORY_DEFINITIONS as $definition ) {
+			$slug = $definition['slug'];
+
+			if ( ! isset( $categories[ $slug ] ) ) {
+				continue;
+			}
+
+			$directorist_categories[ $slug ] = $categories[ $slug ];
+			unset( $categories[ $slug ] );
 		}
 
-		$directorist_category = [
-			self::CATEGORY_SLUG => $categories[ self::CATEGORY_SLUG ],
-		];
-
-		unset( $categories[ self::CATEGORY_SLUG ] );
+		if ( empty( $directorist_categories ) ) {
+			return;
+		}
 
 		try {
 			$reflection = new \ReflectionObject( $elements_manager );
@@ -102,7 +168,7 @@ class CategoryRegistrar {
 				if ( $reflection->hasProperty( 'categories' ) ) {
 					$property = $reflection->getProperty( 'categories' );
 					$property->setAccessible( true );
-					$property->setValue( $elements_manager, array_merge( $directorist_category, $categories ) );
+					$property->setValue( $elements_manager, array_merge( $directorist_categories, $categories ) );
 
 					return;
 				}

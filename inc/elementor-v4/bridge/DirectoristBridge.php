@@ -216,6 +216,359 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get a normalized listing meta value using fallback keys.
+	 *
+	 * @param int              $listing_id Listing id.
+	 * @param array<int,string> $meta_keys Candidate meta keys.
+	 * @return string
+	 */
+	public function get_listing_meta_value( int $listing_id, array $meta_keys ): string {
+		if ( $listing_id <= 0 ) {
+			return '';
+		}
+
+		foreach ( $meta_keys as $meta_key ) {
+			$meta_key = (string) $meta_key;
+
+			if ( '' === $meta_key ) {
+				continue;
+			}
+
+			$value = get_post_meta( $listing_id, $meta_key, true );
+
+			if ( is_scalar( $value ) && '' !== trim( (string) $value ) ) {
+				return trim( (string) $value );
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Get listing address.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_address( int $listing_id ): string {
+		return $this->get_listing_meta_value( $listing_id, [ 'address', '_address' ] );
+	}
+
+	/**
+	 * Get listing email.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_email( int $listing_id ): string {
+		return $this->get_listing_meta_value( $listing_id, [ 'email', '_email' ] );
+	}
+
+	/**
+	 * Get listing phone.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_phone( int $listing_id ): string {
+		return $this->get_listing_meta_value( $listing_id, [ 'phone', '_phone' ] );
+	}
+
+	/**
+	 * Get listing secondary phone.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_phone_two( int $listing_id ): string {
+		return $this->get_listing_meta_value( $listing_id, [ 'phone2', '_phone2' ] );
+	}
+
+	/**
+	 * Get listing fax.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_fax( int $listing_id ): string {
+		return $this->get_listing_meta_value( $listing_id, [ 'fax', '_fax' ] );
+	}
+
+	/**
+	 * Get listing website.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_website( int $listing_id ): string {
+		return $this->get_listing_meta_value( $listing_id, [ 'website', '_website' ] );
+	}
+
+	/**
+	 * Get listing zip/post code.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_zip_code( int $listing_id ): string {
+		return $this->get_listing_meta_value( $listing_id, [ 'zip', '_zip' ] );
+	}
+
+	/**
+	 * Get listing category labels.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return array<int,string>
+	 */
+	public function get_listing_category_labels( int $listing_id ): array {
+		$terms = $this->get_listing_terms( $listing_id, $this->get_category_taxonomy() );
+
+		return array_values(
+			array_filter(
+				array_map(
+					static fn( \WP_Term $term ): string => (string) $term->name,
+					$terms
+				)
+			)
+		);
+	}
+
+	/**
+	 * Get a comma-separated category label string.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $separator Label separator.
+	 * @return string
+	 */
+	public function get_listing_categories_label( int $listing_id, string $separator = ', ' ): string {
+		return implode( $separator, $this->get_listing_category_labels( $listing_id ) );
+	}
+
+	/**
+	 * Get the primary category label for a listing.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_primary_category_label( int $listing_id ): string {
+		$term = $this->get_listing_primary_category( $listing_id );
+
+		return $term instanceof \WP_Term ? (string) $term->name : '';
+	}
+
+	/**
+	 * Get normalized listing price HTML.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_price_html( int $listing_id ): string {
+		if ( $listing_id <= 0 ) {
+			return '';
+		}
+
+		$price       = get_post_meta( $listing_id, '_price', true );
+		$price_range = get_post_meta( $listing_id, '_price_range', true );
+
+		if ( '' !== (string) $price_range && function_exists( 'atbdp_display_price_range' ) ) {
+			$markup = atbdp_display_price_range( $price_range );
+
+			return is_string( $markup ) ? trim( $markup ) : '';
+		}
+
+		if ( '' !== (string) $price && function_exists( 'atbdp_display_price' ) ) {
+			$markup = atbdp_display_price( $price, false, '', '', '', false );
+
+			return is_string( $markup ) ? trim( $markup ) : '';
+		}
+
+		return '';
+	}
+
+	/**
+	 * Get normalized listing rating value.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return float
+	 */
+	public function get_listing_rating_value( int $listing_id ): float {
+		if ( $listing_id <= 0 || ! function_exists( 'directorist_get_listing_rating' ) ) {
+			return 0.0;
+		}
+
+		return (float) directorist_get_listing_rating( $listing_id );
+	}
+
+	/**
+	 * Get normalized listing review count.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return int
+	 */
+	public function get_listing_review_count( int $listing_id ): int {
+		if ( $listing_id <= 0 || ! function_exists( 'directorist_get_listing_review_count' ) ) {
+			return 0;
+		}
+
+		return absint( directorist_get_listing_review_count( $listing_id ) );
+	}
+
+	/**
+	 * Get formatted listing posted date.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $format Optional date format.
+	 * @return string
+	 */
+	public function get_listing_posted_date( int $listing_id, string $format = '' ): string {
+		if ( $listing_id <= 0 ) {
+			return '';
+		}
+
+		return get_the_date( '' !== $format ? $format : get_option( 'date_format' ), $listing_id ) ?: '';
+	}
+
+	/**
+	 * Get listing views count.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return int
+	 */
+	public function get_listing_views_count( int $listing_id ): int {
+		if ( $listing_id <= 0 ) {
+			return 0;
+		}
+
+		if ( function_exists( 'directorist_get_listing_views_count' ) ) {
+			return absint( directorist_get_listing_views_count( $listing_id ) );
+		}
+
+		return absint( get_post_meta( $listing_id, '_atbdp_post_views_count', true ) );
+	}
+
+	/**
+	 * Get the current listing author avatar URL.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @param int $size Avatar size.
+	 * @return string
+	 */
+	public function get_listing_author_avatar_url( int $listing_id, int $size = 96 ): string {
+		if ( $listing_id <= 0 ) {
+			return '';
+		}
+
+		$author_id = absint( get_post_field( 'post_author', $listing_id ) );
+
+		if ( $author_id <= 0 ) {
+			return '';
+		}
+
+		return (string) get_avatar_url(
+			$author_id,
+			[
+				'size' => max( 24, $size ),
+			]
+		);
+	}
+
+	/**
+	 * Determine whether a listing is featured.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return bool
+	 */
+	public function is_listing_featured( int $listing_id ): bool {
+		if ( $listing_id <= 0 ) {
+			return false;
+		}
+
+		if ( class_exists( '\\Directorist\\Helper' ) && method_exists( '\\Directorist\\Helper', 'is_featured' ) ) {
+			return (bool) \Directorist\Helper::is_featured( $listing_id );
+		}
+
+		return (bool) get_post_meta( $listing_id, '_featured', true );
+	}
+
+	/**
+	 * Determine whether a listing is popular.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return bool
+	 */
+	public function is_listing_popular( int $listing_id ): bool {
+		if ( $listing_id <= 0 ) {
+			return false;
+		}
+
+		if ( class_exists( '\\Directorist\\Helper' ) && method_exists( '\\Directorist\\Helper', 'is_popular' ) ) {
+			return (bool) \Directorist\Helper::is_popular( $listing_id );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Determine whether a listing should display the "new" badge.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return bool
+	 */
+	public function is_listing_new( int $listing_id ): bool {
+		if ( $listing_id <= 0 ) {
+			return false;
+		}
+
+		if ( class_exists( '\\Directorist\\Helper' ) && method_exists( '\\Directorist\\Helper', 'is_new' ) ) {
+			return (bool) \Directorist\Helper::is_new( $listing_id );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Determine whether the current user has favorited the listing.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return bool
+	 */
+	public function is_listing_favorited_by_current_user( int $listing_id ): bool {
+		if ( $listing_id <= 0 || ! is_user_logged_in() || ! function_exists( 'directorist_get_user_favorites' ) ) {
+			return false;
+		}
+
+		return in_array( $listing_id, directorist_get_user_favorites( get_current_user_id() ), true );
+	}
+
+	/**
+	 * Get normalized badge labels for the listing.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return array<string,string>
+	 */
+	public function get_listing_badge_labels( int $listing_id ): array {
+		$labels = [];
+
+		if ( $this->is_listing_featured( $listing_id ) ) {
+			$labels['featured'] = (string) get_directorist_option( 'featured_listing_title', __( 'Featured', 'directorist' ) );
+		}
+
+		if ( $this->is_listing_new( $listing_id ) ) {
+			$labels['new'] = class_exists( '\\Directorist\\Helper' ) && method_exists( '\\Directorist\\Helper', 'new_badge_text' )
+				? (string) \Directorist\Helper::new_badge_text()
+				: (string) get_directorist_option( 'new_badge_text', __( 'New', 'directorist' ) );
+		}
+
+		if ( $this->is_listing_popular( $listing_id ) ) {
+			$labels['popular'] = class_exists( '\\Directorist\\Helper' ) && method_exists( '\\Directorist\\Helper', 'popular_badge_text' )
+				? (string) \Directorist\Helper::popular_badge_text()
+				: (string) get_directorist_option( 'popular_badge_text', __( 'Popular', 'directorist' ) );
+		}
+
+		return $labels;
+	}
+
+	/**
 	 * Get listing image url with Directorist fallbacks.
 	 *
 	 * @param int    $listing_id Listing id.
