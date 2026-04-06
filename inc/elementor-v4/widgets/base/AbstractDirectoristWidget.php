@@ -9,7 +9,6 @@ namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
 use DirectoristElementor\ElementorV4\CategoryRegistrar;
 use DirectoristElementor\ElementorV4\Context\EditorContext;
-use Elementor\Controls_Manager;
 use Elementor\Widget_Base;
 
 abstract class AbstractDirectoristWidget extends Widget_Base {
@@ -50,24 +49,6 @@ abstract class AbstractDirectoristWidget extends Widget_Base {
 	 * @return void
 	 */
 	protected function register_controls(): void {
-		$this->start_controls_section(
-			'section_directorist_widget_status',
-			[
-				'label' => __( 'Status', 'directorist-elementor' ),
-			]
-		);
-
-		$this->add_control(
-			'directorist_widget_status',
-			[
-				'type'            => Controls_Manager::RAW_HTML,
-				'raw'             => esc_html__( 'This widget is part of the new Elementor v4 integration scaffold.', 'directorist-elementor' ),
-				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
-			]
-		);
-
-		$this->end_controls_section();
-
 		$this->register_widget_controls();
 	}
 

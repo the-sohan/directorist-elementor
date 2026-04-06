@@ -8,6 +8,7 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Loop;
 
 use Elementor\Controls_Manager;
+use Elementor\Group_Control_Typography;
 
 class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 
@@ -68,6 +69,342 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 				'type'        => Controls_Manager::TEXT,
 				'default'     => __( 'Loading more...', 'directorist-elementor' ),
 				'placeholder' => __( 'Loading more...', 'directorist-elementor' ),
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_pagination_style_numbered',
+			[
+				'label' => __( 'Numbered Pagination', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'pagination_numbers_typography',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination .page-numbers',
+			]
+		);
+
+		$this->start_controls_tabs( 'tabs_pagination_numbered_states' );
+
+		$this->start_controls_tab(
+			'tab_pagination_numbered_normal',
+			[
+				'label' => __( 'Normal', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'pagination_number_text_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination .page-numbers' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_number_background_color',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination .page-numbers' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_number_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination .page-numbers' => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+
+		$this->start_controls_tab(
+			'tab_pagination_numbered_hover',
+			[
+				'label' => __( 'Hover', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'pagination_number_hover_text_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination a.page-numbers:hover' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination a.page-numbers:focus' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_number_hover_background_color',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination a.page-numbers:hover' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination a.page-numbers:focus' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_number_hover_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination a.page-numbers:hover' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination a.page-numbers:focus' => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+
+		$this->start_controls_tab(
+			'tab_pagination_numbered_current',
+			[
+				'label' => __( 'Current', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'pagination_number_current_text_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination .page-numbers.current' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_number_current_background_color',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination .page-numbers.current' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_number_current_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination .page-numbers.current' => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+		$this->end_controls_tabs();
+
+		$this->add_responsive_control(
+			'pagination_number_padding',
+			[
+				'label'      => __( 'Item Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination .page-numbers' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'pagination_number_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination .directorist-pagination .page-numbers' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_pagination_style_button',
+			[
+				'label' => __( 'Load More Button', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'pagination_button_typography',
+				'selector' => '{{WRAPPER}} .directorist-elementor-pagination__infinite-button',
+			]
+		);
+
+		$this->start_controls_tabs( 'tabs_pagination_button_states' );
+
+		$this->start_controls_tab(
+			'tab_pagination_button_normal',
+			[
+				'label' => __( 'Normal', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'pagination_button_text_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_button_background_color',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_button_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button' => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+
+		$this->start_controls_tab(
+			'tab_pagination_button_hover',
+			[
+				'label' => __( 'Hover', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'pagination_button_hover_text_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:hover' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:focus' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_button_hover_background_color',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:hover' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:focus' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pagination_button_hover_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:hover' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:focus' => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+		$this->end_controls_tabs();
+
+		$this->add_responsive_control(
+			'pagination_button_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'pagination_button_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_pagination_style_loading',
+			[
+				'label' => __( 'Loading State', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'pagination_loading_typography',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-pagination__loading-template, {{WRAPPER}} .directorist-elementor-listings-pagination__loading-preview',
+			]
+		);
+
+		$this->add_control(
+			'pagination_loading_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-pagination__loading-template' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-pagination__loading-preview' => 'color: {{VALUE}};',
+				],
 			]
 		);
 

@@ -8,6 +8,10 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Loop;
 
 use Elementor\Controls_Manager;
+use Elementor\Group_Control_Background;
+use Elementor\Group_Control_Border;
+use Elementor\Group_Control_Box_Shadow;
+use Elementor\Group_Control_Typography;
 
 class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 
@@ -147,6 +151,379 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				],
 				'condition'   => [
 					'enable_sorting' => 'yes',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_header_style_shell',
+			[
+				'label' => __( 'Header', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'header_shell_background',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-listings-header',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'header_shell_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-listings-header',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'header_shell_shadow',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-listings-header',
+			]
+		);
+
+		$this->add_responsive_control(
+			'header_shell_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-listings-header' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'header_shell_border_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-listings-header' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_header_style_count',
+			[
+				'label' => __( 'Listings Count', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'header_count_typography',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-header-found-title',
+			]
+		);
+
+		$this->add_control(
+			'header_count_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-header-found-title' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_header_style_toolbar',
+			[
+				'label' => __( 'Toolbar Buttons', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'header_toolbar_typography',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item, {{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn, {{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle',
+			]
+		);
+
+		$this->start_controls_tabs( 'tabs_header_toolbar_states' );
+
+		$this->start_controls_tab(
+			'tab_header_toolbar_normal',
+			[
+				'label' => __( 'Normal', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'header_toolbar_text_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'header_toolbar_background_color',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'header_toolbar_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+
+		$this->start_controls_tab(
+			'tab_header_toolbar_hover',
+			[
+				'label' => __( 'Hover', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'header_toolbar_hover_text_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:hover' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:hover' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:focus' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'header_toolbar_hover_background_color',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:hover' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:hover' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:focus' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'header_toolbar_hover_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:hover' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:hover' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:focus' => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+
+		$this->start_controls_tab(
+			'tab_header_toolbar_active',
+			[
+				'label' => __( 'Active', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'header_toolbar_active_text_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item.active' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'header_toolbar_active_background_color',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item.active' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'header_toolbar_active_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item.active' => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+		$this->end_controls_tabs();
+
+		$this->add_responsive_control(
+			'header_toolbar_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'header_toolbar_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_header_style_dropdown',
+			[
+				'label' => __( 'Sort Dropdown', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'header_dropdown_background',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__links',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'header_dropdown_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__links',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'header_dropdown_link_typography',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__links__single',
+			]
+		);
+
+		$this->start_controls_tabs( 'tabs_header_dropdown_links' );
+
+		$this->start_controls_tab(
+			'tab_header_dropdown_link_normal',
+			[
+				'label' => __( 'Normal', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'header_dropdown_link_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__links__single' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+
+		$this->start_controls_tab(
+			'tab_header_dropdown_link_hover',
+			[
+				'label' => __( 'Hover / Active', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'header_dropdown_link_hover_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__links__single:hover' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__links__single.active' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+		$this->end_controls_tabs();
+
+		$this->add_responsive_control(
+			'header_dropdown_padding',
+			[
+				'label'      => __( 'Item Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__links__single' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
