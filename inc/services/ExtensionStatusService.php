@@ -70,6 +70,11 @@ class ExtensionStatusService {
 			'classes'   => [ 'DirectoristDigitalMarketplace' ],
 			'functions' => [ 'DirectoristDigitalMarketplace' ],
 		],
+		'formgent' => [
+			'constants' => [],
+			'classes'   => [ 'ATBDP_Formgent', 'FormGent\\App\\Models\\Post' ],
+			'functions' => [ 'formgent_get_form_by_id', 'formgent_response_repository' ],
+		],
 	];
 
 	/**

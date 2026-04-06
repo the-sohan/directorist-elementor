@@ -58,6 +58,23 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get the FormGent post type slug.
+	 *
+	 * @return string
+	 */
+	public function get_formgent_post_type(): string {
+		if ( function_exists( 'formgent_post_type' ) ) {
+			$post_type = (string) formgent_post_type();
+
+			if ( '' !== $post_type ) {
+				return $post_type;
+			}
+		}
+
+		return 'formgent_form';
+	}
+
+	/**
 	 * Get directory type options for controls.
 	 *
 	 * @return array<int|string,string>
@@ -143,6 +160,176 @@ class DirectoristBridge {
 		$fields = get_term_meta( $directory_type_id, 'submission_form_fields', true );
 
 		return is_array( $fields ) ? $fields : [];
+	}
+
+	/**
+	 * Get custom submission field definitions for one or all directory types.
+	 *
+	 * @param int    $directory_type_id Optional directory type id.
+	 * @param string $widget_name Optional custom widget name filter.
+	 * @return array<int,array<string,mixed>>
+	 */
+	public function get_custom_submission_fields( int $directory_type_id = 0, string $widget_name = '' ): array {
+		$widget_name = sanitize_key( $widget_name );
+		$directories = $directory_type_id > 0
+			? [ $directory_type_id => $this->get_directory_label( $directory_type_id ) ]
+			: $this->get_directory_options();
+		$fields      = [];
+
+		foreach ( $directories as $term_id => $term_label ) {
+			$term_id          = absint( $term_id );
+			$directory_fields = $this->get_submission_form_fields( $term_id );
+			$raw_fields       = is_array( $directory_fields['fields'] ?? null )
+				? (array) $directory_fields['fields']
+				: ( is_array( $directory_fields ) ? $directory_fields : [] );
+
+			foreach ( $raw_fields as $field_data ) {
+				if ( ! is_array( $field_data ) ) {
+					continue;
+				}
+
+				if ( 'custom' !== (string) ( $field_data['widget_group'] ?? '' ) ) {
+					continue;
+				}
+
+				$current_widget_name = sanitize_key( (string) ( $field_data['widget_name'] ?? '' ) );
+
+				if ( '' !== $widget_name && $widget_name !== $current_widget_name ) {
+					continue;
+				}
+
+				$field_key = trim( (string) ( $field_data['field_key'] ?? '' ) );
+
+				if ( '' === $field_key ) {
+					continue;
+				}
+
+				$field_data['widget_name']       = $current_widget_name;
+				$field_data['field_key']         = $field_key;
+				$field_data['directory_type_id'] = $term_id;
+				$field_data['directory_label']   = (string) $term_label;
+				$fields[]                        = $field_data;
+			}
+		}
+
+		usort(
+			$fields,
+			static function ( array $left, array $right ): int {
+				$left_directory  = strtolower( (string) ( $left['directory_label'] ?? '' ) );
+				$right_directory = strtolower( (string) ( $right['directory_label'] ?? '' ) );
+
+				if ( $left_directory !== $right_directory ) {
+					return $left_directory <=> $right_directory;
+				}
+
+				$left_label  = strtolower( (string) ( $left['label'] ?? $left['field_key'] ?? '' ) );
+				$right_label = strtolower( (string) ( $right['label'] ?? $right['field_key'] ?? '' ) );
+
+				if ( $left_label !== $right_label ) {
+					return $left_label <=> $right_label;
+				}
+
+				return strtolower( (string) ( $left['field_key'] ?? '' ) ) <=> strtolower( (string) ( $right['field_key'] ?? '' ) );
+			}
+		);
+
+		return $fields;
+	}
+
+	/**
+	 * Build a stable control option key for a custom field.
+	 *
+	 * @param int    $directory_type_id Directory type id.
+	 * @param string $field_key Custom field key.
+	 * @return string
+	 */
+	public function build_custom_field_selection_key( int $directory_type_id, string $field_key ): string {
+		return absint( $directory_type_id ) . '|' . sanitize_key( $field_key );
+	}
+
+	/**
+	 * Get control options for a custom field widget type.
+	 *
+	 * @param string $widget_name Custom widget type.
+	 * @return array<string,string>
+	 */
+	public function get_custom_field_control_options( string $widget_name ): array {
+		$fields            = $this->get_custom_submission_fields( 0, $widget_name );
+		$directory_ids     = array_unique( array_map( 'absint', array_column( $fields, 'directory_type_id' ) ) );
+		$has_many_dirs     = count( array_filter( $directory_ids ) ) > 1;
+		$options           = [];
+
+		foreach ( $fields as $field_data ) {
+			$field_key         = (string) ( $field_data['field_key'] ?? '' );
+			$directory_type_id = absint( $field_data['directory_type_id'] ?? 0 );
+
+			if ( '' === $field_key || $directory_type_id <= 0 ) {
+				continue;
+			}
+
+			$label = trim( (string) ( $field_data['label'] ?? '' ) );
+
+			if ( '' === $label ) {
+				$label = $field_key;
+			}
+
+			$label .= sprintf(
+				/* translators: %s: Field key. */
+				__( ' (%s)', 'directorist-elementor' ),
+				$field_key
+			);
+
+			if ( $has_many_dirs ) {
+				$label .= sprintf(
+					/* translators: %s: Directory label. */
+					__( ' - %s', 'directorist-elementor' ),
+					(string) ( $field_data['directory_label'] ?? '' )
+				);
+			}
+
+			$options[ $this->build_custom_field_selection_key( $directory_type_id, $field_key ) ] = $label;
+		}
+
+		return $options;
+	}
+
+	/**
+	 * Resolve a saved custom field control selection into its field definition.
+	 *
+	 * @param string $selection Selection key.
+	 * @param string $widget_name Expected widget type.
+	 * @return array<string,mixed>
+	 */
+	public function resolve_custom_field_definition( string $selection, string $widget_name = '' ): array {
+		$selection = trim( $selection );
+
+		if ( '' === $selection ) {
+			return [];
+		}
+
+		$parts             = array_pad( explode( '|', $selection, 2 ), 2, '' );
+		$directory_type_id = absint( $parts[0] );
+		$field_key         = trim( (string) $parts[1] );
+
+		if ( 0 === $directory_type_id && '' === $field_key ) {
+			$field_key = $selection;
+		}
+
+		$field_key = sanitize_key( $field_key );
+
+		if ( '' === $field_key ) {
+			return [];
+		}
+
+		foreach ( $this->get_custom_submission_fields( $directory_type_id, $widget_name ) as $field_data ) {
+			$current_field_key = sanitize_key( (string) ( $field_data['field_key'] ?? '' ) );
+
+			if ( $current_field_key === $field_key ) {
+				return $field_data;
+			}
+		}
+
+		return [];
 	}
 
 	/**
@@ -668,6 +855,208 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get raw custom field meta value with Directorist-style fallback keys.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $field_key Custom field meta key.
+	 * @return mixed
+	 */
+	public function get_listing_custom_field_raw_value( int $listing_id, string $field_key ) {
+		if ( $listing_id <= 0 || '' === trim( $field_key ) ) {
+			return '';
+		}
+
+		$field_key = trim( $field_key );
+		$values    = [
+			get_post_meta( $listing_id, '_' . $field_key, true ),
+			get_post_meta( $listing_id, $field_key, true ),
+		];
+
+		foreach ( $values as $value ) {
+			if ( $this->has_resolved_meta_value( $value ) ) {
+				return $value;
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Format a custom field value for listing card output.
+	 *
+	 * @param int                 $listing_id Listing id.
+	 * @param array<string,mixed> $field_data Field definition.
+	 * @return string
+	 */
+	public function get_listing_custom_field_display_value( int $listing_id, array $field_data ): string {
+		$raw_value    = $this->get_listing_custom_field_raw_value( $listing_id, (string) ( $field_data['field_key'] ?? '' ) );
+		$widget_name  = sanitize_key( (string) ( $field_data['widget_name'] ?? '' ) );
+		$string_value = is_array( $raw_value )
+			? implode( ', ', array_filter( array_map( 'strval', $raw_value ) ) )
+			: trim( (string) $raw_value );
+
+		if ( '' === $string_value && ! is_array( $raw_value ) ) {
+			return '';
+		}
+
+		switch ( $widget_name ) {
+			case 'select':
+			case 'radio':
+				return $this->map_custom_field_option_labels( $field_data, $raw_value, false );
+
+			case 'checkbox':
+				return $this->map_custom_field_option_labels( $field_data, $raw_value, true );
+
+			case 'date':
+				if ( function_exists( 'directorist_format_date' ) ) {
+					return (string) directorist_format_date( $string_value );
+				}
+
+				return $string_value;
+
+			case 'time':
+				if ( function_exists( 'directorist_format_time' ) ) {
+					return (string) directorist_format_time( $string_value );
+				}
+
+				return $string_value;
+
+			case 'number':
+				$prepend = trim( (string) ( $field_data['prepend'] ?? '' ) );
+				$append  = trim( (string) ( $field_data['append'] ?? '' ) );
+
+				return trim( $prepend . ' ' . $string_value . ' ' . $append );
+
+			default:
+				return $string_value;
+		}
+	}
+
+	/**
+	 * Get normalized file items for a custom file field.
+	 *
+	 * @param int                 $listing_id Listing id.
+	 * @param array<string,mixed> $field_data Field definition.
+	 * @return array<int,array{url:string,label:string}>
+	 */
+	public function get_listing_custom_field_file_items( int $listing_id, array $field_data ): array {
+		$raw_value = $this->get_listing_custom_field_raw_value( $listing_id, (string) ( $field_data['field_key'] ?? '' ) );
+		$queue     = [ $raw_value ];
+		$items     = [];
+
+		while ( ! empty( $queue ) ) {
+			$current = array_shift( $queue );
+
+			if ( is_array( $current ) ) {
+				foreach ( $current as $nested_value ) {
+					$queue[] = $nested_value;
+				}
+				continue;
+			}
+
+			if ( ! is_scalar( $current ) ) {
+				continue;
+			}
+
+			$current_string = trim( (string) $current );
+
+			if ( '' === $current_string ) {
+				continue;
+			}
+
+			$current_parts = preg_split( '/[\r\n,]+|\|\|\|/', $current_string );
+
+			if ( empty( $current_parts ) ) {
+				$current_parts = [ $current_string ];
+			}
+
+			foreach ( $current_parts as $current_part ) {
+				$current_part = trim( (string) $current_part );
+
+				if ( '' === $current_part ) {
+					continue;
+				}
+
+				$url = '';
+
+				if ( is_numeric( $current_part ) ) {
+					$attachment_url = wp_get_attachment_url( (int) $current_part );
+					$url            = is_string( $attachment_url ) ? $attachment_url : '';
+				} elseif ( filter_var( $current_part, FILTER_VALIDATE_URL ) ) {
+					$url = $current_part;
+				}
+
+				if ( '' === $url ) {
+					continue;
+				}
+
+				$path  = wp_parse_url( $url, PHP_URL_PATH );
+				$label = $path ? wp_basename( $path ) : '';
+
+				if ( '' === $label ) {
+					$label = __( 'Download file', 'directorist-elementor' );
+				}
+
+				$items[] = [
+					'url'   => $url,
+					'label' => $label,
+				];
+			}
+		}
+
+		return array_values(
+			array_unique( $items, SORT_REGULAR )
+		);
+	}
+
+	/**
+	 * Get published FormGent forms for widget controls.
+	 *
+	 * @param int $limit Max number of forms.
+	 * @return array<int,string>
+	 */
+	public function get_formgent_form_options( int $limit = 100 ): array {
+		$options = [];
+
+		$query = new \WP_Query(
+			[
+				'post_type'              => $this->get_formgent_post_type(),
+				'post_status'            => [ 'publish', 'private' ],
+				'posts_per_page'         => max( 1, $limit ),
+				'orderby'                => 'title',
+				'order'                  => 'ASC',
+				'fields'                 => 'ids',
+				'ignore_sticky_posts'    => true,
+				'no_found_rows'          => true,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+			]
+		);
+
+		foreach ( (array) $query->posts as $form_id ) {
+			$form_id = absint( $form_id );
+
+			if ( $form_id <= 0 ) {
+				continue;
+			}
+
+			$title = trim( (string) get_the_title( $form_id ) );
+
+			if ( '' === $title ) {
+				$title = sprintf(
+					/* translators: %d: Form post ID. */
+					__( 'Form #%d', 'directorist-elementor' ),
+					$form_id
+				);
+			}
+
+			$options[ $form_id ] = $title;
+		}
+
+		return $options;
+	}
+
+	/**
 	 * Resolve a single preview listing id for editor rendering.
 	 *
 	 * @return int
@@ -949,5 +1338,102 @@ class DirectoristBridge {
 				return trim( (string) ob_get_clean() );
 			}
 		);
+	}
+
+	/**
+	 * Check whether a post meta lookup resolved a meaningful value.
+	 *
+	 * @param mixed $value Meta value.
+	 * @return bool
+	 */
+	protected function has_resolved_meta_value( $value ): bool {
+		if ( is_array( $value ) ) {
+			return ! empty( $value );
+		}
+
+		if ( is_scalar( $value ) ) {
+			return '' !== trim( (string) $value );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Normalize custom field options to the expected label/value shape.
+	 *
+	 * @param mixed $options Raw field options.
+	 * @return array<int,array{option_label:string,option_value:string}>
+	 */
+	protected function normalize_custom_field_options( $options ): array {
+		if ( ! is_array( $options ) ) {
+			return [];
+		}
+
+		$normalized = [];
+
+		foreach ( $options as $option ) {
+			if ( ! is_array( $option ) ) {
+				continue;
+			}
+
+			$option_label = trim( (string) ( $option['option_label'] ?? '' ) );
+			$option_value = trim( (string) ( $option['option_value'] ?? '' ) );
+
+			if ( '' === $option_value ) {
+				continue;
+			}
+
+			if ( '' === $option_label ) {
+				$option_label = $option_value;
+			}
+
+			$normalized[] = [
+				'option_label' => $option_label,
+				'option_value' => $option_value,
+			];
+		}
+
+		return $normalized;
+	}
+
+	/**
+	 * Map raw custom field values to option labels for select/radio/checkbox.
+	 *
+	 * @param array<string,mixed> $field_data Field definition.
+	 * @param mixed               $raw_value Raw stored value.
+	 * @param bool                $multiple Whether multiple values are allowed.
+	 * @return string
+	 */
+	protected function map_custom_field_option_labels( array $field_data, $raw_value, bool $multiple ): string {
+		$options = $this->normalize_custom_field_options( $field_data['options'] ?? [] );
+
+		if ( empty( $options ) ) {
+			return is_array( $raw_value )
+				? implode( ', ', array_filter( array_map( 'strval', $raw_value ) ) )
+				: trim( (string) $raw_value );
+		}
+
+		$raw_values = is_array( $raw_value )
+			? array_filter( array_map( 'strval', $raw_value ) )
+			: array_filter( array_map( 'trim', preg_split( '/[\r\n,]+/', (string) $raw_value ) ?: [] ) );
+		$labels     = [];
+
+		foreach ( $options as $option ) {
+			if ( in_array( $option['option_value'], $raw_values, true ) ) {
+				$labels[] = $option['option_label'];
+
+				if ( ! $multiple ) {
+					break;
+				}
+			}
+		}
+
+		if ( empty( $labels ) ) {
+			return is_array( $raw_value )
+				? implode( ', ', array_filter( array_map( 'strval', $raw_value ) ) )
+				: trim( (string) $raw_value );
+		}
+
+		return implode( ', ', $labels );
 	}
 }

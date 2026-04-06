@@ -8,14 +8,28 @@
 namespace DirectoristElementor\ElementorV4;
 
 use DirectoristElementor\ElementorV4\Widgets\Extensions\SocialFieldsWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomCheckboxWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomColorWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomDateWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomFileWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomNumberWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomRadioWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomSelectWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomTextWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomTextareaWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomTimeWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomUrlWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardAddressWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeFavoriteWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeFeaturedWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeNewWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgePopularWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardCategoryWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardEmailWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardFaxWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardLocationWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPhoneWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPhoneTwoWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPostedDateWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPricingWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardRatingWidget;
@@ -33,6 +47,9 @@ use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsSearchWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingAuthorInfoWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBackWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBookmarkWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingContactOwnerFormWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingCustomContentWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingFormgentFormWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingRelatedListingsWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReportWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReviewWidget;
@@ -80,7 +97,9 @@ class WidgetRegistrar {
 			new ListingCardCategoryWidget(),
 			new ListingCardPricingWidget(),
 			new ListingCardPhoneWidget(),
+			new ListingCardPhoneTwoWidget(),
 			new ListingCardEmailWidget(),
+			new ListingCardFaxWidget(),
 			new ListingCardWebsiteWidget(),
 			new ListingCardZipCodeWidget(),
 			new ListingCardPostedDateWidget(),
@@ -88,18 +107,33 @@ class WidgetRegistrar {
 			new ListingCardRatingWidget(),
 			new ListingCardUserAvatarWidget(),
 			new ListingCardBadgeFeaturedWidget(),
+			new ListingCardBadgeFavoriteWidget(),
 			new ListingCardBadgeNewWidget(),
 			new ListingCardBadgePopularWidget(),
 			new ListingCardThumbnailWidget(),
 			new ListingCardTitleWidget(),
 			new ListingCardLocationWidget(),
 			new SocialFieldsWidget(),
+			new ListingCardCustomTextWidget(),
+			new ListingCardCustomTextareaWidget(),
+			new ListingCardCustomUrlWidget(),
+			new ListingCardCustomNumberWidget(),
+			new ListingCardCustomDateWidget(),
+			new ListingCardCustomTimeWidget(),
+			new ListingCardCustomSelectWidget(),
+			new ListingCardCustomRadioWidget(),
+			new ListingCardCustomCheckboxWidget(),
+			new ListingCardCustomColorWidget(),
+			new ListingCardCustomFileWidget(),
 			new SingleListingBackWidget(),
 			new SingleListingBookmarkWidget(),
 			new SingleListingShareWidget(),
 			new SingleListingReportWidget(),
 			new SingleListingAuthorInfoWidget(),
 			new SingleListingReviewWidget(),
+			new SingleListingContactOwnerFormWidget(),
+			new SingleListingCustomContentWidget(),
+			new SingleListingFormgentFormWidget(),
 			new SingleListingRelatedListingsWidget(),
 		];
 

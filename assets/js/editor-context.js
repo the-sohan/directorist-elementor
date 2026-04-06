@@ -50,7 +50,15 @@
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
 		},
+		directorist_listing_card_phone_two: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
 		directorist_listing_card_email: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_fax: {
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
 		},
@@ -82,6 +90,10 @@
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
 		},
+		directorist_listing_card_badge_favorite: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
 		directorist_listing_card_badge_new: {
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
@@ -101,6 +113,39 @@
 		directorist_social_fields: {
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
+		},
+		directorist_listing_card_custom_text: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listing_card_custom_textarea: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listing_card_custom_url: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listing_card_custom_number: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listing_card_custom_date: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listing_card_custom_time: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listing_card_custom_select: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listing_card_custom_radio: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listing_card_custom_checkbox: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listing_card_custom_color: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+		},
+		directorist_listing_card_custom_file: {
+			ancestor: CARD_TEMPLATE_WIDGET,
 		},
 		directorist_single_listing_back: {
 			singleDocumentOnly: true,
@@ -123,6 +168,18 @@
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
 		},
 		directorist_single_listing_review: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_contact_owner_form: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_custom_content: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_formgent_form: {
 			singleDocumentOnly: true,
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
 		},
