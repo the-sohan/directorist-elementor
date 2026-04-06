@@ -117,9 +117,10 @@ class EditorAssetManager {
 				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 				'nonce'   => wp_create_nonce( 'directorist_elementor_v4_preview' ),
 				'actions' => [
-					'loop'        => 'directorist_elementor_v4_preview_loop',
-					'cardTemplate'=> 'directorist_elementor_v4_preview_card_template',
-					'loopUtility' => 'directorist_elementor_v4_preview_loop_utility',
+					'loop'            => 'directorist_elementor_v4_preview_loop',
+					'cardTemplate'    => 'directorist_elementor_v4_preview_card_template',
+					'loopUtility'     => 'directorist_elementor_v4_preview_loop_utility',
+					'relatedListings' => 'directorist_elementor_v4_preview_related_listings',
 				],
 			],
 		];

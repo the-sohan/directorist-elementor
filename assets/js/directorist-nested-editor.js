@@ -1,13 +1,14 @@
 ( function( $, window ) {
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
+	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
 	const LOOP_UTILITY_WIDGETS = [
 		'directorist_listings_search',
 		'directorist_listings_header',
 		'directorist_listings_filters',
 		'directorist_listings_pagination',
 	];
-	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET ];
+	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ];
 
 	let elementTypesRegistered = false;
 	let panelPatchApplied = false;
@@ -16,6 +17,7 @@
 	let navigatorSyncQueued = false;
 	const branchSyncLocks = new Set();
 	const trackedCardTemplateContainers = new Map();
+	const trackedRelatedListingsContainers = new Map();
 	const previewTimers = new Map();
 	const previewRequests = new Map();
 
@@ -63,6 +65,10 @@
 
 	function isDirectoristNestedWidget( widgetType ) {
 		return -1 !== DIRECTORIST_NESTED_WIDGETS.indexOf( widgetType );
+	}
+
+	function isRelatedListingsWidget( widgetType ) {
+		return RELATED_LISTINGS_WIDGET === widgetType;
 	}
 
 	function isLoopUtilityWidget( widgetType ) {
@@ -853,6 +859,20 @@
 		trackedCardTemplateContainers.set( containerId, container );
 	}
 
+	function trackRelatedListingsContainer( container ) {
+		if ( RELATED_LISTINGS_WIDGET !== getContainerType( container ) || ! container ) {
+			return;
+		}
+
+		const containerId = container.id || ( container.model ? container.model.get( 'id' ) : '' );
+
+		if ( ! containerId ) {
+			return;
+		}
+
+		trackedRelatedListingsContainers.set( containerId, container );
+	}
+
 	function getNavigatorElement( modelId ) {
 		if ( ! modelId ) {
 			return $();
@@ -928,6 +948,72 @@
 		} );
 	}
 
+	function syncRelatedListingsNavigatorProjection( container, attempt ) {
+		if ( RELATED_LISTINGS_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const containerModelId =
+			container && container.model && 'function' === typeof container.model.get
+				? container.model.get( 'id' )
+				: '';
+		const $widgetNavigatorElement = getNavigatorElement( containerModelId );
+		const templateContainer = getRelatedListingsTemplateContainer( container );
+		const templateModelId =
+			templateContainer && templateContainer.model && 'function' === typeof templateContainer.model.get
+				? templateContainer.model.get( 'id' )
+				: '';
+		const $templateNavigatorElement = getNavigatorElement( templateModelId );
+
+		if ( $widgetNavigatorElement.length ) {
+			$widgetNavigatorElement.addClass( 'directorist-elementor-navigator-related-listings' );
+		}
+
+		if ( $templateNavigatorElement.length ) {
+			$templateNavigatorElement
+				.removeClass( 'directorist-elementor-panel-hidden' )
+				.addClass( 'directorist-elementor-navigator-bridge' )
+				.attr( 'aria-hidden', 'false' );
+			return;
+		}
+
+		if ( ( attempt || 0 ) < 4 ) {
+			window.requestAnimationFrame( function() {
+				syncRelatedListingsNavigatorProjection( container, ( attempt || 0 ) + 1 );
+			} );
+		}
+	}
+
+	function queueTrackedRelatedListingsNavigatorSync() {
+		if ( navigatorSyncQueued ) {
+			return;
+		}
+
+		navigatorSyncQueued = true;
+
+		window.requestAnimationFrame( function() {
+			navigatorSyncQueued = false;
+
+			trackedCardTemplateContainers.forEach( function( container, key ) {
+				if ( ! container || ! container.model ) {
+					trackedCardTemplateContainers.delete( key );
+					return;
+				}
+
+				syncCardTemplateNavigatorProjection( container, 0 );
+			} );
+
+			trackedRelatedListingsContainers.forEach( function( container, key ) {
+				if ( ! container || ! container.model ) {
+					trackedRelatedListingsContainers.delete( key );
+					return;
+				}
+
+				syncRelatedListingsNavigatorProjection( container, 0 );
+			} );
+		} );
+	}
+
 	function initNavigatorObserver() {
 		const navigatorRoot = document.getElementById( 'elementor-navigator' );
 
@@ -936,7 +1022,7 @@
 		}
 
 		navigatorObserver = new MutationObserver( function() {
-			queueTrackedCardTemplateNavigatorSync();
+			queueTrackedRelatedListingsNavigatorSync();
 		} );
 		navigatorObserver.observe( navigatorRoot, {
 			childList: true,
@@ -1077,6 +1163,14 @@
 		return getChildContainerAtIndex( container, resolveCardBranchIndex( container ) );
 	}
 
+	function getRelatedListingsTemplateContainer( container ) {
+		if ( RELATED_LISTINGS_WIDGET !== getContainerType( container ) ) {
+			return null;
+		}
+
+		return getChildContainerAtIndex( container, 0 );
+	}
+
 	function resolveCompositionTarget( container ) {
 		if ( ! container ) {
 			return null;
@@ -1086,6 +1180,10 @@
 			syncCardTemplateBranches( container );
 
 			return getActiveCardBranchContainer( container );
+		}
+
+		if ( RELATED_LISTINGS_WIDGET === getContainerType( container ) ) {
+			return getRelatedListingsTemplateContainer( container );
 		}
 
 		return null;
@@ -1393,6 +1491,57 @@
 				.attr( 'data-dgbi-preview-state', 'error' )
 				.html(
 					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The active card preview could not be rendered for the current loop scope.</p></div>'
+				);
+		} );
+	}
+
+	function syncRelatedListingsEditorState( container ) {
+		if ( RELATED_LISTINGS_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		trackRelatedListingsContainer( container );
+
+		window.requestAnimationFrame( function() {
+			syncRelatedListingsNavigatorProjection( container, 0 );
+		} );
+	}
+
+	function requestRelatedListingsPreview( container ) {
+		if ( RELATED_LISTINGS_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const $previewSurface = view && view.$el
+			? view.$el.find( '.directorist-elementor-related-listings__preview-surface' ).first()
+			: $();
+
+		if ( ! view || ! view.$el || ! $previewSurface.length || ! container || ! container.model ) {
+			return;
+		}
+
+		$previewSurface.attr( 'data-dgbi-preview-state', 'loading' );
+
+		sendPreviewRequest(
+			`related:${ container.id || '' }`,
+			getPreviewConfig().actions.relatedListings,
+			{
+				widget: serializeElementModel( container.model ),
+			}
+		).done( function( response ) {
+			if ( ! response || ! response.success || ! response.data || ! view.$el ) {
+				return;
+			}
+
+			$previewSurface
+				.attr( 'data-dgbi-preview-state', 'ready' )
+				.html( response.data.html || '' );
+		} ).fail( function() {
+			$previewSurface
+				.attr( 'data-dgbi-preview-state', 'error' )
+				.html(
+					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The related listings preview could not be rendered for the current single listing context.</p></div>'
 				);
 		} );
 	}
@@ -1741,7 +1890,11 @@
 		return true;
 	}
 
-	function getProxySelector() {
+	function getProxySelector( widgetType ) {
+		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
+			return '.directorist-elementor-related-listings, .directorist-elementor-related-listings__state, .directorist-elementor-related-listings__preview-surface, .directorist-elementor-related-listings__preview-items, .directorist-elementor-related-listings__preview-item';
+		}
+
 		return '.directorist-elementor-card-template, .directorist-elementor-card-template__state, .directorist-elementor-card-template__branches, .directorist-elementor-card-template__preview-cards, .directorist-elementor-card-template__preview-card';
 	}
 
@@ -1757,37 +1910,43 @@
 		return window.elementor.getContainer( modelId ) || null;
 	}
 
-	function resolvePreviewClickContainer( cardTemplateContainer, eventTarget ) {
-		const view = getContainerView( cardTemplateContainer );
+	function resolvePreviewClickContainer( container, eventTarget ) {
+		const widgetType = getContainerType( container );
+		const view = getContainerView( container );
+		const previewSelector = RELATED_LISTINGS_WIDGET === widgetType
+			? '.directorist-elementor-related-listings__preview-surface'
+			: '.directorist-elementor-card-template__preview-surface';
 		const previewSurface =
 			view && view.$el
-				? view.$el.find( '.directorist-elementor-card-template__preview-surface' ).get( 0 )
+				? view.$el.find( previewSelector ).get( 0 )
 				: null;
 
 		if ( ! previewSurface || ! eventTarget || ! previewSurface.contains( eventTarget ) ) {
 			return null;
 		}
 
-		const activeBranchContainer = getActiveCardBranchContainer( cardTemplateContainer );
-		const activeBranchModelId =
-			activeBranchContainer &&
-			activeBranchContainer.model &&
-			'function' === typeof activeBranchContainer.model.get
-				? String( activeBranchContainer.model.get( 'id' ) || '' )
+		const activeCompositionContainer = RELATED_LISTINGS_WIDGET === widgetType
+			? getRelatedListingsTemplateContainer( container )
+			: getActiveCardBranchContainer( container );
+		const activeCompositionModelId =
+			activeCompositionContainer &&
+			activeCompositionContainer.model &&
+			'function' === typeof activeCompositionContainer.model.get
+				? String( activeCompositionContainer.model.get( 'id' ) || '' )
 				: '';
 		const previewElement = eventTarget.closest( '.elementor-element[data-id]' );
 
 		if ( previewElement && previewSurface.contains( previewElement ) ) {
 			const previewModelId = String( previewElement.getAttribute( 'data-id' ) || '' );
 
-			if ( activeBranchModelId && previewModelId === activeBranchModelId ) {
-				return cardTemplateContainer;
+			if ( activeCompositionModelId && previewModelId === activeCompositionModelId ) {
+				return container;
 			}
 
 			return getContainerByModelId( previewModelId );
 		}
 
-		return cardTemplateContainer;
+		return container;
 	}
 
 	function createLoopElementViewClass( BaseView ) {
@@ -1936,7 +2095,7 @@
 	}
 
 	function createNestedViewClass( BaseView ) {
-		const selector = getProxySelector();
+		const selector = getProxySelector( CARD_TEMPLATE_WIDGET );
 
 		return BaseView.extend( {
 			initialize: function() {
@@ -2069,6 +2228,140 @@
 		} );
 	}
 
+	function createRelatedListingsViewClass( BaseView ) {
+		const selector = getProxySelector( RELATED_LISTINGS_WIDGET );
+
+		return BaseView.extend( {
+			initialize: function() {
+				if ( 'function' === typeof BaseView.prototype.initialize ) {
+					BaseView.prototype.initialize.apply( this, arguments );
+				}
+
+				const settings = this.model.get( 'settings' );
+				const elements = this.model.get( 'elements' );
+
+				if ( settings ) {
+					this.listenTo(
+						settings,
+						'change',
+						this.onDirectoristRelatedListingsStateChange
+					);
+				}
+
+				if ( elements ) {
+					this.listenTo(
+						elements,
+						'add remove sort reset update',
+						this.onDirectoristRelatedListingsStateChange
+					);
+				}
+
+				bindCardTemplateDescendantBindings( this );
+			},
+
+			getTemplateType: function() {
+				return 'js';
+			},
+
+			events: function() {
+				const parentEvents =
+					'function' === typeof BaseView.prototype.events
+						? BaseView.prototype.events.apply( this, arguments )
+						: ( BaseView.prototype.events || {} );
+
+				return $.extend( {}, parentEvents, {
+					[ `click ${ selector }` ]: 'onDirectoristCompositionClick',
+				} );
+			},
+
+			onDirectoristCompositionClick: function( event ) {
+				const previewClickContainer = resolvePreviewClickContainer( this.getContainer(), event.target );
+
+				if ( previewClickContainer ) {
+					event.preventDefault();
+					event.stopPropagation();
+					selectContainer( previewClickContainer );
+					return;
+				}
+
+				const targetContainer = ensureCompositionTarget( this.getContainer() );
+
+				if ( ! targetContainer ) {
+					return;
+				}
+
+				event.preventDefault();
+				event.stopPropagation();
+
+				selectContainer( targetContainer );
+			},
+
+			onDirectoristRelatedListingsStateChange: function() {
+				bindCardTemplateDescendantBindings( this );
+				syncRelatedListingsEditorState( this.getContainer() );
+				queuePreviewRequest(
+					`related:${ this.getContainer().id || '' }`,
+					() => requestRelatedListingsPreview( this.getContainer() )
+				);
+			},
+
+			onDirectoristCardTemplateDescendantSettingsChange: function() {
+				queuePreviewRequest(
+					`related:${ this.getContainer().id || '' }`,
+					() => requestRelatedListingsPreview( this.getContainer() ),
+					60
+				);
+			},
+
+			onDirectoristCardTemplateDescendantStructureChange: function() {
+				bindCardTemplateDescendantBindings( this );
+				queuePreviewRequest(
+					`related:${ this.getContainer().id || '' }`,
+					() => requestRelatedListingsPreview( this.getContainer() ),
+					40
+				);
+			},
+
+			renderHTML: function() {
+				const templateType = this.getTemplateType();
+				const editModel = this.getEditModel();
+
+				if ( 'js' === templateType ) {
+					editModel.setHtmlCache();
+					this.render();
+					bindCardTemplateDescendantBindings( this );
+					syncRelatedListingsEditorState( this.getContainer() );
+					queuePreviewRequest(
+						`related:${ this.getContainer().id || '' }`,
+						() => requestRelatedListingsPreview( this.getContainer() )
+					);
+					return;
+				}
+			},
+
+			onRender: function() {
+				if ( 'function' === typeof BaseView.prototype.onRender ) {
+					BaseView.prototype.onRender.apply( this, arguments );
+				}
+
+				bindCardTemplateDescendantBindings( this );
+				syncRelatedListingsEditorState( this.getContainer() );
+				queuePreviewRequest(
+					`related:${ this.getContainer().id || '' }`,
+					() => requestRelatedListingsPreview( this.getContainer() )
+				);
+			},
+
+			onBeforeDestroy: function() {
+				clearCardTemplateDescendantBindings( this );
+
+				if ( 'function' === typeof BaseView.prototype.onBeforeDestroy ) {
+					BaseView.prototype.onBeforeDestroy.apply( this, arguments );
+				}
+			},
+		} );
+	}
+
 	function getContainerElementTypeBase() {
 		if (
 			! window.elementor ||
@@ -2177,7 +2470,9 @@
 		}
 
 		const SafeModel = getSafeNestedModelClass( nestedRepeater, widgetType );
-		const NestedView = createNestedViewClass( nestedRepeater.NestedViewBase );
+		const NestedView = RELATED_LISTINGS_WIDGET === widgetType
+			? createRelatedListingsViewClass( nestedRepeater.NestedViewBase )
+			: createNestedViewClass( nestedRepeater.NestedViewBase );
 
 		viewCache[ widgetType ] = NestedView;
 		viewCache[ `type:${ widgetType }` ] = class DirectoristNestedElementType extends BaseType {

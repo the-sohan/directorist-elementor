@@ -27,6 +27,7 @@ class EditorPreviewController {
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_loop', [ $this, 'handle_loop_preview' ] );
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_card_template', [ $this, 'handle_card_template_preview' ] );
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_loop_utility', [ $this, 'handle_loop_utility_preview' ] );
+		add_action( 'wp_ajax_directorist_elementor_v4_preview_related_listings', [ $this, 'handle_related_listings_preview' ] );
 	}
 
 	/**
@@ -185,6 +186,43 @@ class EditorPreviewController {
 				RenderContext::get_instance()->pop_loop_context();
 			}
 
+			EditorContext::get_instance()->set_forced_editor_request( false );
+			$this->end_editor_render_session( $session );
+		}
+	}
+
+	/**
+	 * Render a related-listings widget against the active single-listing preview context.
+	 *
+	 * @return void
+	 */
+	public function handle_related_listings_preview(): void {
+		$this->authorize_preview_request();
+
+		$payload        = $this->get_payload();
+		$widget_payload = is_array( $payload['widget'] ?? null ) ? (array) $payload['widget'] : [];
+		$session        = $this->begin_editor_render_session( absint( $payload['editor_post_id'] ?? 0 ) );
+
+		EditorContext::get_instance()->set_forced_editor_request( true );
+
+		try {
+			$html = ElementTreeRenderService::get_instance()->render_widget_content( $widget_payload );
+
+			if ( '' === $html ) {
+				wp_send_json_error(
+					[
+						'message' => __( 'Unable to render the related listings preview.', 'directorist-elementor' ),
+					],
+					500
+				);
+			}
+
+			wp_send_json_success(
+				[
+					'html' => $html,
+				]
+			);
+		} finally {
 			EditorContext::get_instance()->set_forced_editor_request( false );
 			$this->end_editor_render_session( $session );
 		}

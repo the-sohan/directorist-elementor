@@ -30,6 +30,13 @@ use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsFiltersWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsHeaderWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsPaginationWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsSearchWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingAuthorInfoWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBackWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBookmarkWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingRelatedListingsWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReportWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReviewWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingShareWidget;
 use DirectoristElementor\Traits\Singleton;
 
 class WidgetRegistrar {
@@ -87,6 +94,13 @@ class WidgetRegistrar {
 			new ListingCardTitleWidget(),
 			new ListingCardLocationWidget(),
 			new SocialFieldsWidget(),
+			new SingleListingBackWidget(),
+			new SingleListingBookmarkWidget(),
+			new SingleListingShareWidget(),
+			new SingleListingReportWidget(),
+			new SingleListingAuthorInfoWidget(),
+			new SingleListingReviewWidget(),
+			new SingleListingRelatedListingsWidget(),
 		];
 
 		foreach ( $widgets as $widget ) {

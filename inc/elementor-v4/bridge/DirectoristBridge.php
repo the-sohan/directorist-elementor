@@ -725,6 +725,72 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Execute a callback within a listing post context.
+	 *
+	 * @template T
+	 *
+	 * @param int         $listing_id Listing id.
+	 * @param callable():T $callback  Callback to execute.
+	 * @return mixed
+	 */
+	public function with_listing_post_context( int $listing_id, callable $callback ) {
+		$listing_post_type = $this->get_listing_post_type();
+		$listing_post      = get_post( $listing_id );
+
+		if ( ! ( $listing_post instanceof \WP_Post ) || $listing_post->post_type !== $listing_post_type ) {
+			return $callback();
+		}
+
+		$previous_post = get_post();
+		$did_switch    = ! ( $previous_post instanceof \WP_Post ) || (int) $previous_post->ID !== (int) $listing_post->ID;
+
+		if ( $did_switch ) {
+			$GLOBALS['post'] = $listing_post;
+			setup_postdata( $listing_post );
+		}
+
+		try {
+			return $callback();
+		} finally {
+			if ( ! $did_switch ) {
+			} elseif ( $previous_post instanceof \WP_Post ) {
+				$GLOBALS['post'] = $previous_post;
+				setup_postdata( $previous_post );
+			} else {
+				wp_reset_postdata();
+			}
+		}
+	}
+
+	/**
+	 * Ensure Directorist single-listing assets are loaded.
+	 *
+	 * @param string $template Optional template key for conditional scripts.
+	 * @return void
+	 */
+	public function ensure_single_listing_assets( string $template = '' ): void {
+		if ( ! class_exists( '\\Directorist\\Asset_Loader\\Asset_Loader' ) ) {
+			return;
+		}
+
+		if ( method_exists( '\\Directorist\\Asset_Loader\\Asset_Loader', 'register_scripts' ) ) {
+			\Directorist\Asset_Loader\Asset_Loader::register_scripts();
+		}
+
+		if ( method_exists( '\\Directorist\\Asset_Loader\\Asset_Loader', 'enqueue_styles' ) ) {
+			\Directorist\Asset_Loader\Asset_Loader::enqueue_styles();
+		}
+
+		if ( '' !== $template && method_exists( '\\Directorist\\Asset_Loader\\Asset_Loader', 'load_template_scripts' ) ) {
+			\Directorist\Asset_Loader\Asset_Loader::load_template_scripts( $template );
+		}
+
+		if ( method_exists( '\\Directorist\\Asset_Loader\\Asset_Loader', 'enqueue_single_listing_scripts' ) ) {
+			\Directorist\Asset_Loader\Asset_Loader::enqueue_single_listing_scripts();
+		}
+	}
+
+	/**
 	 * Get a Directorist single listing model instance for a listing id.
 	 *
 	 * @param int $listing_id Listing id.
@@ -750,6 +816,117 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get header widget configuration from the Directorist single listing model.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $key Widget key.
+	 * @param string $group Header placeholder group.
+	 * @param string $subgroup Header placeholder subgroup.
+	 * @return array<string,mixed>
+	 */
+	public function get_single_listing_header_widget( int $listing_id, string $key, string $group, string $subgroup ): array {
+		$listing = $this->get_single_listing_instance( $listing_id );
+
+		if ( ! $listing || ! method_exists( $listing, 'listing_header' ) ) {
+			return [];
+		}
+
+		$widget_data = $listing->listing_header( $key, $group, $subgroup );
+
+		return is_array( $widget_data ) ? $widget_data : [];
+	}
+
+	/**
+	 * Get section configuration from the Directorist single listing model.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $widget_name Section widget name.
+	 * @return array<string,mixed>
+	 */
+	public function get_single_listing_section_data( int $listing_id, string $widget_name ): array {
+		$listing = $this->get_single_listing_instance( $listing_id );
+
+		if ( ! $listing || ! is_array( $listing->content_data ?? null ) ) {
+			return [];
+		}
+
+		foreach ( $listing->content_data as $section_data ) {
+			if ( ! is_array( $section_data ) ) {
+				continue;
+			}
+
+			if ( $widget_name === sanitize_key( (string) ( $section_data['widget_name'] ?? '' ) ) ) {
+				return $section_data;
+			}
+		}
+
+		return [];
+	}
+
+	/**
+	 * Resolve related listing ids for a single listing section configuration.
+	 *
+	 * @param int                 $listing_id Listing id.
+	 * @param array<string,mixed> $section_data Related listings section config.
+	 * @return array<int,int>
+	 */
+	public function get_related_listing_ids( int $listing_id, array $section_data = [] ): array {
+		$listing = $this->get_single_listing_instance( $listing_id );
+
+		if ( ! $listing || ! method_exists( $listing, 'get_related_listings' ) ) {
+			return [];
+		}
+
+		$related_collection = $this->with_listing_post_context(
+			$listing_id,
+			static function () use ( $listing, $section_data ) {
+				return $listing->get_related_listings( $section_data );
+			}
+		);
+
+		if ( ! is_object( $related_collection ) || ! method_exists( $related_collection, 'post_ids' ) ) {
+			return [];
+		}
+
+		$related_ids = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'absint', (array) $related_collection->post_ids() )
+				)
+			)
+		);
+
+		return array_values(
+			array_diff( $related_ids, [ $listing_id ] )
+		);
+	}
+
+	/**
+	 * Render a Directorist single section template.
+	 *
+	 * @param int                 $listing_id Listing id.
+	 * @param array<string,mixed> $section_data Section config.
+	 * @return string
+	 */
+	public function render_single_listing_section( int $listing_id, array $section_data ): string {
+		$listing = $this->get_single_listing_instance( $listing_id );
+
+		if ( ! $listing ) {
+			return '';
+		}
+
+		return (string) $this->with_listing_post_context(
+			$listing_id,
+			static function () use ( $listing, $section_data ): string {
+				ob_start();
+				$listing->section_template( $section_data );
+
+				return trim( (string) ob_get_clean() );
+			}
+		);
+	}
+
+	/**
 	 * Render a Directorist single field template.
 	 *
 	 * @param int                 $listing_id Listing id.
@@ -763,9 +940,14 @@ class DirectoristBridge {
 			return '';
 		}
 
-		ob_start();
-		$listing->field_template( $field_data );
+		return (string) $this->with_listing_post_context(
+			$listing_id,
+			static function () use ( $listing, $field_data ): string {
+				ob_start();
+				$listing->field_template( $field_data );
 
-		return trim( (string) ob_get_clean() );
+				return trim( (string) ob_get_clean() );
+			}
+		);
 	}
 }

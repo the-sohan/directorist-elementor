@@ -2,6 +2,7 @@
 	const HIDDEN_CLASS = 'directorist-elementor-panel-hidden';
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
+	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
 	const DIRECTORIST_CATEGORIES = [
 		'directorist-listings-archive',
 		'directorist-others-fields',
@@ -101,6 +102,34 @@
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
 		},
+		directorist_single_listing_back: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_bookmark: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_share: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_report: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_author_info: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_review: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_related_listings: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
 	};
 
 	let rafId = null;
@@ -170,6 +199,10 @@
 		return 0 === getCurrentDocumentType().indexOf( 'directorist-single-listing-directory-' );
 	}
 
+	function isDirectoristAnySingleListingDocument() {
+		return isDirectoristSingleListingDocument() || isDirectoristDirectorySingleListingDocument();
+	}
+
 	function getContainerType( container ) {
 		if ( ! container || ! container.model || typeof container.model.get !== 'function' ) {
 			return '';
@@ -199,12 +232,24 @@
 			return true;
 		}
 
-		if ( ! selectedContainer ) {
-			return false;
+		if ( rule.singleDocumentOnly ) {
+			if ( ! isDirectoristAnySingleListingDocument() ) {
+				return false;
+			}
+
+			if ( selectedContainer && rule.disallowAncestor && hasAncestorWidget( selectedContainer, rule.disallowAncestor ) ) {
+				return false;
+			}
+
+			return true;
 		}
 
-		if ( rule.allowSingleDocument && isDirectoristSingleListingDocument() ) {
+		if ( rule.allowSingleDocument && isDirectoristAnySingleListingDocument() ) {
 			return true;
+		}
+
+		if ( ! selectedContainer ) {
+			return false;
 		}
 
 		if ( rule.disallowAncestor && hasAncestorWidget( selectedContainer, rule.disallowAncestor ) ) {
