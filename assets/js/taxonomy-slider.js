@@ -451,11 +451,18 @@
     var atts = {};
     try { atts = JSON.parse(widget.getAttribute("data-atts") || "{}"); } catch (err) { atts = {}; }
 
+    var slider = null;
+    try { slider = JSON.parse(widget.getAttribute("data-slider") || "null"); } catch (err) { slider = null; }
+
+    var allTabIcon = null;
+    try { allTabIcon = JSON.parse(widget.getAttribute("data-all-tab-icon") || "null"); } catch (err) { allTabIcon = null; }
+
     return {
       shortcode: shortcode,
       atts: atts,
       showAllTab: widget.getAttribute("data-show-all-tab") === "true",
-      allTabIconHtml: widget.getAttribute("data-all-tab-icon-html") || "",
+      allTabIcon: allTabIcon,
+      slider: slider,
     };
   }
 
@@ -506,11 +513,6 @@
       e.stopPropagation();
 
       var directoryType = tabLink.getAttribute("data-listing_type") || "";
-      var href = tabLink.getAttribute("href") || "";
-
-      if (!directoryType && href.indexOf("directory_type=all") !== -1) {
-        directoryType = "all";
-      }
       if (!directoryType) return;
 
       // Mark active tab immediately.

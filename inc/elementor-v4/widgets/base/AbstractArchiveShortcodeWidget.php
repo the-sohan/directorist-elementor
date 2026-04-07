@@ -654,8 +654,8 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 
 		$wrapper_classes    = [ 'directorist-elementor-taxonomy-widget' ];
 		$wrapper_data_attrs = [
-			'data-shortcode' => esc_attr( sanitize_key( $shortcode ) ),
-			'data-atts'      => esc_attr( wp_json_encode( $attributes ) ),
+			'data-shortcode' => sanitize_key( $shortcode ),
+			'data-atts'      => wp_json_encode( $attributes ),
 		];
 
 		if ( ! empty( $tab_settings ) ) {
@@ -663,8 +663,12 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 
 			$all_tab_icon = $tab_settings['all_tab_icon'] ?? [];
 			if ( ! empty( $all_tab_icon ) && is_array( $all_tab_icon ) && ! empty( $all_tab_icon['value'] ) ) {
-				$wrapper_data_attrs['data-all-tab-icon-html'] = esc_attr( $this->render_icon_html( $all_tab_icon ) );
+				$wrapper_data_attrs['data-all-tab-icon'] = wp_json_encode( $all_tab_icon );
 			}
+		}
+
+		if ( $is_slider ) {
+			$wrapper_data_attrs['data-slider'] = wp_json_encode( $slider_settings );
 		}
 
 		if ( ! empty( $visibility_settings ) ) {
@@ -681,7 +685,7 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 
 		$data_string = '';
 		foreach ( $wrapper_data_attrs as $data_key => $data_value ) {
-			$data_string .= ' ' . $data_key . '="' . $data_value . '"';
+			$data_string .= sprintf( ' %s="%s"', $data_key, esc_attr( (string) $data_value ) );
 		}
 
 		$output = sprintf(
@@ -721,28 +725,13 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 		}
 
 		// Replace the default All tab icon with the selected Elementor icon.
-		if ( ! empty( $all_tab_icon ) && is_array( $all_tab_icon ) && ! empty( $all_tab_icon['value'] ) ) {
-			$icon_value   = $all_tab_icon['value'];
-			$icon_library = $all_tab_icon['library'] ?? '';
-
-			if ( is_string( $icon_value ) ) {
-				// Font icon (Font Awesome, Line Awesome, etc.).
-				$new_icon_html = sprintf( '<i class="%s"></i>', esc_attr( $icon_value ) );
-			} elseif ( is_array( $icon_value ) && ! empty( $icon_value['url'] ) ) {
-				// SVG icon.
-				$new_icon_html = sprintf(
-					'<img src="%s" alt="" class="directorist-elementor-all-tab-icon" style="width:1em;height:1em;vertical-align:middle;" />',
-					esc_url( $icon_value['url'] )
-				);
-			} else {
-				return $content;
-			}
-
-			// Replace the hardcoded icon in the All tab link.
-			// The core template uses: <a ...href="...directory_type=all...">ICON All</a>
-			// We find the <i> or <span> icon inside that link and replace it.
+		$new_icon_html = $this->render_icon_html( $all_tab_icon );
+		if ( '' !== $new_icon_html ) {
+			// The core uses directorist_icon() which outputs:
+			// <i class="directorist-icon-mask" aria-hidden="true" style="--directorist-icon: url(...)"></i>
+			// Match any <i> element (including self-closing-style) inside the All tab <a> link.
 			$content = preg_replace_callback(
-				'/(<a[^>]*href="[^"]*directory_type=all[^"]*"[^>]*>)\s*(?:<(?:i|span)[^>]*>.*?<\/(?:i|span)>)\s*/si',
+				'/(<a[^>]*href="[^"]*directory_type=all[^"]*"[^>]*>)\s*(<i[^>]*>(?:<\/i>)?)\s*/si',
 				static function ( array $matches ) use ( $new_icon_html ): string {
 					return $matches[1] . $new_icon_html . ' ';
 				},
@@ -750,10 +739,21 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 			);
 		}
 
-		// Neutralize tab link hrefs to prevent query-arg navigation.
-		$content = preg_replace(
-			'/(<a[^>]*class="[^"]*directorist-type-nav__link[^"]*"[^>]*)href="[^"]*"/si',
-			'$1href="#"',
+		// Neutralize tab link hrefs and ensure all tabs have data-listing_type.
+		// The core All tab lacks data-listing_type — add it so frontend JS can detect it.
+		$content = preg_replace_callback(
+			'/(<a[^>]*class="[^"]*directorist-type-nav__link[^"]*"[^>]*)href="([^"]*)"/si',
+			static function ( array $matches ): string {
+				$attrs = $matches[1];
+				$href  = $matches[2];
+
+				// Add data-listing_type="all" to the All tab if missing.
+				if ( false !== strpos( $href, 'directory_type=all' ) && false === strpos( $attrs, 'data-listing_type' ) ) {
+					$attrs .= ' data-listing_type="all" ';
+				}
+
+				return $attrs . 'href="#"';
+			},
 			$content
 		);
 
@@ -792,24 +792,25 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 	/**
 	 * Render an Elementor icon array to HTML string.
 	 *
+	 * Uses Elementor's Icons_Manager::render_icon() which outputs inline SVG,
+	 * avoiding external font CSS dependency issues.
+	 *
 	 * @param array<string,mixed> $icon Elementor icon data (value + library).
 	 * @return string
 	 */
 	protected function render_icon_html( array $icon ): string {
-		$value = $icon['value'] ?? '';
-
-		if ( is_string( $value ) && '' !== $value ) {
-			return sprintf( '<i class="%s"></i>', esc_attr( $value ) );
+		if ( empty( $icon ) || ! is_array( $icon ) || empty( $icon['value'] ) ) {
+			return '';
 		}
 
-		if ( is_array( $value ) && ! empty( $value['url'] ) ) {
-			return sprintf(
-				'<img src="%s" alt="" style="width:1em;height:1em;vertical-align:middle;" />',
-				esc_url( $value['url'] )
-			);
-		}
+		ob_start();
+		\Elementor\Icons_Manager::render_icon(
+			$icon,
+			[ 'aria-hidden' => 'true', 'style' => 'width:1em;height:1em;vertical-align:middle;fill:currentColor;' ]
+		);
+		$output = ob_get_clean();
 
-		return '';
+		return is_string( $output ) && '' !== trim( $output ) ? $output : '';
 	}
 
 	/**
