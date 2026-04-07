@@ -8,6 +8,7 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\CategoryRegistrar;
 use Elementor\Controls_Manager;
 use Elementor\Group_Control_Background;
 use Elementor\Group_Control_Border;
@@ -15,6 +16,15 @@ use Elementor\Group_Control_Box_Shadow;
 use Elementor\Group_Control_Typography;
 
 abstract class AbstractSingleExtensionFieldTemplateWidget extends AbstractExtensionWidget {
+
+	/**
+	 * Field-based extension widgets follow Gutenberg's preset-field grouping.
+	 *
+	 * @return string
+	 */
+	protected function get_directorist_category_slug(): string {
+		return CategoryRegistrar::CATEGORY_PRESET;
+	}
 
 	/**
 	 * Get the Directorist field widget name.
@@ -265,7 +275,7 @@ abstract class AbstractSingleExtensionFieldTemplateWidget extends AbstractExtens
 				echo wp_kses_post(
 					$this->render_placeholder(
 						$this->get_title(),
-						$this->get_field_placeholderMessage()
+						$this->get_field_placeholder_message()
 					)
 				);
 			}
@@ -275,14 +285,5 @@ abstract class AbstractSingleExtensionFieldTemplateWidget extends AbstractExtens
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted Directorist template output.
 		echo $output;
-	}
-
-	/**
-	 * Backwards-compatible getter call with the method name used above.
-	 *
-	 * @return string
-	 */
-	private function get_field_placeholderMessage(): string {
-		return $this->get_field_placeholder_message();
 	}
 }

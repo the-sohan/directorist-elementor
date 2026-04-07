@@ -8,6 +8,9 @@
 namespace DirectoristElementor\ElementorV4;
 
 use DirectoristElementor\ElementorV4\Widgets\Extensions\SocialFieldsWidget;
+use DirectoristElementor\ElementorV4\Widgets\Archive\AllCategoriesWidget;
+use DirectoristElementor\ElementorV4\Widgets\Archive\AllListingsWidget;
+use DirectoristElementor\ElementorV4\Widgets\Archive\AllLocationsWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomCheckboxWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomColorWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomDateWidget;
@@ -27,6 +30,7 @@ use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgePopula
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardCategoryWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardEmailWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardFaxWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardImagesSliderWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardLocationWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPhoneWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPhoneTwoWidget;
@@ -53,6 +57,7 @@ use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingCompareWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingContactOwnerFormWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingCustomContentWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingDigitalDownloadsWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingDirectoryLinkingWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingFaqWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingFormgentFormWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingGalleryWidget;
@@ -101,6 +106,9 @@ class WidgetRegistrar {
 		}
 
 		$widgets = [
+			new AllListingsWidget(),
+			new AllCategoriesWidget(),
+			new AllLocationsWidget(),
 			new ListingsSearchWidget(),
 			new ListingsHeaderWidget(),
 			new ListingsFiltersWidget(),
@@ -123,6 +131,7 @@ class WidgetRegistrar {
 			new ListingCardBadgeFavoriteWidget(),
 			new ListingCardBadgeNewWidget(),
 			new ListingCardBadgePopularWidget(),
+			new ListingCardImagesSliderWidget(),
 			new ListingCardThumbnailWidget(),
 			new ListingCardTitleWidget(),
 			new ListingCardLocationWidget(),
@@ -157,6 +166,7 @@ class WidgetRegistrar {
 			new SingleListingJobOpenPositionWidget(),
 			new SingleListingJobDeadlineWidget(),
 			new SingleListingJobApplicationFormWidget(),
+			new SingleListingDirectoryLinkingWidget(),
 			new SingleListingContactOwnerFormWidget(),
 			new SingleListingCustomContentWidget(),
 			new SingleListingFormgentFormWidget(),

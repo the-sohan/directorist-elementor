@@ -105,6 +105,92 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get directory options keyed by slug.
+	 *
+	 * @return array<int|string,string>
+	 */
+	public function get_directory_slug_options(): array {
+		$options = [];
+		$terms   = get_terms(
+			[
+				'taxonomy'   => $this->get_directory_taxonomy(),
+				'hide_empty' => false,
+			]
+		);
+
+		if ( is_wp_error( $terms ) || empty( $terms ) ) {
+			return $options;
+		}
+
+		foreach ( $terms as $term ) {
+			if ( ! $term instanceof \WP_Term ) {
+				continue;
+			}
+
+			$options[ $term->slug ] = $term->name;
+		}
+
+		return $options;
+	}
+
+	/**
+	 * Get taxonomy term options for controls.
+	 *
+	 * @param string $taxonomy Taxonomy slug.
+	 * @return array<int|string,string>
+	 */
+	public function get_taxonomy_term_options( string $taxonomy ): array {
+		$options = [];
+		$terms   = get_terms(
+			[
+				'taxonomy'   => $taxonomy,
+				'hide_empty' => false,
+			]
+		);
+
+		if ( is_wp_error( $terms ) || empty( $terms ) ) {
+			return $options;
+		}
+
+		foreach ( $terms as $term ) {
+			if ( ! $term instanceof \WP_Term ) {
+				continue;
+			}
+
+			$options[ $term->slug ] = $term->name;
+		}
+
+		return $options;
+	}
+
+	/**
+	 * Get category control options.
+	 *
+	 * @return array<int|string,string>
+	 */
+	public function get_category_options(): array {
+		return $this->get_taxonomy_term_options( $this->get_category_taxonomy() );
+	}
+
+	/**
+	 * Get location control options.
+	 *
+	 * @return array<int|string,string>
+	 */
+	public function get_location_options(): array {
+		return $this->get_taxonomy_term_options( $this->get_location_taxonomy() );
+	}
+
+	/**
+	 * Get tag control options.
+	 *
+	 * @return array<int|string,string>
+	 */
+	public function get_tag_options(): array {
+		return $this->get_taxonomy_term_options( $this->get_tag_taxonomy() );
+	}
+
+	/**
 	 * Resolve the directory type id for a listing.
 	 *
 	 * @param int $listing_id Listing post id.
@@ -799,6 +885,125 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get gallery image ids for a listing.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return array<int,int>
+	 */
+	public function get_listing_gallery_image_ids( int $listing_id ): array {
+		if ( $listing_id <= 0 || ! function_exists( 'directorist_get_listing_gallery_images' ) ) {
+			return [];
+		}
+
+		return array_values(
+			array_filter(
+				array_map( 'absint', (array) directorist_get_listing_gallery_images( $listing_id ) )
+			)
+		);
+	}
+
+	/**
+	 * Build normalized slider slides for a listing.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $image_quality Requested image size.
+	 * @param bool   $preview_image_first Whether preview image should lead.
+	 * @return array<int,array{src:string,alt:string}>
+	 */
+	public function get_listing_slider_slides( int $listing_id, string $image_quality = 'default', bool $preview_image_first = true ): array {
+		if ( $listing_id <= 0 ) {
+			return [];
+		}
+
+		$preview_image_candidates = function_exists( 'directorist_get_listing_preview_image' )
+			? array_filter( (array) directorist_get_listing_preview_image( $listing_id ), 'is_numeric' )
+			: [];
+		$preview_image_id         = ! empty( $preview_image_candidates ) ? (int) reset( $preview_image_candidates ) : 0;
+		$gallery_image_ids        = $this->get_listing_gallery_image_ids( $listing_id );
+		$image_ids                = [];
+
+		if ( $preview_image_first && $preview_image_id > 0 ) {
+			$image_ids[] = $preview_image_id;
+		}
+
+		$image_ids = array_merge( $image_ids, $gallery_image_ids );
+
+		if ( empty( $image_ids ) && $preview_image_id > 0 ) {
+			$image_ids[] = $preview_image_id;
+		}
+
+		$post_thumbnail_id = (int) get_post_thumbnail_id( $listing_id );
+
+		if ( empty( $image_ids ) && $post_thumbnail_id > 0 ) {
+			$image_ids[] = $post_thumbnail_id;
+		}
+
+		$image_ids = array_values(
+			array_filter(
+				array_unique( array_map( 'absint', $image_ids ) )
+			)
+		);
+
+		$resolved_image_quality = 'default' === $image_quality
+			? sanitize_key( (string) get_directorist_option( 'preview_image_quality', 'directorist_preview' ) )
+			: sanitize_key( $image_quality );
+
+		if ( '' === $resolved_image_quality ) {
+			$resolved_image_quality = 'directorist_preview';
+		}
+
+		$slides = [];
+
+		foreach ( $image_ids as $image_id ) {
+			$image_src = '';
+
+			if ( function_exists( 'atbdp_get_image_source' ) ) {
+				$image_src = (string) atbdp_get_image_source( $image_id, $resolved_image_quality );
+			}
+
+			if ( '' === $image_src ) {
+				$image_src = (string) wp_get_attachment_image_url( $image_id, $resolved_image_quality );
+			}
+
+			if ( '' === $image_src ) {
+				$image_src = (string) wp_get_attachment_image_url( $image_id, 'full' );
+			}
+
+			if ( '' === $image_src ) {
+				continue;
+			}
+
+			$image_alt = trim( (string) get_post_meta( $image_id, '_wp_attachment_image_alt', true ) );
+
+			if ( '' === $image_alt ) {
+				$image_alt = (string) get_the_title( $image_id );
+			}
+
+			if ( '' === $image_alt ) {
+				$image_alt = $this->get_listing_title( $listing_id );
+			}
+
+			$slides[] = [
+				'src' => esc_url_raw( $image_src ),
+				'alt' => sanitize_text_field( $image_alt ),
+			];
+		}
+
+		if ( empty( $slides ) ) {
+			$default_image_src = $this->get_listing_image_url( $listing_id, $resolved_image_quality );
+
+			if ( '' !== $default_image_src ) {
+				$slides[] = [
+					'src' => esc_url_raw( $default_image_src ),
+					'alt' => sanitize_text_field( $this->get_listing_title( $listing_id ) ),
+				];
+			}
+		}
+
+		return $slides;
+	}
+
+	/**
 	 * Get recent listing ids for editor preview rendering.
 	 *
 	 * @param int $limit Max number of listings.
@@ -1111,6 +1316,246 @@ class DirectoristBridge {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Check whether the listing directory exposes any preset widget with a prefix.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $prefix Widget prefix.
+	 * @return bool
+	 */
+	public function has_preset_widget_prefix( int $listing_id, string $prefix ): bool {
+		$prefix            = sanitize_key( $prefix );
+		$directory_type_id = $this->get_listing_directory_type_id( $listing_id );
+
+		if ( $listing_id <= 0 || '' === $prefix || $directory_type_id <= 0 ) {
+			return false;
+		}
+
+		$submission_form_fields = $this->get_submission_form_fields( $directory_type_id );
+		$fields                 = is_array( $submission_form_fields['fields'] ?? null )
+			? (array) $submission_form_fields['fields']
+			: ( is_array( $submission_form_fields ) ? $submission_form_fields : [] );
+
+		foreach ( $fields as $field_data ) {
+			if ( ! is_array( $field_data ) ) {
+				continue;
+			}
+
+			if ( 'preset' !== (string) ( $field_data['widget_group'] ?? '' ) ) {
+				continue;
+			}
+
+			$widget_name = sanitize_key( (string) ( $field_data['widget_name'] ?? '' ) );
+
+			if ( 0 === strpos( $widget_name, $prefix ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Resolve the directory-linking widget name for the current listing.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @param int $linked_directory_type_id Selected linked directory type id.
+	 * @return string
+	 */
+	public function resolve_directory_linking_widget_name( int $listing_id, int $linked_directory_type_id = 0 ): string {
+		$current_directory_type_id = $this->get_listing_directory_type_id( $listing_id );
+		$has_linked_value_for_type = static function ( int $target_type_id ) use ( $listing_id ): bool {
+			if ( $target_type_id <= 0 ) {
+				return false;
+			}
+
+			$field_key = 'swbdp_dirlink_type-' . $target_type_id;
+			$values    = get_post_meta( $listing_id, $field_key, false );
+
+			if ( empty( $values ) ) {
+				$values = get_post_meta( $listing_id, '_' . $field_key, false );
+			}
+
+			foreach ( (array) $values as $value ) {
+				if ( is_scalar( $value ) && '' !== trim( (string) $value ) ) {
+					return true;
+				}
+			}
+
+			return false;
+		};
+
+		if ( $linked_directory_type_id > 0 ) {
+			if ( $linked_directory_type_id === $current_directory_type_id ) {
+				return '';
+			}
+
+			return 'linking-' . $linked_directory_type_id;
+		}
+
+		$listing = $this->get_single_listing_instance( $listing_id );
+
+		if ( $listing && ! empty( $listing->content_data ) && is_array( $listing->content_data ) ) {
+			foreach ( $listing->content_data as $section_data ) {
+				if ( ! is_array( $section_data ) ) {
+					continue;
+				}
+
+				$widget_name = sanitize_key( (string) ( $section_data['widget_name'] ?? '' ) );
+
+				if ( 0 === strpos( $widget_name, 'linking-' ) ) {
+					return $widget_name;
+				}
+			}
+		}
+
+		foreach ( array_keys( $this->get_directory_options() ) as $type_id ) {
+			$type_id = absint( $type_id );
+
+			if ( $type_id <= 0 || $type_id === $current_directory_type_id ) {
+				continue;
+			}
+
+			$widget_name = 'linking-' . $type_id;
+
+			if ( $has_linked_value_for_type( $type_id ) ) {
+				return $widget_name;
+			}
+		}
+
+		foreach ( array_keys( $this->get_directory_options() ) as $type_id ) {
+			$type_id = absint( $type_id );
+
+			if ( $type_id <= 0 || $type_id === $current_directory_type_id ) {
+				continue;
+			}
+
+			return 'linking-' . $type_id;
+		}
+
+		return '';
+	}
+
+	/**
+	 * Render directory-linking extension content.
+	 *
+	 * @param int                 $listing_id Listing id.
+	 * @param array<string,mixed> $attributes Render attributes.
+	 * @return string
+	 */
+	public function render_directory_linking_content( int $listing_id, array $attributes = [] ): string {
+		if ( $listing_id <= 0 || ! $this->has_preset_widget_prefix( $listing_id, 'linking-' ) ) {
+			return '';
+		}
+
+		$selected_directory_type_id = absint( $attributes['linked_directory_type_id'] ?? 0 );
+		$widget_name                = $this->resolve_directory_linking_widget_name( $listing_id, $selected_directory_type_id );
+
+		if ( '' === $widget_name || ! $this->is_preset_widget_allowed( $listing_id, $widget_name ) ) {
+			return '';
+		}
+
+		$type_id = absint( str_replace( 'linking-', '', $widget_name ) );
+
+		if ( $type_id <= 0 ) {
+			return '';
+		}
+
+		$field_key = 'swbdp_dirlink_type-' . $type_id;
+		$field_data = [
+			'widget_group'          => 'other_widgets',
+			'widget_name'           => $widget_name,
+			'field_key'             => $field_key,
+			'posts_per_page'        => max( 1, absint( $attributes['posts_per_page'] ?? 8 ) ),
+			'display_image'         => ! array_key_exists( 'display_image', $attributes ) || ! empty( $attributes['display_image'] ),
+			'display_title'         => ! array_key_exists( 'display_title', $attributes ) || ! empty( $attributes['display_title'] ),
+			'display_category'      => ! array_key_exists( 'display_category', $attributes ) || ! empty( $attributes['display_category'] ),
+			'display_rating'        => ! array_key_exists( 'display_rating', $attributes ) || ! empty( $attributes['display_rating'] ),
+			'display_see_post'      => ! array_key_exists( 'display_see_post', $attributes ) || ! empty( $attributes['display_see_post'] ),
+			'display_navigation'    => ! array_key_exists( 'display_navigation', $attributes ) || ! empty( $attributes['display_navigation'] ),
+			'linking_view_all_text' => ! empty( $attributes['linking_view_all_text'] )
+				? sanitize_text_field( (string) $attributes['linking_view_all_text'] )
+				: __( 'View all listings', 'directorist-directory-linking' ),
+		];
+
+		$stored_linked_values = get_post_meta( $listing_id, $field_key, false );
+
+		if ( empty( $stored_linked_values ) ) {
+			$stored_linked_values = get_post_meta( $listing_id, '_' . $field_key, false );
+		}
+
+		if ( ! empty( $stored_linked_values ) ) {
+			$field_data['value'] = $stored_linked_values;
+		}
+
+		$linked_ids = [];
+
+		foreach ( (array) $stored_linked_values as $stored_value ) {
+			if ( ! is_scalar( $stored_value ) ) {
+				continue;
+			}
+
+			$parts = array_filter( array_map( 'trim', explode( ',', (string) $stored_value ) ) );
+
+			foreach ( $parts as $part ) {
+				$linked_id = absint( $part );
+
+				if ( $linked_id > 0 ) {
+					$linked_ids[] = $linked_id;
+				}
+			}
+		}
+
+		$linked_ids = array_values( array_unique( $linked_ids ) );
+
+		if (
+			! empty( $linked_ids ) &&
+			function_exists( 'swbdp_dirlink_load_template' ) &&
+			defined( 'ATBDP_POST_TYPE' )
+		) {
+			$linking_posts = new \WP_Query(
+				[
+					'post_type'      => ATBDP_POST_TYPE,
+					'post__in'       => $linked_ids,
+					'posts_per_page' => max( 1, (int) $field_data['posts_per_page'] ),
+				]
+			);
+
+			$linked_type_term   = get_term_by( 'id', $type_id, $this->get_directory_taxonomy() );
+			$current_types      = wp_get_post_terms( $listing_id, $this->get_directory_taxonomy() );
+			$current_type_name  = '';
+
+			if ( ! is_wp_error( $current_types ) && ! empty( $current_types ) && isset( $current_types[0]->name ) ) {
+				$current_type_name = (string) $current_types[0]->name;
+			}
+
+			ob_start();
+			swbdp_dirlink_load_template(
+				'single-listing',
+				[
+					'linking_posts'         => $linking_posts,
+					'directory_type'        => $type_id,
+					'type_name'             => ( $linked_type_term instanceof \WP_Term ) ? (string) $linked_type_term->slug : '',
+					'post_type'             => $current_type_name,
+					'display_image'         => ! empty( $field_data['display_image'] ),
+					'display_title'         => ! empty( $field_data['display_title'] ),
+					'display_category'      => ! empty( $field_data['display_category'] ),
+					'display_rating'        => ! empty( $field_data['display_rating'] ),
+					'display_see_post'      => ! empty( $field_data['display_see_post'] ),
+					'linking_view_all_text' => (string) $field_data['linking_view_all_text'],
+					'display_navigation'    => ! empty( $field_data['display_navigation'] ),
+				]
+			);
+			$template_markup = trim( (string) ob_get_clean() );
+
+			if ( '' !== $template_markup ) {
+				return $template_markup;
+			}
+		}
+
+		return $this->render_single_listing_field( $listing_id, $field_data );
 	}
 
 	/**

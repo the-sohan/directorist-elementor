@@ -51,6 +51,16 @@ class FrontendAssetManager {
 			) . ';',
 			'before'
 		);
+
+		$slider_relative_path = 'assets/js/taxonomy-slider.js';
+
+		wp_enqueue_script(
+			'directorist-elementor-v4-taxonomy-slider',
+			Plugin::$plugin_url . $slider_relative_path,
+			[ 'jquery' ],
+			$this->resolve_asset_version( $slider_relative_path ),
+			true
+		);
 	}
 
 	/**

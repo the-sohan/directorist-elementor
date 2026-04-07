@@ -99,6 +99,10 @@ class EditorAssetManager {
 				'strval',
 				DirectoristBridge::get_instance()->get_directory_options()
 			),
+			'directorySlugOptions' => array_map(
+				'strval',
+				DirectoristBridge::get_instance()->get_directory_slug_options()
+			),
 			'viewLabels'       => [
 				'grid' => __( 'Grid', 'directorist-elementor' ),
 				'list' => __( 'List', 'directorist-elementor' ),

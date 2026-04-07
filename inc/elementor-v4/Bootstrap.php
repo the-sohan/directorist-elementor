@@ -17,6 +17,7 @@ use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Editor\EditorPreviewController;
 use DirectoristElementor\ElementorV4\Frontend\FrontendLoopController;
+use DirectoristElementor\ElementorV4\Frontend\FrontendTaxonomyController;
 use DirectoristElementor\ElementorV4\Query\ListingsQueryService;
 use DirectoristElementor\ElementorV4\Query\QueryArgsBuilder;
 use DirectoristElementor\ElementorV4\Query\QueryModeResolver;
@@ -80,6 +81,7 @@ class Bootstrap {
 		ElementTreeRenderService::get_instance();
 		EditorPreviewController::get_instance();
 		FrontendLoopController::get_instance();
+		FrontendTaxonomyController::get_instance();
 		ThemeBuilderSupport::get_instance();
 		DirectoristBridge::get_instance();
 

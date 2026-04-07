@@ -30,7 +30,20 @@
 			ancestor: LOOP_WIDGET,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
+		directorist_all_listings: {
+			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_all_categories: {
+			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_all_locations: {
+			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
 		directorist_listing_card_thumbnail: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_images_slider: {
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
 		},
@@ -223,6 +236,10 @@
 			singleDocumentOnly: true,
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
 		},
+		directorist_single_listing_directory_linking: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
 		directorist_single_listing_contact_owner_form: {
 			singleDocumentOnly: true,
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
@@ -334,6 +351,20 @@
 		return false;
 	}
 
+	function hasBlockedAncestor( container, widgetType ) {
+		if ( ! widgetType ) {
+			return false;
+		}
+
+		if ( Array.isArray( widgetType ) ) {
+			return widgetType.some( ( currentWidgetType ) =>
+				hasAncestorWidget( container, currentWidgetType )
+			);
+		}
+
+		return hasAncestorWidget( container, widgetType );
+	}
+
 	function canUseWidget( widgetType, selectedContainer ) {
 		const rule = RULES[ widgetType ];
 
@@ -346,7 +377,7 @@
 				return false;
 			}
 
-			if ( selectedContainer && rule.disallowAncestor && hasAncestorWidget( selectedContainer, rule.disallowAncestor ) ) {
+			if ( selectedContainer && hasBlockedAncestor( selectedContainer, rule.disallowAncestor ) ) {
 				return false;
 			}
 
@@ -357,11 +388,19 @@
 			return true;
 		}
 
+		if ( ! rule.ancestor ) {
+			if ( selectedContainer && hasBlockedAncestor( selectedContainer, rule.disallowAncestor ) ) {
+				return false;
+			}
+
+			return true;
+		}
+
 		if ( ! selectedContainer ) {
 			return false;
 		}
 
-		if ( rule.disallowAncestor && hasAncestorWidget( selectedContainer, rule.disallowAncestor ) ) {
+		if ( hasBlockedAncestor( selectedContainer, rule.disallowAncestor ) ) {
 			return false;
 		}
 
@@ -460,6 +499,150 @@
 		} );
 	}
 
+	const TAXONOMY_WIDGETS = [
+		'directorist_all_categories',
+		'directorist_all_locations',
+	];
+
+	function isTaxonomyWidget( widgetType ) {
+		return TAXONOMY_WIDGETS.indexOf( widgetType ) !== -1;
+	}
+
+	function buildDirectoryOptions( settings ) {
+		const allDirectoryOptions =
+			window.directoristElementorV4Editor &&
+			window.directoristElementorV4Editor.directorySlugOptions
+				? window.directoristElementorV4Editor.directorySlugOptions
+				: {};
+
+		const selectedSlugs = settings.get( 'directory_type' );
+		const selectedArray = Array.isArray( selectedSlugs ) ? selectedSlugs : [];
+		const showAllTab = settings.get( 'show_all_directory_tab' );
+
+		const newOptions = {};
+
+		if ( showAllTab !== '' && showAllTab !== 'no' && showAllTab !== false ) {
+			newOptions[''] = 'All';
+		} else {
+			newOptions[''] = '\u2014 Select \u2014';
+		}
+
+		if ( selectedArray.length > 0 ) {
+			selectedArray.forEach( ( slug ) => {
+				if ( allDirectoryOptions[ slug ] ) {
+					newOptions[ slug ] = allDirectoryOptions[ slug ];
+				} else {
+					newOptions[ slug ] = String( slug ).replace( /[-_]/g, ' ' ).replace( /\b\w/g, ( c ) => c.toUpperCase() );
+				}
+			} );
+		} else {
+			Object.keys( allDirectoryOptions ).forEach( ( key ) => {
+				newOptions[ key ] = allDirectoryOptions[ key ];
+			} );
+		}
+
+		return newOptions;
+	}
+
+	function applyOptionsToSelect( $select, newOptions, settings ) {
+		const currentValue = settings.get( 'default_directory_type' ) || '';
+
+		$select.empty();
+		Object.keys( newOptions ).forEach( ( key ) => {
+			$select.append( $( '<option>' ).val( key ).text( newOptions[ key ] ) );
+		} );
+
+		if ( newOptions.hasOwnProperty( currentValue ) ) {
+			$select.val( currentValue );
+		} else {
+			$select.val( '' );
+			settings.set( 'default_directory_type', '' );
+		}
+	}
+
+	function syncDefaultDirectorySelect( settings ) {
+		const $select = $( 'select[data-setting="default_directory_type"]' );
+		if ( ! $select.length ) {
+			return false;
+		}
+		applyOptionsToSelect( $select, buildDirectoryOptions( settings ), settings );
+		return true;
+	}
+
+	function bindTaxonomySettingsSync() {
+		if ( ! window.elementor || typeof window.elementor.on !== 'function' ) {
+			return;
+		}
+
+		// Use a MutationObserver on the panel to detect when the select control appears.
+		let panelObserver = null;
+
+		function observePanelForSelect( settings ) {
+			if ( panelObserver ) {
+				panelObserver.disconnect();
+			}
+
+			const panelEl = document.getElementById( 'elementor-panel' );
+			if ( ! panelEl ) {
+				return;
+			}
+
+			let attempts = 0;
+			const maxAttempts = 20;
+
+			panelObserver = new MutationObserver( () => {
+				attempts++;
+				if ( syncDefaultDirectorySelect( settings ) || attempts >= maxAttempts ) {
+					panelObserver.disconnect();
+					panelObserver = null;
+				}
+			} );
+
+			panelObserver.observe( panelEl, { childList: true, subtree: true } );
+		}
+
+		let boundSettingsCid = '';
+
+		window.elementor.on( 'panel:open_editor', () => {
+			try {
+				const selectedContainer = getSelectedContainer();
+				if ( ! selectedContainer || ! selectedContainer.model ) {
+					return;
+				}
+
+				const widgetType = getContainerType( selectedContainer );
+				if ( ! isTaxonomyWidget( widgetType ) ) {
+					return;
+				}
+
+				const model = selectedContainer.model;
+				const settings = model.get( 'settings' );
+				if ( ! settings || typeof settings.on !== 'function' ) {
+					return;
+				}
+
+				const doSync = () => {
+					if ( ! syncDefaultDirectorySelect( settings ) ) {
+						observePanelForSelect( settings );
+					}
+				};
+
+				// Bind change listeners (avoid duplicates per model).
+				const cid = model.cid || '';
+				if ( cid !== boundSettingsCid ) {
+					boundSettingsCid = cid;
+					settings.on( 'change:directory_type', doSync );
+					settings.on( 'change:show_all_directory_tab', doSync );
+				}
+
+				// Initial sync — try immediately, then observe if not ready.
+				doSync();
+			} catch ( error ) {
+				void error;
+			}
+		} );
+	}
+
 	function init() {
 		scheduleApply();
 
@@ -467,6 +650,8 @@
 			window.elementor.on( 'preview:loaded', scheduleApply );
 			window.elementor.on( 'panel:open_editor widget:editor:open', scheduleApply );
 		}
+
+		bindTaxonomySettingsSync();
 
 		window.setTimeout( scheduleApply, 250 );
 		window.setTimeout( scheduleApply, 1000 );
