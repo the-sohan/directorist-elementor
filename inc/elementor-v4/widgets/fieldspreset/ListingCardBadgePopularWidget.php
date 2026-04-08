@@ -21,7 +21,7 @@ class ListingCardBadgePopularWidget extends AbstractBadgeFieldWidget {
 	}
 
 	public function get_icon(): string {
-		return 'eicon-fire';
+		return 'eicon-flash';
 	}
 
 	public function get_keywords(): array {

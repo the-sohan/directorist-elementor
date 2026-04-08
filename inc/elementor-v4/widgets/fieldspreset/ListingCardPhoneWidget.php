@@ -21,7 +21,7 @@ class ListingCardPhoneWidget extends AbstractIconTextFieldWidget {
 	}
 
 	public function get_icon(): string {
-		return 'eicon-phone';
+		return 'eicon-tel-field';
 	}
 
 	public function get_keywords(): array {

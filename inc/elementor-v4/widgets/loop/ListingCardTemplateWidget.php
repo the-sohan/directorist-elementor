@@ -53,7 +53,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 	 * @return string
 	 */
 	public function get_icon(): string {
-		return 'eicon-nested-tabs';
+		return 'eicon-container-grid';
 	}
 
 	/**

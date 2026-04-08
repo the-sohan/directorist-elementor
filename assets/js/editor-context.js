@@ -434,12 +434,40 @@
 						}
 					} );
 			} );
+			syncDirectoristCategoryVisibility();
 			suppressDirectorySingleConditionsUi();
 		} catch ( error ) {
 			if ( window.console && 'function' === typeof window.console.warn ) {
 				window.console.warn( 'Directorist editor-context apply failed', error );
 			}
 		}
+	}
+
+	function syncDirectoristCategoryVisibility() {
+		DIRECTORIST_CATEGORIES.forEach( ( categorySlug ) => {
+			const categoryElement = document.getElementById( `elementor-panel-category-${ categorySlug }` );
+
+			if ( ! categoryElement ) {
+				return;
+			}
+
+			const visibleItems = categoryElement.querySelectorAll(
+				'[data-library-element-type]:not([hidden]):not(.directorist-elementor-panel-hidden)'
+			);
+			const isVisible = visibleItems.length > 0;
+
+			if ( categoryElement.hidden !== ! isVisible ) {
+				categoryElement.hidden = ! isVisible;
+			}
+
+			if ( categoryElement.classList.contains( HIDDEN_CLASS ) !== ! isVisible ) {
+				categoryElement.classList.toggle( HIDDEN_CLASS, ! isVisible );
+			}
+
+			if ( categoryElement.getAttribute( 'aria-hidden' ) !== ( isVisible ? 'false' : 'true' ) ) {
+				categoryElement.setAttribute( 'aria-hidden', isVisible ? 'false' : 'true' );
+			}
+		} );
 	}
 
 	function suppressDirectorySingleConditionsUi() {

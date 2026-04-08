@@ -21,7 +21,7 @@ class ListingCardCustomColorWidget extends AbstractCustomIconTextFieldWidget {
 	}
 
 	public function get_icon(): string {
-		return 'eicon-color-picker';
+		return 'eicon-eyedropper';
 	}
 
 	protected function get_custom_field_widget_name(): string {

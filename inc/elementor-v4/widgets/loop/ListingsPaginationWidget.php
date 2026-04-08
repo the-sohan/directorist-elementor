@@ -36,7 +36,7 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 	 * @return string
 	 */
 	public function get_icon(): string {
-		return 'eicon-pagination';
+		return 'eicon-post-navigation';
 	}
 
 	/**

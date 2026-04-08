@@ -38,7 +38,7 @@ class ListingCardLocationWidget extends AbstractPresetFieldWidget {
 	 * @return string
 	 */
 	public function get_icon(): string {
-		return 'eicon-pin';
+		return 'eicon-map-pin';
 	}
 
 	/**

@@ -62,6 +62,21 @@ class ListingsLoopElement extends Container {
 	}
 
 	/**
+	 * Prevent inherited Container presets from leaking into Listings Loop.
+	 *
+	 * Core Container exposes the `container_grid` panel preset. Because this
+	 * element extends Container, inheriting that preset causes Elementor to
+	 * register a second Grid preset whose `originalWidget` becomes
+	 * `directorist_listings_loop`, which then hijacks the core Layout > Grid
+	 * entry and opens Listings Loop controls instead of Container/Grid controls.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function get_panel_presets() {
+		return [];
+	}
+
+	/**
 	 * Align the element with optimized markup behavior.
 	 *
 	 * @return bool

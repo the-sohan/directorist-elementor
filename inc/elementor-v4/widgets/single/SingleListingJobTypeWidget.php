@@ -20,7 +20,7 @@ class SingleListingJobTypeWidget extends AbstractSingleExtensionFieldTemplateWid
 	}
 
 	public function get_icon(): string {
-		return 'eicon-briefcase';
+		return 'eicon-bag-medium';
 	}
 
 	public function get_keywords(): array {
