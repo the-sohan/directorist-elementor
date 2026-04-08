@@ -3,10 +3,12 @@
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
+	const CATEGORY_OTHERS = 'directorist-others-fields';
+	const CATEGORY_PRESET = 'directorist-listing-card-preset-fields';
 	const DIRECTORIST_CATEGORIES = [
 		'directorist-listings-archive',
-		'directorist-others-fields',
-		'directorist-listing-card-preset-fields',
+		CATEGORY_OTHERS,
+		CATEGORY_PRESET,
 		'directorist-listing-card-custom-fields',
 	];
 	const RULES = {
@@ -124,8 +126,8 @@
 			allowSingleDocument: true,
 		},
 		directorist_social_fields: {
-			ancestor: CARD_TEMPLATE_WIDGET,
-			allowSingleDocument: true,
+			singleDocumentOnly: true,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
 		},
 		directorist_listing_card_custom_text: {
 			ancestor: CARD_TEMPLATE_WIDGET,
@@ -259,6 +261,9 @@
 	};
 
 	let rafId = null;
+	let didInit = false;
+	let initRetryTimer = 0;
+	let panelMutationObserver = null;
 
 	function releasePanelLoadingState() {
 		if (
@@ -365,6 +370,18 @@
 		return hasAncestorWidget( container, widgetType );
 	}
 
+	function matchesInsertionContext( container, ancestorWidgetType, disallowAncestor ) {
+		if ( ! container ) {
+			return false;
+		}
+
+		if ( hasBlockedAncestor( container, disallowAncestor ) ) {
+			return false;
+		}
+
+		return hasAncestorWidget( container, ancestorWidgetType );
+	}
+
 	function canUseWidget( widgetType, selectedContainer ) {
 		const rule = RULES[ widgetType ];
 
@@ -411,6 +428,18 @@
 		return hasAncestorWidget( selectedContainer, rule.ancestor );
 	}
 
+	function isDirectoristCategoryAllowed( categorySlug, selectedContainer ) {
+		if ( CATEGORY_OTHERS === categorySlug ) {
+			return isDirectoristDirectorySingleListingDocument();
+		}
+
+		if ( CATEGORY_PRESET === categorySlug ) {
+			return matchesInsertionContext( selectedContainer, CARD_TEMPLATE_WIDGET );
+		}
+
+		return true;
+	}
+
 	function applyContextRules() {
 		try {
 			const selectedContainer = getSelectedContainer();
@@ -434,7 +463,7 @@
 						}
 					} );
 			} );
-			syncDirectoristCategoryVisibility();
+			syncDirectoristCategoryVisibility( selectedContainer );
 			suppressDirectorySingleConditionsUi();
 		} catch ( error ) {
 			if ( window.console && 'function' === typeof window.console.warn ) {
@@ -443,7 +472,7 @@
 		}
 	}
 
-	function syncDirectoristCategoryVisibility() {
+	function syncDirectoristCategoryVisibility( selectedContainer ) {
 		DIRECTORIST_CATEGORIES.forEach( ( categorySlug ) => {
 			const categoryElement = document.getElementById( `elementor-panel-category-${ categorySlug }` );
 
@@ -454,7 +483,9 @@
 			const visibleItems = categoryElement.querySelectorAll(
 				'[data-library-element-type]:not([hidden]):not(.directorist-elementor-panel-hidden)'
 			);
-			const isVisible = visibleItems.length > 0;
+			const isVisible =
+				isDirectoristCategoryAllowed( categorySlug, selectedContainer ) &&
+				visibleItems.length > 0;
 
 			if ( categoryElement.hidden !== ! isVisible ) {
 				categoryElement.hidden = ! isVisible;
@@ -525,6 +556,35 @@
 			applyContextRules();
 			releasePanelLoadingState();
 		} );
+	}
+
+	function observePanelMutations() {
+		if ( panelMutationObserver ) {
+			return true;
+		}
+
+		const targets = [
+			document.getElementById( 'elementor-panel-categories' ),
+			document.getElementById( 'elementor-panel-elements-wrapper' ),
+			document.getElementById( 'elementor-panel' ),
+		].filter( Boolean );
+
+		if ( ! targets.length ) {
+			return false;
+		}
+
+		panelMutationObserver = new MutationObserver( () => {
+			scheduleApply();
+		} );
+
+		targets.forEach( ( target ) => {
+			panelMutationObserver.observe( target, {
+				childList: true,
+				subtree: true,
+			} );
+		} );
+
+		return true;
 	}
 
 	const TAXONOMY_WIDGETS = [
@@ -672,18 +732,56 @@
 	}
 
 	function init() {
+		if ( didInit ) {
+			scheduleApply();
+			observePanelMutations();
+			return;
+		}
+
+		didInit = true;
 		scheduleApply();
+		observePanelMutations();
 
 		if ( window.elementor && typeof window.elementor.on === 'function' ) {
 			window.elementor.on( 'preview:loaded', scheduleApply );
 			window.elementor.on( 'panel:open_editor widget:editor:open', scheduleApply );
 		}
 
+		if (
+			window.elementor &&
+			window.elementor.channels &&
+			window.elementor.channels.editor &&
+			'function' === typeof window.elementor.channels.editor.on
+		) {
+			window.elementor.channels.editor.on( 'change', scheduleApply );
+			window.elementor.channels.editor.on( 'section:activated', scheduleApply );
+		}
+
 		bindTaxonomySettingsSync();
 
 		window.setTimeout( scheduleApply, 250 );
 		window.setTimeout( scheduleApply, 1000 );
+		window.setTimeout( observePanelMutations, 250 );
+		window.setTimeout( observePanelMutations, 1000 );
+	}
+
+	function ensureInit() {
+		if ( window.elementor ) {
+			init();
+			return;
+		}
+
+		if ( initRetryTimer ) {
+			return;
+		}
+
+		initRetryTimer = window.setTimeout( () => {
+			initRetryTimer = 0;
+			ensureInit();
+		}, 250 );
 	}
 
 	$( window ).on( 'elementor:init', init );
+
+	ensureInit();
 } )( jQuery, window, document );

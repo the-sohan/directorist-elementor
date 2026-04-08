@@ -177,6 +177,26 @@
 		return container.model.get( 'widgetType' ) || container.model.get( 'elType' ) || '';
 	}
 
+	function normalizeContainer( container ) {
+		if ( ! container ) {
+			return null;
+		}
+
+		if ( 'function' === typeof container.lookup ) {
+			try {
+				const lookedUp = container.lookup();
+
+				if ( lookedUp ) {
+					return lookedUp;
+				}
+			} catch ( error ) {
+				return container;
+			}
+		}
+
+		return container;
+	}
+
 	function getClosestAncestorWidget( container, widgetType ) {
 		let current = container;
 
@@ -192,6 +212,8 @@
 	}
 
 	function getContainerView( container ) {
+		container = normalizeContainer( container );
+
 		if ( ! container ) {
 			return null;
 		}
@@ -208,8 +230,10 @@
 	}
 
 	function getChildContainerAtIndex( container, index ) {
+		container = normalizeContainer( container );
+
 		if ( container && Array.isArray( container.children ) && container.children[ index ] ) {
-			return container.children[ index ];
+			return normalizeContainer( container.children[ index ] );
 		}
 
 		if (
@@ -228,7 +252,7 @@
 					const childContainer = window.elementor.getContainer( childModel.get( 'id' ) );
 
 					if ( childContainer ) {
-						return childContainer;
+						return normalizeContainer( childContainer );
 					}
 				}
 			}
@@ -244,7 +268,7 @@
 			const childView = view.children.findByIndex( index );
 
 			return childView && typeof childView.getContainer === 'function'
-				? childView.getContainer()
+				? normalizeContainer( childView.getContainer() )
 				: null;
 		}
 
@@ -252,7 +276,7 @@
 		const childView = childViews[ index ] || null;
 
 		return childView && typeof childView.getContainer === 'function'
-			? childView.getContainer()
+			? normalizeContainer( childView.getContainer() )
 			: null;
 	}
 
@@ -319,7 +343,7 @@
 		const selected = Array.isArray( selection ) ? selection[ 0 ] : null;
 
 		return selected && selected.view && 'function' === typeof selected.view.getContainer
-			? selected.view.getContainer()
+			? normalizeContainer( selected.view.getContainer() )
 			: null;
 	}
 
@@ -1775,6 +1799,8 @@
 	}
 
 	function selectContainer( container ) {
+		container = normalizeContainer( container );
+
 		if (
 			! container ||
 			! window.$e ||
@@ -1785,6 +1811,83 @@
 
 		window.$e.run( 'document/elements/select', {
 			container: container,
+		} );
+	}
+
+	function getChildElementIds( container ) {
+		const childElements =
+			container &&
+			container.model &&
+			'function' === typeof container.model.get
+				? container.model.get( 'elements' )
+				: null;
+
+		if ( ! childElements || 'function' !== typeof childElements.map ) {
+			return [];
+		}
+
+		return childElements
+			.map( ( childModel ) => String( childModel && 'function' === typeof childModel.get ? childModel.get( 'id' ) || '' : '' ) )
+			.filter( Boolean );
+	}
+
+	function resolveInsertedChildContainer( targetContainer, existingChildIds ) {
+		const target = normalizeContainer( targetContainer );
+		const childElements =
+			target &&
+			target.model &&
+			'function' === typeof target.model.get
+				? target.model.get( 'elements' )
+				: null;
+
+		if ( ! childElements || ! childElements.length ) {
+			return null;
+		}
+
+		const existingIds = Array.isArray( existingChildIds ) ? existingChildIds : [];
+		let insertedId = '';
+
+		if ( 'function' === typeof childElements.forEach ) {
+			childElements.forEach( ( childModel ) => {
+				if ( insertedId || ! childModel || 'function' !== typeof childModel.get ) {
+					return;
+				}
+
+				const childId = String( childModel.get( 'id' ) || '' );
+
+				if ( childId && -1 === existingIds.indexOf( childId ) ) {
+					insertedId = childId;
+				}
+			} );
+		}
+
+		if ( ! insertedId && 'function' === typeof childElements.at ) {
+			const lastChildModel = childElements.at( childElements.length - 1 );
+
+			if ( lastChildModel && 'function' === typeof lastChildModel.get ) {
+				insertedId = String( lastChildModel.get( 'id' ) || '' );
+			}
+		}
+
+		return insertedId ? getContainerByModelId( insertedId ) : null;
+	}
+
+	function selectInsertedChildWhenReady( targetContainer, existingChildIds, attemptsLeft ) {
+		const remainingAttempts = Number.isInteger( attemptsLeft ) ? attemptsLeft : 12;
+		const insertedContainer = resolveInsertedChildContainer( targetContainer, existingChildIds );
+
+		if ( insertedContainer ) {
+			selectContainer( insertedContainer );
+			return;
+		}
+
+		if ( remainingAttempts <= 0 ) {
+			selectContainer( targetContainer );
+			return;
+		}
+
+		window.requestAnimationFrame( function() {
+			selectInsertedChildWhenReady( targetContainer, existingChildIds, remainingAttempts - 1 );
 		} );
 	}
 
@@ -1808,6 +1911,8 @@
 	}
 
 	function dropPanelElementIntoContainer( panelElementView, targetContainer ) {
+		targetContainer = normalizeContainer( targetContainer );
+
 		if (
 			! panelElementView ||
 			! panelElementView.model ||
@@ -1850,6 +1955,7 @@
 			typeof panelElementView.model.toJSON === 'function'
 				? panelElementView.model.toJSON()
 				: panelElementView.model.attributes || {};
+		const existingChildIds = getChildElementIds( targetContainer );
 
 		window.$e.run( 'preview/drop', {
 			container: targetContainer,
@@ -1860,6 +1966,7 @@
 		} );
 
 		dispatchElementAddedEvent( modelData );
+		selectInsertedChildWhenReady( targetContainer, existingChildIds );
 
 		return true;
 	}
@@ -1947,7 +2054,7 @@
 			return null;
 		}
 
-		return window.elementor.getContainer( modelId ) || null;
+		return normalizeContainer( window.elementor.getContainer( modelId ) || null );
 	}
 
 	function resolvePreviewClickContainer( container, eventTarget ) {
