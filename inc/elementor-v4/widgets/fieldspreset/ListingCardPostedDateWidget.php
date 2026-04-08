@@ -42,6 +42,8 @@ class ListingCardPostedDateWidget extends AbstractIconTextFieldWidget {
 			]
 		);
 
+		$this->start_injection( [ 'at' => 'after', 'of' => 'html_tag' ] );
+
 		$this->add_control(
 			'date_format',
 			[
@@ -50,6 +52,8 @@ class ListingCardPostedDateWidget extends AbstractIconTextFieldWidget {
 				'placeholder' => get_option( 'date_format' ),
 			]
 		);
+
+		$this->end_injection();
 
 		$this->register_icon_text_style_controls(
 			'section_posted_date_style',

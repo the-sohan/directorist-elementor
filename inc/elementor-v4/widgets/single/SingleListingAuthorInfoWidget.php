@@ -30,7 +30,6 @@ class SingleListingAuthorInfoWidget extends AbstractSingleSectionWidget {
 	}
 
 	protected function register_widget_controls(): void {
-		$this->register_single_listing_preview_controls();
 
 		$this->start_controls_section(
 			'section_author_info_content',

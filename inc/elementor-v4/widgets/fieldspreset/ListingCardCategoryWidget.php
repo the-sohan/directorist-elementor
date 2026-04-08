@@ -42,6 +42,8 @@ class ListingCardCategoryWidget extends AbstractIconTextFieldWidget {
 			]
 		);
 
+		$this->start_injection( [ 'at' => 'after', 'of' => 'html_tag' ] );
+
 		$this->add_control(
 			'separator',
 			[
@@ -50,6 +52,8 @@ class ListingCardCategoryWidget extends AbstractIconTextFieldWidget {
 				'default' => ', ',
 			]
 		);
+
+		$this->end_injection();
 
 		$this->register_icon_text_style_controls(
 			'section_category_style',

@@ -31,7 +31,6 @@ class SingleListingCustomContentWidget extends AbstractSingleListingWidget {
 	}
 
 	protected function register_widget_controls(): void {
-		$this->register_single_listing_preview_controls();
 
 		$this->start_controls_section(
 			'section_custom_content',

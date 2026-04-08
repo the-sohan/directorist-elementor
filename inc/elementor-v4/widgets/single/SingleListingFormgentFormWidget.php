@@ -34,7 +34,6 @@ class SingleListingFormgentFormWidget extends AbstractExtensionWidget {
 	}
 
 	protected function register_widget_controls(): void {
-		$this->register_single_listing_preview_controls();
 		$form_options = DirectoristBridge::get_instance()->get_formgent_form_options();
 
 		$this->start_controls_section(

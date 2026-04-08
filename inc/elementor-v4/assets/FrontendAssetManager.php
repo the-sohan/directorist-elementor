@@ -61,6 +61,16 @@ class FrontendAssetManager {
 			$this->resolve_asset_version( $slider_relative_path ),
 			true
 		);
+
+		$related_relative_path = 'assets/js/related-listings-frontend.js';
+
+		wp_enqueue_script(
+			'directorist-elementor-v4-related-frontend',
+			Plugin::$plugin_url . $related_relative_path,
+			[ 'jquery' ],
+			$this->resolve_asset_version( $related_relative_path ),
+			true
+		);
 	}
 
 	/**

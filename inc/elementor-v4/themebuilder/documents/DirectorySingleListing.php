@@ -81,6 +81,51 @@ abstract class DirectorySingleListing extends SingleListing {
 	}
 
 	/**
+	 * Register preview defaults scoped to this directory type.
+	 *
+	 * Overrides the parent's generic query to only pick listings
+	 * from the directory type this template belongs to.
+	 *
+	 * @return void
+	 */
+	protected function register_controls() {
+		parent::register_controls();
+
+		$directory_type_id = absint( static::get_directory_config()['directory_type_id'] ?? 0 );
+
+		if ( $directory_type_id <= 0 ) {
+			return;
+		}
+
+		$bridge    = \DirectoristElementor\ElementorV4\Bridge\DirectoristBridge::get_instance();
+		$post_type = $bridge->get_listing_post_type();
+
+		$latest_posts = get_posts(
+			[
+				'posts_per_page' => 1,
+				'post_type'      => $post_type,
+				'post_status'    => 'publish',
+				'meta_query'     => [
+					[
+						'key'     => '_directory_type',
+						'value'   => (string) $directory_type_id,
+						'compare' => '=',
+					],
+				],
+			]
+		);
+
+		if ( ! empty( $latest_posts[0] ) ) {
+			$this->update_control(
+				'preview_id',
+				[
+					'default' => (int) $latest_posts[0]->ID,
+				]
+			);
+		}
+	}
+
+	/**
 	 * Directory-scoped single templates should not expose Site Editor instance
 	 * controls because the directory condition is implicit in the document type.
 	 *

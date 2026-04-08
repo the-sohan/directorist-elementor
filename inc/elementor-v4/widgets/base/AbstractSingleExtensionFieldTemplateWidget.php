@@ -119,7 +119,6 @@ abstract class AbstractSingleExtensionFieldTemplateWidget extends AbstractExtens
 	 * @return void
 	 */
 	protected function register_widget_controls(): void {
-		$this->register_single_listing_preview_controls();
 		$this->register_extension_field_controls();
 		$this->register_extension_field_style_controls();
 	}

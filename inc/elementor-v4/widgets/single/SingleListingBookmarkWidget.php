@@ -29,7 +29,6 @@ class SingleListingBookmarkWidget extends AbstractSingleActionWidget {
 	}
 
 	protected function register_widget_controls(): void {
-		$this->register_single_listing_preview_controls();
 		$this->register_single_action_content_controls(
 			'section_bookmark_content',
 			__( 'Bookmark', 'directorist-elementor' ),
@@ -92,7 +91,7 @@ class SingleListingBookmarkWidget extends AbstractSingleActionWidget {
 			absint( $listing_id ),
 			esc_attr__( 'Add to Favorite Button', 'directorist-elementor' ),
 			esc_attr( $parts['label'] ),
-			wp_kses_post( $parts['content'] )
+			$parts['content'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted Elementor Icons_Manager SVG output.
 		);
 		echo '</div>';
 	}

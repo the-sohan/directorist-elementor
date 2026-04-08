@@ -29,7 +29,6 @@ class SingleListingReviewWidget extends AbstractSingleSectionWidget {
 	}
 
 	protected function register_widget_controls(): void {
-		$this->register_single_listing_preview_controls();
 		$this->register_single_section_style_controls(
 			'section_review_style',
 			__( 'Review', 'directorist-elementor' ),

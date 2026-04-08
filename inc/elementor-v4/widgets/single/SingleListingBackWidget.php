@@ -29,7 +29,6 @@ class SingleListingBackWidget extends AbstractSingleActionWidget {
 	}
 
 	protected function register_widget_controls(): void {
-		$this->register_single_listing_preview_controls();
 		$this->register_single_action_content_controls(
 			'section_back_content',
 			__( 'Back', 'directorist-elementor' ),
@@ -73,7 +72,7 @@ class SingleListingBackWidget extends AbstractSingleActionWidget {
 			'<a href="%1$s" class="%2$s">%3$s</a>',
 			esc_attr( 'javascript:history.back()' ),
 			esc_attr( 'directorist-single-listing-action directorist-return-back directorist-btn__back directorist-btn directorist-btn-sm directorist-btn-light' ),
-			wp_kses_post( $parts['content'] )
+			$parts['content'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted Elementor Icons_Manager SVG output.
 		);
 		echo '</div>';
 	}
