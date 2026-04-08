@@ -1163,6 +1163,24 @@
 		return getChildContainerAtIndex( container, resolveCardBranchIndex( container ) );
 	}
 
+	function getFirstChildContainer( container ) {
+		if (
+			! container ||
+			! container.model ||
+			typeof container.model.get !== 'function'
+		) {
+			return null;
+		}
+
+		const childElements = container.model.get( 'elements' );
+
+		if ( ! childElements || ! childElements.length ) {
+			return null;
+		}
+
+		return getChildContainerAtIndex( container, 0 );
+	}
+
 	function getRelatedListingsTemplateContainer( container ) {
 		if ( RELATED_LISTINGS_WIDGET !== getContainerType( container ) ) {
 			return null;
@@ -1176,14 +1194,36 @@
 			return null;
 		}
 
+		const cardTemplateAncestor = getClosestAncestorWidget( container, CARD_TEMPLATE_WIDGET );
+		if ( cardTemplateAncestor ) {
+			if ( CARD_TEMPLATE_WIDGET === getContainerType( cardTemplateAncestor ) ) {
+				syncCardTemplateBranches( cardTemplateAncestor );
+			}
+
+			return (
+				getActiveCardBranchContainer( cardTemplateAncestor ) ||
+				getFirstChildContainer( cardTemplateAncestor ) ||
+				null
+			);
+		}
+
+		const relatedListingsAncestor = getClosestAncestorWidget( container, RELATED_LISTINGS_WIDGET );
+		if ( relatedListingsAncestor ) {
+			return (
+				getRelatedListingsTemplateContainer( relatedListingsAncestor ) ||
+				getFirstChildContainer( relatedListingsAncestor ) ||
+				null
+			);
+		}
+
 		if ( CARD_TEMPLATE_WIDGET === getContainerType( container ) ) {
 			syncCardTemplateBranches( container );
 
-			return getActiveCardBranchContainer( container );
+			return getActiveCardBranchContainer( container ) || getFirstChildContainer( container );
 		}
 
 		if ( RELATED_LISTINGS_WIDGET === getContainerType( container ) ) {
-			return getRelatedListingsTemplateContainer( container );
+			return getRelatedListingsTemplateContainer( container ) || getFirstChildContainer( container );
 		}
 
 		return null;
