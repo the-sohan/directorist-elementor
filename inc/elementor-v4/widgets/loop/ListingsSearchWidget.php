@@ -49,6 +49,64 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 	 */
 	protected function register_widget_controls(): void {
 		$this->start_controls_section(
+			'section_search_style_container',
+			[
+				'label' => __( 'Search Container', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'search_container_background',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'search_container_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'search_container_shadow',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search',
+			]
+		);
+
+		$this->add_responsive_control(
+			'search_container_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-search' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'search_container_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-search' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
 			'section_search_style_shell',
 			[
 				'label' => __( 'Search Box', 'directorist-elementor' ),
@@ -100,6 +158,64 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'size_units' => [ 'px', '%' ],
 				'selectors'  => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__box' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_search_style_nav_wrap',
+			[
+				'label' => __( 'Directory Type Nav', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'search_nav_wrap_background',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search__nav',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'search_nav_wrap_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search__nav',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'search_nav_wrap_shadow',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search__nav',
+			]
+		);
+
+		$this->add_responsive_control(
+			'search_nav_wrap_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-search__nav' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'search_nav_wrap_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-search__nav' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -236,9 +352,127 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 		$this->end_controls_section();
 
 		$this->start_controls_section(
+			'section_search_style_fields_row',
+			[
+				'label' => __( 'Search Fields Row', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'search_fields_row_background',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'search_fields_row_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'search_fields_row_shadow',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top',
+			]
+		);
+
+		$this->add_responsive_control(
+			'search_fields_row_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'search_fields_row_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_search_style_field_wrap',
+			[
+				'label' => __( 'Field Wrapper', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'search_field_wrap_background',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top > .directorist-form-group, {{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top > .directorist-search-field',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'search_field_wrap_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top > .directorist-form-group, {{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top > .directorist-search-field',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'search_field_wrap_shadow',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top > .directorist-form-group, {{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top > .directorist-search-field',
+			]
+		);
+
+		$this->add_responsive_control(
+			'search_field_wrap_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top > .directorist-form-group'  => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top > .directorist-search-field' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'search_field_wrap_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top > .directorist-form-group'  => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form__top > .directorist-search-field' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
 			'section_search_style_fields',
 			[
-				'label' => __( 'Fields', 'directorist-elementor' ),
+				'label' => __( 'Field Input', 'directorist-elementor' ),
 				'tab'   => Controls_Manager::TAB_STYLE,
 			]
 		);
@@ -406,6 +640,64 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection--single' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection--multiple' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_search_style_submit_area',
+			[
+				'label' => __( 'Submit Area', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'search_submit_area_background',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form-action',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'search_submit_area_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form-action',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'search_submit_area_shadow',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form-action',
+			]
+		);
+
+		$this->add_responsive_control(
+			'search_submit_area_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form-action' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'search_submit_area_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-form-action' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
