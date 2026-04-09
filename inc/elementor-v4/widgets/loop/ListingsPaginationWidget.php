@@ -9,6 +9,7 @@ namespace DirectoristElementor\ElementorV4\Widgets\Loop;
 
 use Elementor\Controls_Manager;
 use Elementor\Group_Control_Typography;
+use Elementor\Icons_Manager;
 
 class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 
@@ -53,12 +54,132 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 		);
 
 		$this->add_control(
-			'infinite_button_text',
+			'pagination_mode_notice',
 			[
-				'label'       => __( 'Load More Text', 'directorist-elementor' ),
-				'type'        => Controls_Manager::TEXT,
-				'default'     => __( 'Load More', 'directorist-elementor' ),
-				'placeholder' => __( 'Load More', 'directorist-elementor' ),
+				'type'            => Controls_Manager::RAW_HTML,
+				'raw'             => esc_html__( 'Pagination mode is inherited from the parent Listings Loop. Numbered settings apply in Numbered mode, and infinite settings apply in Infinite Scroll mode.', 'directorist-elementor' ),
+				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_pagination_previous_icon',
+			[
+				'label' => __( 'Previous Page Icon', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'previous_page_icon',
+			[
+				'label'       => __( 'Icon', 'directorist-elementor' ),
+				'type'        => Controls_Manager::ICONS,
+				'default'     => [
+					'value'   => 'fas fa-chevron-left',
+					'library' => 'fa-solid',
+				],
+				'skin'        => 'inline',
+				'label_block' => false,
+			]
+		);
+
+		$this->add_control(
+			'previous_page_icon_color',
+			[
+				'label' => __( 'Icon Color', 'directorist-elementor' ),
+				'type'  => Controls_Manager::COLOR,
+			]
+		);
+
+		$this->add_control(
+			'previous_page_icon_size',
+			[
+				'label'      => __( 'Icon Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'default'    => [
+					'size' => 14,
+					'unit' => 'px',
+				],
+				'range'      => [
+					'px' => [
+						'min' => 8,
+						'max' => 64,
+					],
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_pagination_next_icon',
+			[
+				'label' => __( 'Next Page Icon', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'next_page_icon',
+			[
+				'label'       => __( 'Icon', 'directorist-elementor' ),
+				'type'        => Controls_Manager::ICONS,
+				'default'     => [
+					'value'   => 'fas fa-chevron-right',
+					'library' => 'fa-solid',
+				],
+				'skin'        => 'inline',
+				'label_block' => false,
+			]
+		);
+
+		$this->add_control(
+			'next_page_icon_color',
+			[
+				'label' => __( 'Icon Color', 'directorist-elementor' ),
+				'type'  => Controls_Manager::COLOR,
+			]
+		);
+
+		$this->add_control(
+			'next_page_icon_size',
+			[
+				'label'      => __( 'Icon Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'default'    => [
+					'size' => 14,
+					'unit' => 'px',
+				],
+				'range'      => [
+					'px' => [
+						'min' => 8,
+						'max' => 64,
+					],
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_pagination_infinite',
+			[
+				'label' => __( 'Infinite Scroll Settings', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'show_infinite_loading_text',
+			[
+				'label'        => __( 'Show Loading Text', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
 			]
 		);
 
@@ -69,6 +190,50 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 				'type'        => Controls_Manager::TEXT,
 				'default'     => __( 'Loading more...', 'directorist-elementor' ),
 				'placeholder' => __( 'Loading more...', 'directorist-elementor' ),
+				'condition'   => [
+					'show_infinite_loading_text' => 'yes',
+				],
+			]
+		);
+
+		$this->add_control(
+			'infinite_loading_icon',
+			[
+				'label'       => __( 'Loading Icon', 'directorist-elementor' ),
+				'type'        => Controls_Manager::ICONS,
+				'default'     => [
+					'value'   => 'fas fa-spinner',
+					'library' => 'fa-solid',
+				],
+				'skin'        => 'inline',
+				'label_block' => false,
+			]
+		);
+
+		$this->add_control(
+			'infinite_loading_icon_color',
+			[
+				'label' => __( 'Loading Icon Color', 'directorist-elementor' ),
+				'type'  => Controls_Manager::COLOR,
+			]
+		);
+
+		$this->add_control(
+			'infinite_loading_icon_size',
+			[
+				'label'      => __( 'Loading Icon Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'default'    => [
+					'size' => 18,
+					'unit' => 'px',
+				],
+				'range'      => [
+					'px' => [
+						'min' => 8,
+						'max' => 96,
+					],
+				],
 			]
 		);
 
@@ -249,131 +414,55 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 		$this->end_controls_section();
 
 		$this->start_controls_section(
-			'section_pagination_style_button',
+			'section_pagination_style_infinite',
 			[
-				'label' => __( 'Load More Button', 'directorist-elementor' ),
+				'label' => __( 'Infinite Loader', 'directorist-elementor' ),
 				'tab'   => Controls_Manager::TAB_STYLE,
 			]
 		);
 
-		$this->add_group_control(
-			Group_Control_Typography::get_type(),
-			[
-				'name'     => 'pagination_button_typography',
-				'selector' => '{{WRAPPER}} .directorist-elementor-pagination__infinite-button',
-			]
-		);
-
-		$this->start_controls_tabs( 'tabs_pagination_button_states' );
-
-		$this->start_controls_tab(
-			'tab_pagination_button_normal',
-			[
-				'label' => __( 'Normal', 'directorist-elementor' ),
-			]
-		);
-
 		$this->add_control(
-			'pagination_button_text_color',
-			[
-				'label'     => __( 'Text Color', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button' => 'color: {{VALUE}};',
-				],
-			]
-		);
-
-		$this->add_control(
-			'pagination_button_background_color',
+			'pagination_infinite_background_color',
 			[
 				'label'     => __( 'Background', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-pagination__loading' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
 
 		$this->add_control(
-			'pagination_button_border_color',
+			'pagination_infinite_border_color',
 			[
 				'label'     => __( 'Border Color', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-pagination__loading' => 'border-color: {{VALUE}};border-style: solid;border-width: 1px;',
 				],
 			]
 		);
-
-		$this->end_controls_tab();
-
-		$this->start_controls_tab(
-			'tab_pagination_button_hover',
-			[
-				'label' => __( 'Hover', 'directorist-elementor' ),
-			]
-		);
-
-		$this->add_control(
-			'pagination_button_hover_text_color',
-			[
-				'label'     => __( 'Text Color', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:hover' => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:focus' => 'color: {{VALUE}};',
-				],
-			]
-		);
-
-		$this->add_control(
-			'pagination_button_hover_background_color',
-			[
-				'label'     => __( 'Background', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:hover' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:focus' => 'background-color: {{VALUE}};',
-				],
-			]
-		);
-
-		$this->add_control(
-			'pagination_button_hover_border_color',
-			[
-				'label'     => __( 'Border Color', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:hover' => 'border-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button:focus' => 'border-color: {{VALUE}};',
-				],
-			]
-		);
-
-		$this->end_controls_tab();
-		$this->end_controls_tabs();
 
 		$this->add_responsive_control(
-			'pagination_button_padding',
+			'pagination_infinite_padding',
 			[
 				'label'      => __( 'Padding', 'directorist-elementor' ),
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', 'em', 'rem' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-pagination__loading' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
 
 		$this->add_responsive_control(
-			'pagination_button_radius',
+			'pagination_infinite_radius',
 			[
 				'label'      => __( 'Border Radius', 'directorist-elementor' ),
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', '%' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-pagination__infinite-button' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-pagination__loading' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -383,7 +472,7 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 		$this->start_controls_section(
 			'section_pagination_style_loading',
 			[
-				'label' => __( 'Loading State', 'directorist-elementor' ),
+				'label' => __( 'Infinite Loader Text', 'directorist-elementor' ),
 				'tab'   => Controls_Manager::TAB_STYLE,
 			]
 		);
@@ -392,7 +481,7 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 			Group_Control_Typography::get_type(),
 			[
 				'name'     => 'pagination_loading_typography',
-				'selector' => '{{WRAPPER}} .directorist-elementor-listings-pagination__loading-template, {{WRAPPER}} .directorist-elementor-listings-pagination__loading-preview',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-pagination__loading-text',
 			]
 		);
 
@@ -402,8 +491,7 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 				'label'     => __( 'Color', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-pagination__loading-template' => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-pagination__loading-preview' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-pagination__loading-text' => 'color: {{VALUE}};',
 				],
 			]
 		);
@@ -427,6 +515,10 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 				$pagination_type = $this->get_loop_pagination_type();
 				$current_page    = max( 1, absint( $loop_context['current_page'] ?? 1 ) );
 				$max_pages       = max( 1, absint( $loop_context['max_pages'] ?? 1 ) );
+				$previous_markup = $this->get_pagination_arrow_markup( 'prev', $settings );
+				$next_markup     = $this->get_pagination_arrow_markup( 'next', $settings );
+				$previous_markup_for_frontend = $this->get_pagination_arrow_markup( 'prev', $settings, true );
+				$next_markup_for_frontend     = $this->get_pagination_arrow_markup( 'next', $settings, true );
 
 				if ( ! $controller ) {
 					return;
@@ -436,6 +528,7 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 					[
 						'directorist-elementor-listings-pagination',
 						'directorist-elementor-listings-pagination--' . sanitize_html_class( $pagination_type ),
+						$is_editor ? 'directorist-elementor-listings-pagination--editor-preview' : '',
 					],
 					[
 						'data-pagination-mode' => $pagination_type,
@@ -452,34 +545,55 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 					return;
 				}
 
+				if ( 'infinite_scroll' === $pagination_type ) {
+					$show_loading_text = 'yes' === (string) ( $settings['show_infinite_loading_text'] ?? 'yes' );
+					$loading_text = trim( (string) ( $settings['infinite_loading_text'] ?? '' ) );
+					$loading_text = '' !== $loading_text ? $loading_text : __( 'Loading more...', 'directorist-elementor' );
+
+					$attributes['data-infinite-loading-text']      = $loading_text;
+					$attributes['data-infinite-show-loading-text'] = $show_loading_text ? '1' : '0';
+				}
+
 				echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
 
 				if ( 'infinite_scroll' === $pagination_type ) {
-					$next_page = min( max( 2, $max_pages ), $current_page + 1 );
-					printf(
-						'<div class="directorist-elementor-listings-pagination__inner directorist-elementor-listings-pagination__inner--infinite"><button type="button" class="directorist-elementor-pagination__infinite-button directorist-btn directorist-btn-sm" data-next-page="%1$d">%2$s</button><div class="directorist-elementor-listings-pagination__loading-template" hidden>%3$s</div>%4$s</div>',
-						(int) $next_page,
-						esc_html( (string) ( $settings['infinite_button_text'] ?? __( 'Load More', 'directorist-elementor' ) ) ),
-						esc_html( (string) ( $settings['infinite_loading_text'] ?? __( 'Loading more...', 'directorist-elementor' ) ) ),
-						$is_editor
-							? sprintf(
-								'<div class="directorist-elementor-listings-pagination__loading-preview" role="status" aria-live="polite">%s</div>',
-								esc_html( (string) ( $settings['infinite_loading_text'] ?? __( 'Loading more...', 'directorist-elementor' ) ) )
-							)
-							: ''
-					);
+					echo '<div class="directorist-elementor-listings-pagination__inner directorist-elementor-listings-pagination__inner--infinite">';
+					echo $this->get_infinite_loading_markup( $settings, $loading_text, $show_loading_text, true, 'directorist-elementor-listings-pagination__loading-template' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted wrapper markup with Elementor icon output.
+
+					if ( $is_editor ) {
+						echo $this->get_infinite_loading_markup( $settings, $loading_text, $show_loading_text, false, 'directorist-elementor-listings-pagination__loading-preview' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted wrapper markup with Elementor icon output.
+					}
+
+					echo '</div>';
 				} elseif ( $is_editor ) {
 					printf(
 						'<div class="directorist-elementor-listings-pagination__inner directorist-elementor-listings-pagination__inner--numbered"><nav class="directorist-pagination" aria-label="%1$s"><span class="page-numbers directorist-elementor-listings-pagination__preview-prev" aria-label="%2$s">%3$s</span><span class="page-numbers current" aria-current="page">1</span><span class="page-numbers">2</span><span class="page-numbers directorist-elementor-listings-pagination__preview-next" aria-label="%4$s">%5$s</span></nav></div>',
 						esc_attr__( 'Listings Pagination', 'directorist-elementor' ),
 						esc_attr__( 'Previous page', 'directorist-elementor' ),
-						wp_kses_post( $this->get_pagination_arrow_markup( 'prev' ) ),
+						$previous_markup,
 						esc_attr__( 'Next page', 'directorist-elementor' ),
-						wp_kses_post( $this->get_pagination_arrow_markup( 'next' ) )
+						$next_markup
 					);
 				} elseif ( method_exists( $controller, 'pagination' ) ) {
 					echo '<div class="directorist-elementor-listings-pagination__inner directorist-elementor-listings-pagination__inner--numbered">';
-					$controller->pagination();
+
+					if ( function_exists( 'add_filter' ) && function_exists( 'remove_filter' ) ) {
+						$previous_text_filter = static function( $current_text ) use ( $previous_markup_for_frontend ) {
+							return '' !== $previous_markup_for_frontend ? $previous_markup_for_frontend : $current_text;
+						};
+						$next_text_filter     = static function( $current_text ) use ( $next_markup_for_frontend ) {
+							return '' !== $next_markup_for_frontend ? $next_markup_for_frontend : $current_text;
+						};
+
+						add_filter( 'directorist_pagination_prev_text', $previous_text_filter, 9999 );
+						add_filter( 'directorist_pagination_next_text', $next_text_filter, 9999 );
+						$controller->pagination();
+						remove_filter( 'directorist_pagination_prev_text', $previous_text_filter, 9999 );
+						remove_filter( 'directorist_pagination_next_text', $next_text_filter, 9999 );
+					} else {
+						$controller->pagination();
+					}
+
 					echo '</div>';
 				}
 
@@ -503,17 +617,184 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 	 * @param string $direction Arrow direction.
 	 * @return string
 	 */
-	protected function get_pagination_arrow_markup( string $direction ): string {
-		$icon_class = 'prev' === $direction ? 'fas fa-chevron-left' : 'fas fa-chevron-right';
+	protected function get_pagination_arrow_markup( string $direction, array $settings = [], bool $safe_for_wp_kses = false ): string {
+		$icon_setting = 'prev' === $direction
+			? (array) ( $settings['previous_page_icon'] ?? [] )
+			: (array) ( $settings['next_page_icon'] ?? [] );
+		$color       = 'prev' === $direction
+			? (string) ( $settings['previous_page_icon_color'] ?? '' )
+			: (string) ( $settings['next_page_icon_color'] ?? '' );
+		$size        = 'prev' === $direction
+			? $this->normalize_icon_size_value( $settings['previous_page_icon_size'] ?? null, '14px' )
+			: $this->normalize_icon_size_value( $settings['next_page_icon_size'] ?? null, '14px' );
+		$fallback    = 'prev' === $direction
+			? [
+				'value'   => 'fas fa-chevron-left',
+				'library' => 'fa-solid',
+			]
+			: [
+				'value'   => 'fas fa-chevron-right',
+				'library' => 'fa-solid',
+			];
+		$markup      = $this->render_configured_icon_markup(
+			$icon_setting,
+			$fallback,
+			'directorist-elementor-listings-pagination__arrow-icon directorist-elementor-listings-pagination__arrow-icon--' . $direction,
+			$color,
+			$size,
+			false,
+			$safe_for_wp_kses
+		);
 
-		if ( function_exists( 'directorist_icon' ) ) {
-			$markup = directorist_icon( $icon_class, false );
+		return '' !== $markup ? $markup : ( 'prev' === $direction ? '&lsaquo;' : '&rsaquo;' );
+	}
 
-			if ( is_string( $markup ) && '' !== $markup ) {
-				return $markup;
+	/**
+	 * Build infinite loading markup.
+	 *
+	 * @param string $loading_text Loading label text.
+	 * @param bool   $hidden Whether the markup should be hidden by default.
+	 * @param string $modifier_class Modifier class name.
+	 * @return string
+	 */
+	protected function get_infinite_loading_markup( array $settings, string $loading_text, bool $show_text, bool $hidden, string $modifier_class ): string {
+		$icon_markup = $this->render_configured_icon_markup(
+			(array) ( $settings['infinite_loading_icon'] ?? [] ),
+			[
+				'value'   => 'fas fa-spinner',
+				'library' => 'fa-solid',
+			],
+			'directorist-elementor-listings-pagination__loading-icon',
+			(string) ( $settings['infinite_loading_icon_color'] ?? '' ),
+			$this->normalize_icon_size_value( $settings['infinite_loading_icon_size'] ?? null, '18px' ),
+			true
+		);
+
+		if ( '' === $icon_markup ) {
+			$icon_markup = '<span class="directorist-elementor-listings-pagination__loading-icon is-spinner-fallback" aria-hidden="true"></span>';
+		}
+
+		return sprintf(
+			'<div class="directorist-elementor-listings-pagination__loading directorist-on-scroll-loading %1$s"%2$s role="status" aria-live="polite">%3$s%4$s</div>',
+			esc_attr( $modifier_class ),
+			$hidden ? ' hidden' : '',
+			$icon_markup,
+			$show_text ? sprintf( '<span class="directorist-elementor-listings-pagination__loading-text">%s</span>', esc_html( $loading_text ) ) : ''
+		);
+	}
+
+	/**
+	 * Render an icon control to HTML.
+	 *
+	 * @param array<string,mixed> $icon_setting Selected Elementor icon control value.
+	 * @param array<string,mixed> $fallback_icon Fallback icon when setting is empty.
+	 * @param string              $wrapper_class Wrapper class string.
+	 * @param string              $color Optional icon color.
+	 * @param string              $size Optional icon size.
+	 * @param bool                $spin Whether to add spinning behavior.
+	 * @return string
+	 */
+	protected function render_configured_icon_markup(
+		array $icon_setting,
+		array $fallback_icon,
+		string $wrapper_class,
+		string $color = '',
+		string $size = '',
+		bool $spin = false,
+		bool $safe_for_wp_kses = false
+	): string {
+		$icon_setting = ! empty( $icon_setting['value'] ) ? $icon_setting : $fallback_icon;
+
+		if ( empty( $icon_setting['value'] ) ) {
+			return '';
+		}
+
+		$icon_html             = '';
+		$icon_value            = is_string( $icon_setting['value'] ?? null ) ? trim( (string) $icon_setting['value'] ) : '';
+		$fallback_icon_value   = is_string( $fallback_icon['value'] ?? null ) ? trim( (string) $fallback_icon['value'] ) : '';
+		$use_directorist_icon  = '' !== $icon_value
+			&& function_exists( 'directorist_icon' )
+			&& ( $safe_for_wp_kses || $icon_value === $fallback_icon_value );
+
+		if ( $use_directorist_icon ) {
+			$icon_html = (string) directorist_icon( $icon_value, false );
+		}
+
+		if ( '' === trim( $icon_html ) && class_exists( Icons_Manager::class ) ) {
+			ob_start();
+			Icons_Manager::render_icon(
+				$icon_setting,
+				[
+					'aria-hidden' => 'true',
+				]
+			);
+			$icon_html = (string) ob_get_clean();
+		}
+
+		if ( '' === trim( $icon_html ) && '' !== $icon_value && function_exists( 'directorist_icon' ) ) {
+			$icon_html = (string) directorist_icon( $icon_value, false );
+		}
+
+		if ( '' === trim( $icon_html ) && '' !== $icon_value ) {
+			$icon_html = sprintf( '<i class="%s" aria-hidden="true"></i>', esc_attr( $icon_value ) );
+		}
+
+		if ( '' === trim( $icon_html ) ) {
+			return '';
+		}
+
+		$style = [];
+
+		if ( '' !== trim( $color ) ) {
+			$style[] = 'color:' . sanitize_text_field( trim( $color ) );
+		}
+
+		if ( '' !== trim( $size ) ) {
+			$style[] = 'font-size:' . sanitize_text_field( trim( $size ) );
+		}
+
+		if ( $spin ) {
+			$wrapper_class .= ' is-spinning';
+		}
+
+		if ( $safe_for_wp_kses && '' === trim( $icon_html ) && '' !== $icon_value ) {
+			return sprintf(
+				'<span class="%1$s"%2$s><i class="%3$s" aria-hidden="true"></i></span>',
+				esc_attr( $wrapper_class ),
+				! empty( $style ) ? ' style="' . esc_attr( implode( ';', $style ) . ';' ) . '"' : '',
+				esc_attr( $icon_value )
+			);
+		}
+
+		return sprintf(
+			'<span class="%1$s"%2$s>%3$s</span>',
+			esc_attr( $wrapper_class ),
+			! empty( $style ) ? ' style="' . esc_attr( implode( ';', $style ) . ';' ) . '"' : '',
+			$icon_html
+		);
+	}
+
+	/**
+	 * Normalize an icon size control value.
+	 *
+	 * @param mixed  $control_value Icon size control value.
+	 * @param string $default Default size.
+	 * @return string
+	 */
+	protected function normalize_icon_size_value( $control_value, string $default = '' ): string {
+		if ( is_array( $control_value ) && isset( $control_value['size'] ) && '' !== (string) $control_value['size'] ) {
+			$size = trim( (string) $control_value['size'] );
+			$unit = trim( (string) ( $control_value['unit'] ?? 'px' ) );
+
+			if ( is_numeric( $size ) ) {
+				return sanitize_text_field( $size . $unit );
 			}
 		}
 
-		return 'prev' === $direction ? '&lsaquo;' : '&rsaquo;';
+		if ( is_string( $control_value ) && '' !== trim( $control_value ) ) {
+			return sanitize_text_field( trim( $control_value ) );
+		}
+
+		return $default;
 	}
 }

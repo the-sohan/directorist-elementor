@@ -256,7 +256,7 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 			Group_Control_Typography::get_type(),
 			[
 				'name'     => 'header_toolbar_typography',
-				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item, {{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn, {{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item, {{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn, {{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle, {{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle',
 			]
 		);
 
@@ -277,6 +277,7 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'color: {{VALUE}};',
 				],
 			]
@@ -290,6 +291,7 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'background-color: {{VALUE}};',
 				],
 			]
@@ -303,6 +305,7 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'border-color: {{VALUE}};',
 				],
 			]
@@ -327,6 +330,8 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:hover' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:focus' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:hover' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:focus' => 'color: {{VALUE}};',
 				],
@@ -343,6 +348,8 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:hover' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:focus' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:hover' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:focus' => 'background-color: {{VALUE}};',
 				],
@@ -359,6 +366,8 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:hover' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:focus' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:hover' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:focus' => 'border-color: {{VALUE}};',
 				],
@@ -419,6 +428,7 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'selectors'  => [
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
@@ -433,6 +443,7 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'selectors'  => [
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
@@ -543,6 +554,9 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 		$this->with_active_loop_context(
 			function() use ( $settings, &$rendered ) {
 				$controller = $this->get_cloned_loop_controller();
+				$loop_context = $this->get_loop_context();
+				$utility_state = is_array( $loop_context['utility_state'] ?? null ) ? (array) $loop_context['utility_state'] : [];
+				$filters_mobile_floating = ! empty( $utility_state['filters_mobile_floating'] );
 
 				if ( ! $controller || ! method_exists( $controller, 'header_bar_template' ) ) {
 					return;
@@ -556,6 +570,16 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 
 				$controller->display_viewas_dropdown = 'yes' === (string) ( $settings['show_view_switcher'] ?? 'yes' );
 				$controller->display_sortby_dropdown = 'yes' === (string) ( $settings['enable_sorting'] ?? 'yes' );
+				$controller->has_filters_button      = false;
+				$controller->sidebar                 = 'no_sidebar';
+
+				if ( $filters_mobile_floating ) {
+					if ( $controller->display_viewas_dropdown ) {
+						$controller->sidebar = 'left_sidebar';
+					} else {
+						$controller->has_filters_button = true;
+					}
+				}
 
 				if ( $controller->display_viewas_dropdown ) {
 					$view_types = array_values(

@@ -4,6 +4,7 @@
 	const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
 	const pendingRequests = new Map();
 	const LOOP_FORM_SELECTOR = `${ LOOP_SELECTOR } form.directorist-search-form, ${ LOOP_SELECTOR } form.directorist-basic-search, ${ LOOP_SELECTOR } form.directorist-advanced-search, ${ LOOP_SELECTOR } form.directorist-advanced-filter__form`;
+	let infiniteScrollCheckScheduled = false;
 
 	function debounce( callback, delay ) {
 		let timeoutId = 0;
@@ -209,15 +210,6 @@
 
 		$pagination.toggleClass( 'is-loading', !! isLoading );
 
-		const $button = $pagination
-			.find( '.directorist-elementor-pagination__infinite-button' )
-			.first();
-
-		if ( $button.length ) {
-			$button.prop( 'disabled', !! isLoading );
-			$button.attr( 'aria-busy', isLoading ? 'true' : 'false' );
-		}
-
 		const $loadingTemplate = $pagination
 			.find( '.directorist-elementor-listings-pagination__loading-template' )
 			.first();
@@ -232,6 +224,73 @@
 		}
 
 		$loadingTemplate.attr( 'hidden', 'hidden' );
+	}
+
+	function getInfiniteAppendTarget( $loop ) {
+		return $loop.find( '.directorist-elementor-loop__cards' ).first();
+	}
+
+	function shouldAutoLoadInfinitePage( $loop ) {
+		if ( ! $loop.length || $loop.hasClass( 'directorist-elementor-loop--loading' ) ) {
+			return false;
+		}
+
+		const $pagination = $loop
+			.find( '.directorist-elementor-listings-pagination[data-pagination-mode="infinite_scroll"]' )
+			.first();
+
+		if ( ! $pagination.length || $pagination.hasClass( 'is-loading' ) ) {
+			return false;
+		}
+
+		if ( ! getInfiniteAppendTarget( $loop ).length ) {
+			return false;
+		}
+
+		return toInt( $loop.attr( 'data-current-page' ), 1 ) < toInt( $loop.attr( 'data-max-pages' ), 1 );
+	}
+
+	function handleInfiniteScroll() {
+		const scrollBottom = window.scrollY + window.innerHeight;
+
+		$( LOOP_SELECTOR ).each( function() {
+			const $loop = $( this );
+
+			if ( ! shouldAutoLoadInfinitePage( $loop ) ) {
+				return;
+			}
+
+			const $appendTarget = getInfiniteAppendTarget( $loop );
+
+			if ( ! $appendTarget.length ) {
+				return;
+			}
+
+			const targetBottom = $appendTarget.offset().top + $appendTarget.outerHeight();
+
+			if ( scrollBottom < targetBottom ) {
+				return;
+			}
+
+			requestLoopRender( $loop, {
+				appendMode: true,
+				requestVars: {
+					paged: Math.max( 1, toInt( $loop.attr( 'data-current-page' ), 1 ) + 1 ),
+				},
+			} );
+		} );
+	}
+
+	function scheduleInfiniteScrollCheck() {
+		if ( infiniteScrollCheckScheduled ) {
+			return;
+		}
+
+		infiniteScrollCheckScheduled = true;
+		( window.requestAnimationFrame || window.setTimeout )( function() {
+			infiniteScrollCheckScheduled = false;
+			handleInfiniteScroll();
+		}, 16 );
 	}
 
 	function buildState( $loop, overrides = {} ) {
@@ -310,6 +369,7 @@
 				window.dispatchEvent( new window.CustomEvent( 'directorist-instant-search-reloaded' ) );
 				window.dispatchEvent( new window.CustomEvent( 'directorist-reload-listings-map-archive' ) );
 				document.body.dispatchEvent( new window.CustomEvent( 'directorist-reload-select2-fields' ) );
+				scheduleInfiniteScrollCheck();
 
 				return;
 			}
@@ -319,6 +379,7 @@
 		window.dispatchEvent( new window.CustomEvent( 'directorist-instant-search-reloaded' ) );
 		window.dispatchEvent( new window.CustomEvent( 'directorist-reload-listings-map-archive' ) );
 		document.body.dispatchEvent( new window.CustomEvent( 'directorist-reload-select2-fields' ) );
+		scheduleInfiniteScrollCheck();
 	}
 
 	function setLoopLoadingState( $loop, isLoading ) {
@@ -714,13 +775,20 @@
 
 	window.addEventListener( 'resize', function() {
 		if ( isMobileViewport() ) {
+			scheduleInfiniteScrollCheck();
 			return;
 		}
 
 		closeAllFloatingFilters();
+		scheduleInfiniteScrollCheck();
 	} );
+
+	window.addEventListener( 'scroll', scheduleInfiniteScrollCheck, { passive: true } );
 
 	window.addEventListener( 'directorist-instant-search-reloaded', function() {
 		closeAllFloatingFilters();
+		scheduleInfiniteScrollCheck();
 	} );
+
+	window.setTimeout( scheduleInfiniteScrollCheck, 0 );
 } )( jQuery, window, document );

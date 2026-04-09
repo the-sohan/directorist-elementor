@@ -135,8 +135,57 @@ class LoopRenderService {
 				'directory_type_ids'         => array_values( array_map( 'absint', (array) ( $query_args['directory_type_ids'] ?? [] ) ) ),
 				'default_directory_type_id'  => (int) ( $runtime_state['active_directory'] ?? 0 ),
 				'editor_preview_mode'        => (string) ( $runtime_state['editor_preview_mode'] ?? '' ),
+				'utility_state'              => is_array( $runtime_state['utility_state'] ?? null ) ? (array) $runtime_state['utility_state'] : [],
 			]
 		);
+	}
+
+	/**
+	 * Extract loop utility state from a raw element tree.
+	 *
+	 * @param array<int,array<string,mixed>> $elements Raw element tree.
+	 * @return array<string,bool>
+	 */
+	public function extract_utility_state_from_elements( array $elements ): array {
+		$state = [
+			'filters_mobile_floating' => false,
+		];
+
+		$walk = static function( array $branch ) use ( &$walk, &$state ): void {
+			foreach ( $branch as $element ) {
+				if ( ! is_array( $element ) ) {
+					continue;
+				}
+
+				$widget_type = sanitize_key( (string) ( $element['widgetType'] ?? '' ) );
+
+				if ( 'directorist_listings_filters' === $widget_type ) {
+					$settings = is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
+
+					if ( 'yes' === (string) ( $settings['mobile_floating'] ?? '' ) ) {
+						$state['filters_mobile_floating'] = true;
+					}
+				}
+
+				if ( ! empty( $state['filters_mobile_floating'] ) ) {
+					return;
+				}
+
+				$children = is_array( $element['elements'] ?? null ) ? (array) $element['elements'] : [];
+
+				if ( ! empty( $children ) ) {
+					$walk( $children );
+				}
+
+				if ( ! empty( $state['filters_mobile_floating'] ) ) {
+					return;
+				}
+			}
+		};
+
+		$walk( $elements );
+
+		return $state;
 	}
 
 	/**

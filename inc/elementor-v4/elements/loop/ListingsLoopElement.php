@@ -557,6 +557,10 @@ class ListingsLoopElement extends Container {
 		$children         = array_values( $this->get_children() );
 		$has_composition  = $this->has_composition_children( $children );
 		$runtime_state    = $this->get_runtime_state( $settings, $instance_id );
+		$loop_raw_data    = $this->get_raw_data();
+		$runtime_state['utility_state'] = LoopRenderService::get_instance()->extract_utility_state_from_elements(
+			is_array( $loop_raw_data['elements'] ?? null ) ? (array) $loop_raw_data['elements'] : []
+		);
 
 		if ( ! $this->is_editor_context() ) {
 			$this->preload_loop_map_assets();

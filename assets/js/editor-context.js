@@ -3,6 +3,7 @@
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
+	const PAGINATION_WIDGET = 'directorist_listings_pagination';
 	const CATEGORY_OTHERS = 'directorist-others-fields';
 	const CATEGORY_PRESET = 'directorist-listing-card-preset-fields';
 	const DIRECTORIST_CATEGORIES = [
@@ -28,7 +29,7 @@
 			ancestor: LOOP_WIDGET,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
-		directorist_listings_pagination: {
+		[ PAGINATION_WIDGET ]: {
 			ancestor: LOOP_WIDGET,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
@@ -259,6 +260,18 @@
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
 		},
 	};
+	const PAGINATION_PANEL_SECTIONS = {
+		numbered: [
+			'section_pagination_previous_icon',
+			'section_pagination_next_icon',
+			'section_pagination_style_numbered',
+		],
+		infinite_scroll: [
+			'section_pagination_infinite',
+			'section_pagination_style_infinite',
+			'section_pagination_style_loading',
+		],
+	};
 
 	let rafId = null;
 	let didInit = false;
@@ -308,6 +321,21 @@
 			: null;
 	}
 
+	function getCurrentPanelPageView() {
+		if (
+			! window.elementor ||
+			'function' !== typeof window.elementor.getPanelView
+		) {
+			return null;
+		}
+
+		const panelView = window.elementor.getPanelView();
+
+		return panelView && 'function' === typeof panelView.getCurrentPageView
+			? panelView.getCurrentPageView()
+			: null;
+	}
+
 	function getCurrentDocumentType() {
 		if (
 			! window.elementor ||
@@ -354,6 +382,30 @@
 		}
 
 		return false;
+	}
+
+	function findAncestorWidgetContainer( container, widgetType ) {
+		let current = container;
+
+		while ( current ) {
+			if ( widgetType === getContainerType( current ) ) {
+				return current;
+			}
+
+			current = current.parent || null;
+		}
+
+		return null;
+	}
+
+	function getContainerSettingsModel( container ) {
+		if ( ! container || ! container.model || 'function' !== typeof container.model.get ) {
+			return null;
+		}
+
+		const settings = container.model.get( 'settings' );
+
+		return settings && 'function' === typeof settings.get ? settings : null;
 	}
 
 	function hasBlockedAncestor( container, widgetType ) {
@@ -440,6 +492,64 @@
 		return true;
 	}
 
+	function getPanelControlView( controlName ) {
+		const pageView = getCurrentPanelPageView();
+
+		if (
+			! pageView ||
+			! pageView.collection ||
+			'function' !== typeof pageView.collection.findWhere ||
+			! pageView.children ||
+			'function' !== typeof pageView.children.findByModelCid
+		) {
+			return null;
+		}
+
+		const controlModel = pageView.collection.findWhere( { name: controlName } );
+
+		return controlModel ? pageView.children.findByModelCid( controlModel.cid ) : null;
+	}
+
+	function setPanelControlVisibility( controlName, isVisible ) {
+		const controlView = getPanelControlView( controlName );
+
+		if ( ! controlView || ! controlView.$el || ! controlView.$el.length ) {
+			return;
+		}
+
+		const element = controlView.$el.get( 0 );
+
+		if ( element ) {
+			element.hidden = ! isVisible;
+			element.setAttribute( 'aria-hidden', isVisible ? 'false' : 'true' );
+		}
+
+		controlView.$el.toggleClass( HIDDEN_CLASS, ! isVisible );
+	}
+
+	function getSelectedPaginationMode( selectedContainer ) {
+		if ( ! selectedContainer || PAGINATION_WIDGET !== getContainerType( selectedContainer ) ) {
+			return '';
+		}
+
+		const loopContainer = findAncestorWidgetContainer( selectedContainer, LOOP_WIDGET );
+		const loopSettings = getContainerSettingsModel( loopContainer );
+		const paginationType = loopSettings ? String( loopSettings.get( 'pagination_type' ) || 'numbered' ) : 'numbered';
+
+		return 'infinite_scroll' === paginationType ? 'infinite_scroll' : 'numbered';
+	}
+
+	function applyPaginationPanelVisibility( selectedContainer ) {
+		const isPaginationWidget = selectedContainer && PAGINATION_WIDGET === getContainerType( selectedContainer );
+		const activeMode = getSelectedPaginationMode( selectedContainer );
+
+		Object.keys( PAGINATION_PANEL_SECTIONS ).forEach( ( mode ) => {
+			PAGINATION_PANEL_SECTIONS[ mode ].forEach( ( sectionName ) => {
+				setPanelControlVisibility( sectionName, ! isPaginationWidget || mode === activeMode );
+			} );
+		} );
+	}
+
 	function applyContextRules() {
 		try {
 			const selectedContainer = getSelectedContainer();
@@ -464,6 +574,7 @@
 					} );
 			} );
 			syncDirectoristCategoryVisibility( selectedContainer );
+			applyPaginationPanelVisibility( selectedContainer );
 			suppressDirectorySingleConditionsUi();
 		} catch ( error ) {
 			if ( window.console && 'function' === typeof window.console.warn ) {
