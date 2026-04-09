@@ -575,6 +575,7 @@ class ListingsFiltersWidget extends AbstractLoopUtilityWidget {
 				$classes = [
 					'directorist-elementor-listings-filters',
 					'directorist-elementor-listings-archive-filters',
+					'listing-with-sidebar__sidebar',
 				];
 
 				if ( 'yes' === (string) ( $settings['mobile_floating'] ?? '' ) ) {

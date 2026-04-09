@@ -3,6 +3,20 @@
 	const LOOP_SELECTOR = '.directorist-elementor-loop[data-dgbi-loop-id]';
 	const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
 	const pendingRequests = new Map();
+	const LOOP_FORM_SELECTOR = `${ LOOP_SELECTOR } form.directorist-search-form, ${ LOOP_SELECTOR } form.directorist-basic-search, ${ LOOP_SELECTOR } form.directorist-advanced-search, ${ LOOP_SELECTOR } form.directorist-advanced-filter__form`;
+
+	function debounce( callback, delay ) {
+		let timeoutId = 0;
+
+		return function( ...args ) {
+			const context = this;
+
+			window.clearTimeout( timeoutId );
+			timeoutId = window.setTimeout( function() {
+				callback.apply( context, args );
+			}, delay );
+		};
+	}
 
 	function toInt( value, fallback = 0 ) {
 		const parsed = parseInt( value, 10 );
@@ -162,6 +176,26 @@
 		document.querySelectorAll(
 			`${ LOOP_SELECTOR } .directorist-elementor-listings-filters.directorist-gbi-filters-mobile-floating.is-mobile-floating-open`
 		).forEach( closeFloatingFilter );
+	}
+
+	function isFormResetting( element ) {
+		const formElement = element instanceof window.Element ? element.closest( 'form' ) : null;
+
+		return !! ( formElement && 'true' === formElement.dataset.dgbiResetting );
+	}
+
+	function requestLoopFirstPage( element ) {
+		const $loop = getLoopRoot( element );
+
+		if ( ! $loop.length ) {
+			return;
+		}
+
+		requestLoopRender( $loop, {
+			requestVars: {
+				paged: 1,
+			},
+		} );
 	}
 
 	function setInfinitePaginationLoadingState( $loop, isLoading ) {
@@ -338,9 +372,12 @@
 	function resetLoopForm( $form ) {
 		const formElement = $form.get( 0 );
 
-		if ( formElement ) {
-			formElement.reset();
+		if ( ! formElement ) {
+			return;
 		}
+
+		formElement.dataset.dgbiResetting = 'true';
+		formElement.reset();
 
 		$form.find( 'select' ).each( function() {
 			if ( $( this ).data( 'select2' ) ) {
@@ -357,15 +394,19 @@
 
 		$form
 			.find( "input[type='hidden']" )
-			.not( "[name='directory_type']" )
+			.not( "[name='directory_type'], [name='radius-search-based-on']" )
 			.val( '' );
 
 		$form
 			.find( "input[type='checkbox'], input[type='radio']" )
 			.prop( 'checked', false );
+
+		window.setTimeout( function() {
+			delete formElement.dataset.dgbiResetting;
+		}, 0 );
 	}
 
-	$( document ).on( 'submit', `${ LOOP_SELECTOR } form.directorist-search-form, ${ LOOP_SELECTOR } form.directorist-advanced-filter__form`, function( event ) {
+	$( document ).on( 'submit', LOOP_FORM_SELECTOR, function( event ) {
 		event.preventDefault();
 		requestLoopRender( getLoopRoot( this ), {
 			requestVars: {
@@ -373,6 +414,112 @@
 			},
 		} );
 	} );
+
+	$( document ).on(
+		'keyup',
+		`${ LOOP_SELECTOR } .directorist-search-form input, ${ LOOP_SELECTOR } .directorist-basic-search input, ${ LOOP_SELECTOR } .directorist-advanced-search input, ${ LOOP_SELECTOR } .directorist-advanced-filter__form input`,
+		debounce( function( event ) {
+			if (
+				isFormResetting( this ) ||
+				$( event.target ).closest( '.directorist-custom-range-slider__value' ).length > 0 ||
+				( 'Enter' === event.key && '' === String( event.target.value || '' ).trim() )
+			) {
+				return;
+			}
+
+			event.preventDefault();
+			requestLoopFirstPage( this );
+		}, 250 )
+	);
+
+	$( document ).on(
+		'change',
+		`${ LOOP_SELECTOR } .directorist-search-form input[type='checkbox'], ${ LOOP_SELECTOR } .directorist-search-form input[type='radio'], ${ LOOP_SELECTOR } .directorist-search-form input[type='time'], ${ LOOP_SELECTOR } .directorist-search-form input[type='date'], ${ LOOP_SELECTOR } .directorist-search-form .directorist-custom-range-slider__wrap .directorist-custom-range-slider__range, ${ LOOP_SELECTOR } .directorist-search-form .directorist-search-location .location-name, ${ LOOP_SELECTOR } .directorist-basic-search input[type='checkbox'], ${ LOOP_SELECTOR } .directorist-basic-search input[type='radio'], ${ LOOP_SELECTOR } .directorist-basic-search input[type='time'], ${ LOOP_SELECTOR } .directorist-basic-search input[type='date'], ${ LOOP_SELECTOR } .directorist-basic-search .directorist-custom-range-slider__wrap .directorist-custom-range-slider__range, ${ LOOP_SELECTOR } .directorist-basic-search .directorist-search-location .location-name, ${ LOOP_SELECTOR } .directorist-advanced-search input[type='checkbox'], ${ LOOP_SELECTOR } .directorist-advanced-search input[type='radio'], ${ LOOP_SELECTOR } .directorist-advanced-search input[type='time'], ${ LOOP_SELECTOR } .directorist-advanced-search input[type='date'], ${ LOOP_SELECTOR } .directorist-advanced-search .directorist-custom-range-slider__wrap .directorist-custom-range-slider__range, ${ LOOP_SELECTOR } .directorist-advanced-search .directorist-search-location .location-name, ${ LOOP_SELECTOR } .directorist-advanced-filter__form input[type='checkbox'], ${ LOOP_SELECTOR } .directorist-advanced-filter__form input[type='radio'], ${ LOOP_SELECTOR } .directorist-advanced-filter__form input[type='time'], ${ LOOP_SELECTOR } .directorist-advanced-filter__form input[type='date'], ${ LOOP_SELECTOR } .directorist-advanced-filter__form .directorist-custom-range-slider__wrap .directorist-custom-range-slider__range, ${ LOOP_SELECTOR } .directorist-advanced-filter__form .directorist-search-location .location-name`,
+		debounce( function( event ) {
+			if ( isFormResetting( this ) ) {
+				return;
+			}
+
+			event.preventDefault();
+			requestLoopFirstPage( this );
+		}, 250 )
+	);
+
+	$( document ).on(
+		'change',
+		`${ LOOP_SELECTOR } .directorist-search-form .directorist-search-location, ${ LOOP_SELECTOR } .directorist-search-form .directorist-zipcode-search, ${ LOOP_SELECTOR } .directorist-basic-search .directorist-search-location, ${ LOOP_SELECTOR } .directorist-basic-search .directorist-zipcode-search, ${ LOOP_SELECTOR } .directorist-advanced-search .directorist-search-location, ${ LOOP_SELECTOR } .directorist-advanced-search .directorist-zipcode-search, ${ LOOP_SELECTOR } .directorist-advanced-filter__form .directorist-search-location, ${ LOOP_SELECTOR } .directorist-advanced-filter__form .directorist-zipcode-search`,
+		debounce( function( event ) {
+			if ( isFormResetting( this ) ) {
+				return;
+			}
+
+			if ( $( this ).hasClass( 'directorist-search-location' ) ) {
+				const $locationField = $( this ).find( "input[name='address']" );
+
+				if ( ! String( $locationField.val() || '' ).trim() ) {
+					return;
+				}
+			}
+
+			event.preventDefault();
+			requestLoopFirstPage( this );
+		}, 250 )
+	);
+
+	$( document ).on(
+		'change',
+		`${ LOOP_SELECTOR } .directorist-search-form select, ${ LOOP_SELECTOR } .directorist-basic-search select, ${ LOOP_SELECTOR } .directorist-advanced-search select, ${ LOOP_SELECTOR } .directorist-advanced-filter__form select`,
+		debounce( function( event ) {
+			if ( isFormResetting( this ) ) {
+				return;
+			}
+
+			event.preventDefault();
+			requestLoopFirstPage( this );
+		}, 250 )
+	);
+
+	window.addEventListener(
+		'directorist-color-changed',
+		debounce( function( event ) {
+			const input = event && event.detail ? event.detail.input : null;
+
+			if ( ! input || ! getLoopRoot( input ).length || isFormResetting( input ) ) {
+				return;
+			}
+
+			requestLoopFirstPage( input );
+		}, 250 )
+	);
+
+	$( document ).on(
+		'click',
+		`${ LOOP_SELECTOR } .directorist-search-form .directorist-filter-location-icon, ${ LOOP_SELECTOR } .directorist-basic-search .directorist-filter-location-icon, ${ LOOP_SELECTOR } .directorist-advanced-search .directorist-filter-location-icon, ${ LOOP_SELECTOR } .directorist-advanced-filter__form .directorist-filter-location-icon`,
+		debounce( function( event ) {
+			if ( isFormResetting( this ) ) {
+				return;
+			}
+
+			event.preventDefault();
+			requestLoopFirstPage( this );
+		}, 1000 )
+	);
+
+	$( document ).on(
+		'click',
+		`${ LOOP_SELECTOR } .directorist-search-form .directorist-search-field__btn--clear, ${ LOOP_SELECTOR } .directorist-basic-search .directorist-search-field__btn--clear, ${ LOOP_SELECTOR } .directorist-advanced-search .directorist-search-field__btn--clear, ${ LOOP_SELECTOR } .directorist-advanced-filter__form .directorist-search-field__btn--clear`,
+		function() {
+			const trigger = this;
+
+			if ( isFormResetting( trigger ) ) {
+				return;
+			}
+
+			window.setTimeout( function() {
+				requestLoopFirstPage( trigger );
+			}, 100 );
+		}
+	);
 
 	$( document ).on( 'click', `${ LOOP_SELECTOR } .directorist-type-nav__link`, function( event ) {
 		event.preventDefault();
@@ -478,6 +625,37 @@
 	} );
 
 	document.addEventListener( 'click', function( event ) {
+		const directoryTrigger = event.target.closest(
+			`${ LOOP_SELECTOR } .directorist-type-nav__link, ${ LOOP_SELECTOR } .search_listing_types`
+		);
+
+		if ( directoryTrigger ) {
+			const $link = $( directoryTrigger );
+			const $loop = getLoopRoot( directoryTrigger );
+			const activeDirectoryId = toInt( $link.attr( 'data-listing_type_id' ), 0 );
+			const directorySlug = String( $link.attr( 'data-listing_type' ) || '' );
+			const directoryType = directorySlug || extractUrlQueryValue( $link.attr( 'href' ), 'directory_type' );
+
+			event.preventDefault();
+			event.stopPropagation();
+
+			if ( 'function' === typeof event.stopImmediatePropagation ) {
+				event.stopImmediatePropagation();
+			}
+
+			resetLoopFormsForDirectoryChange( $loop, directoryType || 'all' );
+
+			requestLoopRender( $loop, {
+				activeDirectoryId,
+				requestVars: {
+					directory_type: directoryType || 'all',
+					paged: 1,
+				},
+			} );
+
+			return;
+		}
+
 		const openTrigger = event.target.closest(
 			`${ LOOP_SELECTOR } .directorist-filter-btn, ${ LOOP_SELECTOR } .directorist-archive-sidebar-toggle`
 		);
