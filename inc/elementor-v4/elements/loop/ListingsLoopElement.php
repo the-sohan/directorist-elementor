@@ -508,7 +508,7 @@ class ListingsLoopElement extends Container {
 		parent::add_render_attributes();
 
 		$settings         = $this->get_settings_for_display();
-		$instance_id      = InstanceState::get_instance()->normalize_instance_id( 'dgbi-loop-' . $this->get_id() );
+		$instance_id      = InstanceState::get_instance()->normalize_instance_id( 'direl-loop-' . $this->get_id() );
 		$runtime_state    = $this->get_runtime_state( $settings, $instance_id );
 		$query_args       = is_array( $runtime_state['query_args'] ?? null ) ? (array) $runtime_state['query_args'] : [];
 		$active_directory = (int) ( $runtime_state['active_directory'] ?? 0 );
@@ -533,15 +533,15 @@ class ListingsLoopElement extends Container {
 					(int) ( $query_args['columns'] ?? 0 )
 				),
 				'data-atts'           => ! empty( $data_atts ) ? wp_json_encode( $data_atts ) : null,
-				'data-dgbi-view'      => $active_view,
-				'data-dgbi-directory' => (string) $active_directory,
-				'data-dgbi-loop-id'   => (string) $this->get_id(),
-				'data-dgbi-post-id'   => (string) get_the_ID(),
+				'data-direl-view'      => $active_view,
+				'data-direl-directory' => (string) $active_directory,
+				'data-direl-loop-id'   => (string) $this->get_id(),
+				'data-direl-post-id'   => (string) get_the_ID(),
 				'data-pagination-type'=> (string) ( $query_args['pagination_type'] ?? 'numbered' ),
 				'data-listings-count' => (string) count( $listing_ids ),
 				'data-current-page'   => (string) (int) ( $runtime_state['current_page'] ?? 1 ),
 				'data-max-pages'      => (string) (int) ( $runtime_state['max_pages'] ?? 1 ),
-				'data-dgbi-instance'  => $instance_id,
+				'data-direl-instance'  => $instance_id,
 			]
 		);
 	}
@@ -552,7 +552,7 @@ class ListingsLoopElement extends Container {
 	 * @return void
 	 */
 	protected function print_content() {
-		$instance_id      = InstanceState::get_instance()->normalize_instance_id( 'dgbi-loop-' . $this->get_id() );
+		$instance_id      = InstanceState::get_instance()->normalize_instance_id( 'direl-loop-' . $this->get_id() );
 		$settings         = $this->get_settings_for_display();
 		$children         = array_values( $this->get_children() );
 		$has_composition  = $this->has_composition_children( $children );
@@ -701,7 +701,7 @@ class ListingsLoopElement extends Container {
 			<div class="directorist-elementor-loop__scope" role="group" aria-label="<?php echo esc_attr__( 'Listing branch scope', 'directorist-elementor' ); ?>">
 				<div class="directorist-elementor-loop__directory-tabs">
 					<# _.each( directoryTabs, function( tab ) { #>
-						<button type="button" class="directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--directory {{ tab.id === activeDirectoryId ? 'is-active' : '' }}" data-dgbi-loop-directory="{{ tab.id }}">{{{ tab.label }}}</button>
+						<button type="button" class="directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--directory {{ tab.id === activeDirectoryId ? 'is-active' : '' }}" data-direl-loop-directory="{{ tab.id }}">{{{ tab.label }}}</button>
 					<# } ); #>
 				</div>
 				<div class="directorist-elementor-loop__view-tabs">
@@ -709,7 +709,7 @@ class ListingsLoopElement extends Container {
 						<button
 							type="button"
 							class="directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--view {{ viewType === previewView ? 'is-active' : '' }}"
-							data-dgbi-loop-view="{{ viewType }}"
+							data-direl-loop-view="{{ viewType }}"
 							aria-label="{{ viewLabels[ viewType ] || viewType }}"
 							title="{{ viewLabels[ viewType ] || viewType }}"
 						>

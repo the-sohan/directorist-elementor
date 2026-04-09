@@ -146,7 +146,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		);
 
 		$this->add_control(
-			'_dgbi_show_branch_manager',
+			'_direl_show_branch_manager',
 			[
 				'type'    => Controls_Manager::HIDDEN,
 				'default' => '',
@@ -169,7 +169,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			[
 				'label'     => __( 'Manage Branches', 'directorist-elementor' ),
 				'condition' => [
-					'_dgbi_show_branch_manager' => 'yes',
+					'_direl_show_branch_manager' => 'yes',
 				],
 			]
 		);
@@ -325,7 +325,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		$selected_idx              = isset( $selected['_index'] ) ? (int) $selected['_index'] : 0;
 		$active_view               = (string) ( $selected['_view'] ?? EditorContext::get_instance()->resolve_preview_view_type( $settings ) );
 		$active_dir                = (int) ( $selected['_directory_type_id'] ?? EditorContext::get_instance()->resolve_preview_directory_type_id( $settings ) );
-		$instance_id               = InstanceState::get_instance()->normalize_instance_id( 'dgbi-card-template-' . $this->get_id() );
+		$instance_id               = InstanceState::get_instance()->normalize_instance_id( 'direl-card-template-' . $this->get_id() );
 		$attributes                = InstanceState::get_instance()->build_widget_root_attributes(
 			$instance_id,
 			'listing-card-template',
@@ -334,9 +334,9 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 					'directorist-elementor-card-template',
 					'directorist-elementor-card-template--' . sanitize_html_class( $active_view ),
 				],
-				'data-dgbi-branch'    => (string) ( $selected['branch_key'] ?? '' ),
-				'data-dgbi-view'      => $active_view,
-				'data-dgbi-directory' => (string) $active_dir,
+				'data-direl-branch'    => (string) ( $selected['branch_key'] ?? '' ),
+				'data-direl-view'      => $active_view,
+				'data-direl-directory' => (string) $active_dir,
 			]
 		);
 
@@ -367,7 +367,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		$active_view         = (string) ( $selected['_view'] ?? EditorContext::get_instance()->resolve_preview_view_type( $settings ) );
 		$active_directory_id = (int) ( $selected['_directory_type_id'] ?? EditorContext::get_instance()->resolve_preview_directory_type_id( $settings ) );
 		$preview_listing_ids = $this->resolve_editor_preview_listing_ids( $loop_context, $active_directory_id, $active_view );
-		$instance_id         = InstanceState::get_instance()->normalize_instance_id( 'dgbi-card-template-' . $this->get_id() );
+		$instance_id         = InstanceState::get_instance()->normalize_instance_id( 'direl-card-template-' . $this->get_id() );
 		$attributes          = InstanceState::get_instance()->build_widget_root_attributes(
 			$instance_id,
 			'listing-card-template',
@@ -378,9 +378,9 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 					'directorist-elementor-card-template--preview',
 					'directorist-elementor-card-template--' . sanitize_html_class( $active_view ),
 				],
-				'data-dgbi-view'           => $active_view,
-				'data-dgbi-active-branch'  => (string) ( $selected['_index'] ?? 0 ),
-				'data-dgbi-active-branch-id' => (string) ( $selected['branch_key'] ?? '' ),
+				'data-direl-view'           => $active_view,
+				'data-direl-active-branch'  => (string) ( $selected['_index'] ?? 0 ),
+				'data-direl-active-branch-id' => (string) ( $selected['branch_key'] ?? '' ),
 			]
 		);
 
@@ -444,7 +444,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		$active_branch_title  = $this->get_branch_display_title( $selected );
 		$preview_listing_id   = $this->resolve_editor_preview_listing_id( $settings, $loop_context );
 		$preview_directory_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $preview_listing_id );
-		$instance_id          = InstanceState::get_instance()->normalize_instance_id( 'dgbi-card-template-' . $this->get_id() );
+		$instance_id          = InstanceState::get_instance()->normalize_instance_id( 'direl-card-template-' . $this->get_id() );
 		$attributes           = InstanceState::get_instance()->build_widget_root_attributes(
 			$instance_id,
 			'listing-card-template',
@@ -454,9 +454,9 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 					'directorist-elementor-card-template--editor',
 					'directorist-elementor-card-template--' . sanitize_html_class( $active_view ),
 				],
-				'data-dgbi-view'             => $active_view,
-				'data-dgbi-active-branch'    => (string) $selected_idx,
-				'data-dgbi-active-branch-id' => (string) ( $selected['branch_key'] ?? '' ),
+				'data-direl-view'             => $active_view,
+				'data-direl-active-branch'    => (string) $selected_idx,
+				'data-direl-active-branch-id' => (string) ( $selected['branch_key'] ?? '' ),
 			]
 		);
 
@@ -534,7 +534,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		}
 
 		printf(
-			'<div class="%1$s" data-dgbi-branch-index="%2$d" data-dgbi-branch-view="%3$s" data-dgbi-branch-directory="%4$d" data-dgbi-branch-title="%5$s" data-dgbi-branch-active="%6$s">',
+			'<div class="%1$s" data-direl-branch-index="%2$d" data-direl-branch-view="%3$s" data-direl-branch-directory="%4$d" data-direl-branch-title="%5$s" data-direl-branch-active="%6$s">',
 			esc_attr( implode( ' ', $branch_classes ) ),
 			(int) $index,
 			esc_attr( $view_type ),
@@ -582,9 +582,9 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		$selected_idx = isset( $selected['_index'] ) ? (int) $selected['_index'] : 0;
 		$attributes   = [
 			'class'               => 'directorist-elementor-card-template__content',
-			'data-dgbi-branch'    => (string) ( $selected['branch_key'] ?? '' ),
-			'data-dgbi-view'      => (string) ( $selected['_view'] ?? 'grid' ),
-			'data-dgbi-directory' => (string) ( $selected['_directory_type_id'] ?? 0 ),
+			'data-direl-branch'    => (string) ( $selected['branch_key'] ?? '' ),
+			'data-direl-view'      => (string) ( $selected['_view'] ?? 'grid' ),
+			'data-direl-directory' => (string) ( $selected['_directory_type_id'] ?? 0 ),
 		];
 		$selected_child = $children[ $selected_idx ] ?? null;
 		$selected_raw   = $this->get_selected_child_raw_data( $selected );
@@ -1227,10 +1227,10 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 
 		view.addRenderAttribute( branchKey, {
 			'class': [ 'directorist-elementor-card-template__branch' ],
-			'data-dgbi-branch-index': branchIndex,
-			'data-dgbi-branch-view': branchView,
-			'data-dgbi-branch-directory': branchDirectoryId,
-			'data-dgbi-branch-title': branchMetaLabel,
+			'data-direl-branch-index': branchIndex,
+			'data-direl-branch-view': branchView,
+			'data-direl-branch-directory': branchDirectoryId,
+			'data-direl-branch-title': branchMetaLabel,
 		}, null, true );
 		#>
 		<div {{{ view.getRenderAttributeString( branchKey ) }}}>
@@ -1267,7 +1267,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			activeBranchIndex = -1 !== exactMatchIndex ? exactMatchIndex : 0;
 		}
 		#>
-		<div class="directorist-elementor-card-template directorist-elementor-card-template--editor directorist-elementor-card-template--{{ previewView }}" data-dgbi-active-branch="{{ activeBranchIndex }}">
+		<div class="directorist-elementor-card-template directorist-elementor-card-template--editor directorist-elementor-card-template--{{ previewView }}" data-direl-active-branch="{{ activeBranchIndex }}">
 			<div class="directorist-elementor-card-template__preview-surface">
 				<div class="directorist-elementor-placeholder directorist-elementor-card-template__preview-loading">
 					<p class="directorist-elementor-placeholder__title"><?php echo esc_html__( 'Loading Preview', 'directorist-elementor' ); ?></p>
@@ -1285,11 +1285,11 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 
 						view.addRenderAttribute( branchKey, {
 							'class': [ 'directorist-elementor-card-template__branch', index === activeBranchIndex ? 'is-active' : 'is-inactive' ],
-							'data-dgbi-branch-index': index,
-							'data-dgbi-branch-view': branchView,
-							'data-dgbi-branch-directory': branchDirectoryId,
-							'data-dgbi-branch-active': index === activeBranchIndex ? 'true' : 'false',
-							'data-dgbi-branch-title': branchMetaLabel,
+							'data-direl-branch-index': index,
+							'data-direl-branch-view': branchView,
+							'data-direl-branch-directory': branchDirectoryId,
+							'data-direl-branch-active': index === activeBranchIndex ? 'true' : 'false',
+							'data-direl-branch-title': branchMetaLabel,
 						} );
 					#>
 						<div {{{ view.getRenderAttributeString( branchKey ) }}}>

@@ -939,7 +939,7 @@
 		if ( $cardNavigatorElement.length ) {
 			$cardNavigatorElement
 				.addClass( 'directorist-elementor-navigator-card-template' )
-				.attr( 'data-dgbi-active-branch', String( activeBranchIndex ) );
+				.attr( 'data-direl-active-branch', String( activeBranchIndex ) );
 		}
 
 		branches.forEach( ( branch, index ) => {
@@ -1453,8 +1453,8 @@
 			: String( activeBranch?._view || activeBranch?.view_type || 'grid' );
 		const $root = view.$el;
 
-		$root.attr( 'data-dgbi-active-branch', String( activeBranchIndex ) );
-		$root.attr( 'data-dgbi-active-branch-title', activeScopeTitle );
+		$root.attr( 'data-direl-active-branch', String( activeBranchIndex ) );
+		$root.attr( 'data-direl-active-branch-title', activeScopeTitle );
 
 		$root
 			.find( '.directorist-elementor-card-template__branch' )
@@ -1468,8 +1468,8 @@
 				$( this )
 					.toggleClass( 'is-active', isActive )
 					.toggleClass( 'is-inactive', ! isActive )
-					.attr( 'data-dgbi-branch-active', isActive ? 'true' : 'false' )
-					.attr( 'data-dgbi-branch-title', branchTitle )
+					.attr( 'data-direl-branch-active', isActive ? 'true' : 'false' )
+					.attr( 'data-direl-branch-title', branchTitle )
 					.find( '.directorist-elementor-card-template__branch-meta' )
 					.text( branchTitle );
 			} );
@@ -1549,7 +1549,7 @@
 			return;
 		}
 
-		$previewSurface.attr( 'data-dgbi-preview-state', 'loading' );
+		$previewSurface.attr( 'data-direl-preview-state', 'loading' );
 
 		sendPreviewRequest(
 			`card:${ container.id || '' }`,
@@ -1564,11 +1564,11 @@
 			}
 
 			$previewSurface
-				.attr( 'data-dgbi-preview-state', 'ready' )
+				.attr( 'data-direl-preview-state', 'ready' )
 				.html( response.data.html || '' );
 		} ).fail( function() {
 			$previewSurface
-				.attr( 'data-dgbi-preview-state', 'error' )
+				.attr( 'data-direl-preview-state', 'error' )
 				.html(
 					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The active card preview could not be rendered for the current loop scope.</p></div>'
 				);
@@ -1601,7 +1601,7 @@
 			return;
 		}
 
-		$previewSurface.attr( 'data-dgbi-preview-state', 'loading' );
+		$previewSurface.attr( 'data-direl-preview-state', 'loading' );
 
 		sendPreviewRequest(
 			`related:${ container.id || '' }`,
@@ -1615,11 +1615,11 @@
 			}
 
 			$previewSurface
-				.attr( 'data-dgbi-preview-state', 'ready' )
+				.attr( 'data-direl-preview-state', 'ready' )
 				.html( response.data.html || '' );
 		} ).fail( function() {
 			$previewSurface
-				.attr( 'data-dgbi-preview-state', 'error' )
+				.attr( 'data-direl-preview-state', 'error' )
 				.html(
 					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The related listings preview could not be rendered for the current single listing context.</p></div>'
 				);
@@ -1689,21 +1689,21 @@
 		const $root = view.$el;
 
 		$root
-			.attr( 'data-dgbi-active-directory', activeDirectoryId )
-			.attr( 'data-dgbi-active-view', activeView );
+			.attr( 'data-direl-active-directory', activeDirectoryId )
+			.attr( 'data-direl-active-view', activeView );
 
 		$root
-			.find( '[data-dgbi-loop-directory]' )
+			.find( '[data-direl-loop-directory]' )
 			.each( function() {
-				const isActive = String( $( this ).attr( 'data-dgbi-loop-directory' ) || '' ) === activeDirectoryId;
+				const isActive = String( $( this ).attr( 'data-direl-loop-directory' ) || '' ) === activeDirectoryId;
 
 				$( this ).toggleClass( 'is-active', isActive );
 			} );
 
 		$root
-			.find( '[data-dgbi-loop-view]' )
+			.find( '[data-direl-loop-view]' )
 			.each( function() {
-				const isActive = String( $( this ).attr( 'data-dgbi-loop-view' ) || '' ) === activeView;
+				const isActive = String( $( this ).attr( 'data-direl-loop-view' ) || '' ) === activeView;
 
 				$( this ).toggleClass( 'is-active', isActive );
 			} );
@@ -2218,7 +2218,7 @@
 				setSettingValue(
 					this.getContainer(),
 					'active_directory_type_id',
-					String( $( event.currentTarget ).attr( 'data-dgbi-loop-directory' ) || '0' )
+					String( $( event.currentTarget ).attr( 'data-direl-loop-directory' ) || '0' )
 				);
 			},
 
@@ -2226,7 +2226,7 @@
 				event.preventDefault();
 				event.stopPropagation();
 
-				const nextView = String( $( event.currentTarget ).attr( 'data-dgbi-loop-view' ) || 'grid' );
+				const nextView = String( $( event.currentTarget ).attr( 'data-direl-loop-view' ) || 'grid' );
 
 				setSettingValue(
 					this.getContainer(),

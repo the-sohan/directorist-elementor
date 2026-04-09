@@ -1,6 +1,6 @@
 ( function( $, window, document ) {
 	const config = window.directoristElementorV4Frontend || {};
-	const LOOP_SELECTOR = '.directorist-elementor-loop[data-dgbi-loop-id]';
+	const LOOP_SELECTOR = '.directorist-elementor-loop[data-direl-loop-id]';
 	const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
 	const pendingRequests = new Map();
 	const LOOP_FORM_SELECTOR = `${ LOOP_SELECTOR } form.directorist-search-form, ${ LOOP_SELECTOR } form.directorist-basic-search, ${ LOOP_SELECTOR } form.directorist-advanced-search, ${ LOOP_SELECTOR } form.directorist-advanced-filter__form`;
@@ -181,7 +181,7 @@
 	function isFormResetting( element ) {
 		const formElement = element instanceof window.Element ? element.closest( 'form' ) : null;
 
-		return !! ( formElement && 'true' === formElement.dataset.dgbiResetting );
+		return !! ( formElement && 'true' === formElement.dataset.direlResetting );
 	}
 
 	function requestLoopFirstPage( element ) {
@@ -237,7 +237,7 @@
 	function buildState( $loop, overrides = {} ) {
 		const requestVars = Object.assign( {}, collectLoopRequestVars( $loop ), overrides.requestVars || {} );
 		const activeView = String(
-			overrides.activeView || $loop.attr( 'data-dgbi-view' ) || 'grid'
+			overrides.activeView || $loop.attr( 'data-direl-view' ) || 'grid'
 		);
 		const currentSort = normalizeRequestScalarValue(
 			overrides.sort || requestVars.sort || resolveCurrentSortValue( $loop )
@@ -256,7 +256,7 @@
 		return {
 			requestVars,
 			activeDirectoryId: toInt(
-				overrides.activeDirectoryId !== undefined ? overrides.activeDirectoryId : $loop.attr( 'data-dgbi-directory' ),
+				overrides.activeDirectoryId !== undefined ? overrides.activeDirectoryId : $loop.attr( 'data-direl-directory' ),
 				0
 			),
 			activeView,
@@ -265,7 +265,7 @@
 	}
 
 	function applyLoopAttributes( $currentLoop, $newLoop ) {
-		[ 'class', 'style', 'data-atts', 'data-dgbi-view', 'data-dgbi-directory', 'data-pagination-type', 'data-listings-count', 'data-current-page', 'data-max-pages', 'data-dgbi-instance', 'data-dgbi-post-id' ].forEach( function( attributeName ) {
+		[ 'class', 'style', 'data-atts', 'data-direl-view', 'data-direl-directory', 'data-pagination-type', 'data-listings-count', 'data-current-page', 'data-max-pages', 'data-direl-instance', 'data-direl-post-id' ].forEach( function( attributeName ) {
 			const attributeValue = $newLoop.attr( attributeName );
 
 			if ( undefined === attributeValue ) {
@@ -330,10 +330,10 @@
 			return;
 		}
 
-		const loopId = String( $loop.attr( 'data-dgbi-loop-id' ) || '' );
+		const loopId = String( $loop.attr( 'data-direl-loop-id' ) || '' );
 		const state = buildState( $loop, overrides );
 		const payload = {
-			postId: toInt( $loop.attr( 'data-dgbi-post-id' ) || config.currentPostId, 0 ),
+			postId: toInt( $loop.attr( 'data-direl-post-id' ) || config.currentPostId, 0 ),
 			loopId,
 			state,
 		};
@@ -376,7 +376,7 @@
 			return;
 		}
 
-		formElement.dataset.dgbiResetting = 'true';
+		formElement.dataset.direlResetting = 'true';
 		formElement.reset();
 
 		$form.find( 'select' ).each( function() {
@@ -402,7 +402,7 @@
 			.prop( 'checked', false );
 
 		window.setTimeout( function() {
-			delete formElement.dataset.dgbiResetting;
+			delete formElement.dataset.direlResetting;
 		}, 0 );
 	}
 

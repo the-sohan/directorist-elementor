@@ -21,7 +21,7 @@ class InstanceState {
 	public function normalize_instance_id( string $instance_id ): string {
 		$normalized = sanitize_key( $instance_id );
 
-		return '' !== $normalized ? $normalized : sanitize_key( wp_unique_id( 'dgbi-' ) );
+		return '' !== $normalized ? $normalized : sanitize_key( wp_unique_id( 'direl-' ) );
 	}
 
 	/**
@@ -47,9 +47,9 @@ class InstanceState {
 
 		return array_merge(
 			[
-				'data-dgbi-instance' => $instance_id,
-				'data-dgbi-widget'   => sanitize_key( $widget_slug ),
-				'data-dgbi-hash'     => $this->build_hash( $instance_id ),
+				'data-direl-instance' => $instance_id,
+				'data-direl-widget'   => sanitize_key( $widget_slug ),
+				'data-direl-hash'     => $this->build_hash( $instance_id ),
 			],
 			$extra_attributes
 		);

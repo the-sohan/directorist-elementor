@@ -42,7 +42,7 @@ class EditorPreviewController {
 		$loop_payload  = is_array( $payload['loop'] ?? null ) ? (array) $payload['loop'] : [];
 		$loop_settings = is_array( $loop_payload['settings'] ?? null ) ? (array) $loop_payload['settings'] : [];
 		$instance_id   = InstanceState::get_instance()->normalize_instance_id(
-			'dgbi-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
+			'direl-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
 		);
 
 		$session = $this->begin_editor_render_session( absint( $payload['editor_post_id'] ?? 0 ) );
@@ -86,7 +86,7 @@ class EditorPreviewController {
 		$card_payload  = is_array( $payload['card'] ?? null ) ? (array) $payload['card'] : [];
 		$loop_settings = is_array( $loop_payload['settings'] ?? null ) ? (array) $loop_payload['settings'] : [];
 		$instance_id   = InstanceState::get_instance()->normalize_instance_id(
-			'dgbi-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
+			'direl-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
 		);
 		$session       = $this->begin_editor_render_session( absint( $payload['editor_post_id'] ?? 0 ) );
 		$has_loop      = ! empty( $loop_settings );
@@ -147,7 +147,7 @@ class EditorPreviewController {
 		$widget_payload = is_array( $payload['widget'] ?? null ) ? (array) $payload['widget'] : [];
 		$loop_settings = is_array( $loop_payload['settings'] ?? null ) ? (array) $loop_payload['settings'] : [];
 		$instance_id   = InstanceState::get_instance()->normalize_instance_id(
-			'dgbi-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
+			'direl-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
 		);
 		$session       = $this->begin_editor_render_session( absint( $payload['editor_post_id'] ?? 0 ) );
 		$has_loop      = ! empty( $loop_settings );

@@ -295,7 +295,7 @@ class LoopRenderService {
 						<button
 							type="button"
 							class="directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--directory <?php echo (int) $tab['id'] === $active_directory ? 'is-active' : ''; ?>"
-							data-dgbi-loop-directory="<?php echo esc_attr( (string) $tab['id'] ); ?>"
+							data-direl-loop-directory="<?php echo esc_attr( (string) $tab['id'] ); ?>"
 						><?php echo esc_html( (string) $tab['label'] ); ?></button>
 					<?php endforeach; ?>
 				</div>
@@ -305,7 +305,7 @@ class LoopRenderService {
 					<button
 						type="button"
 						class="directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--view <?php echo $view_key === $active_view ? 'is-active' : ''; ?>"
-						data-dgbi-loop-view="<?php echo esc_attr( $view_key ); ?>"
+						data-direl-loop-view="<?php echo esc_attr( $view_key ); ?>"
 						aria-label="<?php echo esc_attr( $view_label ); ?>"
 						title="<?php echo esc_attr( $view_label ); ?>"
 					><i class="<?php echo esc_attr( $view_icons[ $view_key ] ?? '' ); ?>" aria-hidden="true"></i></button>
@@ -331,7 +331,7 @@ class LoopRenderService {
 		$gap     = max( 0, absint( $settings['card_gap'] ?? 20 ) );
 
 		return sprintf(
-			'--dgbi-loop-columns:%1$d;--dgbi-loop-gap:%2$dpx;',
+			'--direl-loop-columns:%1$d;--direl-loop-gap:%2$dpx;',
 			$columns,
 			$gap
 		);

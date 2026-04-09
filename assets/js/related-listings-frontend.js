@@ -257,9 +257,9 @@
     btn.setAttribute("aria-current", "page");
 
     // Show/hide card groups.
-    var items = section.querySelectorAll("[data-dgbi-related-page]");
+    var items = section.querySelectorAll("[data-direl-related-page]");
     for (var j = 0; j < items.length; j++) {
-      var itemPage = parseInt(items[j].getAttribute("data-dgbi-related-page"), 10);
+      var itemPage = parseInt(items[j].getAttribute("data-direl-related-page"), 10);
       items[j].style.display = itemPage === page ? "" : "none";
     }
   }

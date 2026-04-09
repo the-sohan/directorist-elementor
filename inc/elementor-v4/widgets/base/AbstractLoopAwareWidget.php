@@ -141,7 +141,7 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 
 		$loop_settings = is_array( $loop_element['settings'] ?? null ) ? (array) $loop_element['settings'] : [];
 		$instance_id   = InstanceState::get_instance()->normalize_instance_id(
-			'dgbi-loop-' . sanitize_key( (string) ( $loop_element['id'] ?? 'preview' ) )
+			'direl-loop-' . sanitize_key( (string) ( $loop_element['id'] ?? 'preview' ) )
 		);
 		$runtime_state = LoopRenderService::get_instance()->build_runtime_state(
 			$loop_settings,

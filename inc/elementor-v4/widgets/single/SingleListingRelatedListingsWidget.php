@@ -701,7 +701,7 @@ class SingleListingRelatedListingsWidget extends AbstractDirectoristNestedWidget
 
 		$columns     = max( 1, min( 4, absint( $section_data['similar_listings_number_of_columns'] ?? 3 ) ) );
 		$title       = sanitize_text_field( (string) ( $section_data['label'] ?? __( 'Related Listings', 'directorist-elementor' ) ) );
-		$instance_id = InstanceState::get_instance()->normalize_instance_id( 'dgbi-related-listings-' . $this->get_id() );
+		$instance_id = InstanceState::get_instance()->normalize_instance_id( 'direl-related-listings-' . $this->get_id() );
 
 		$section_classes = [
 			'directorist-related-listing',
@@ -715,8 +715,8 @@ class SingleListingRelatedListingsWidget extends AbstractDirectoristNestedWidget
 			'related-listings',
 			[
 				'class'                   => $section_classes,
-				'style'                   => '--dgbi-related-columns:' . $columns . ';',
-				'data-dgbi-related-count' => (string) count( $related_ids ),
+				'style'                    => '--direl-related-columns:' . $columns . ';',
+				'data-direl-related-count' => (string) count( $related_ids ),
 			]
 		);
 
@@ -816,7 +816,7 @@ class SingleListingRelatedListingsWidget extends AbstractDirectoristNestedWidget
 
 			try {
 				echo '<div class="swiper-slide"><div class="directorist-gbi-related-card">';
-				echo '<article class="directorist-elementor-related-listings__preview-item" data-dgbi-related-listing-id="' . esc_attr( (string) $related_listing_id ) . '">';
+				echo '<article class="directorist-elementor-related-listings__preview-item" data-direl-related-listing-id="' . esc_attr( (string) $related_listing_id ) . '">';
 				$this->render_related_listing_card( $children, $related_listing_id );
 				echo '</article>';
 				echo '</div></div>';
@@ -862,13 +862,13 @@ class SingleListingRelatedListingsWidget extends AbstractDirectoristNestedWidget
 
 			try {
 				printf(
-					'<div class="directorist-col-%1$d directorist-col-sm-6 directorist-col-12" data-dgbi-related-page="%2$d"%3$s>',
+					'<div class="directorist-col-%1$d directorist-col-sm-6 directorist-col-12" data-direl-related-page="%2$d"%3$s>',
 					$col_span,
 					$page,
 					$hidden
 				);
 				echo '<div class="directorist-gbi-related-card">';
-				echo '<article class="directorist-elementor-related-listings__preview-item" data-dgbi-related-listing-id="' . esc_attr( (string) $related_listing_id ) . '">';
+				echo '<article class="directorist-elementor-related-listings__preview-item" data-direl-related-listing-id="' . esc_attr( (string) $related_listing_id ) . '">';
 				$this->render_related_listing_card( $children, $related_listing_id );
 				echo '</article>';
 				echo '</div></div>';
@@ -914,7 +914,7 @@ class SingleListingRelatedListingsWidget extends AbstractDirectoristNestedWidget
 
 			try {
 				printf(
-					'<article class="directorist-elementor-related-listings__preview-item" data-dgbi-related-listing-id="%d">',
+					'<article class="directorist-elementor-related-listings__preview-item" data-direl-related-listing-id="%d">',
 					$related_listing_id
 				);
 				$this->render_related_listing_card( $children, $related_listing_id );
