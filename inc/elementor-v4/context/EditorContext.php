@@ -75,7 +75,10 @@ class EditorContext {
 	 * @return string
 	 */
 	public function resolve_preview_view_type( array $settings ): string {
-		$view_type = sanitize_key( (string) ( $settings['active_view_type'] ?? $settings['view_type'] ?? 'grid' ) );
+		$active_view_type = sanitize_key( (string) ( $settings['active_view_type'] ?? '' ) );
+		$view_type        = in_array( $active_view_type, [ 'grid', 'list', 'map' ], true )
+			? $active_view_type
+			: sanitize_key( (string) ( $settings['view_type'] ?? 'grid' ) );
 
 		return in_array( $view_type, [ 'grid', 'list', 'map' ], true ) ? $view_type : 'grid';
 	}

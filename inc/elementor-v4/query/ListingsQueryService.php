@@ -15,6 +15,20 @@ class ListingsQueryService {
 	use Singleton;
 
 	/**
+	 * Allowed order by values.
+	 *
+	 * @var array<int,string>
+	 */
+	protected array $allowed_orderby_values = [ 'title', 'date', 'rand', 'price' ];
+
+	/**
+	 * Allowed pagination types.
+	 *
+	 * @var array<int,string>
+	 */
+	protected array $allowed_pagination_types = [ 'numbered', 'infinite_scroll' ];
+
+	/**
 	 * Build preview listing ids from widget settings.
 	 *
 	 * @param array<string,mixed> $settings Widget settings.
@@ -40,7 +54,7 @@ class ListingsQueryService {
 		$query_args       = QueryArgsBuilder::get_instance()->build( $settings );
 		$query_args       = $this->apply_default_template_context( $query_args );
 		$directorist_atts = $this->build_directorist_atts( $query_args, $instance_id, $limit );
-		$controller       = $this->create_directorist_controller( $directorist_atts );
+		$controller       = $this->create_directorist_controller( $directorist_atts, $query_args );
 
 		if ( $controller ) {
 			return $this->normalize_directorist_result( $controller, $query_args, $directorist_atts, $instance_id );
@@ -109,16 +123,16 @@ class ListingsQueryService {
 		$location_slugs       = $this->resolve_term_slugs( (array) ( $query_args['location'] ?? [] ), DirectoristBridge::get_instance()->get_location_taxonomy() );
 		$tag_slugs            = $this->resolve_term_slugs( (array) ( $query_args['tag'] ?? [] ), DirectoristBridge::get_instance()->get_tag_taxonomy() );
 		$atts                 = [
-			'view'                => (string) ( $query_args['view'] ?? 'grid' ),
-			'columns'             => $this->resolve_column_width( (int) ( $query_args['columns'] ?? 3 ) ),
+			'_current_page' => 'search_result',
+			'view'          => (string) ( $query_args['view'] ?? 'grid' ),
+			'columns'       => $this->resolve_column_width( (int) ( $query_args['columns'] ?? 3 ) ),
 			'listings_per_page'   => $posts_per_page,
-			'orderby'             => (string) ( $query_args['orderby'] ?? 'date' ),
-			'order'               => (string) ( $query_args['order'] ?? 'DESC' ),
+			'orderby'       => (string) ( $query_args['orderby'] ?? 'date' ),
+			'order'         => (string) ( $query_args['order'] ?? 'DESC' ),
 			'pagination_type'     => (string) ( $query_args['pagination_type'] ?? 'numbered' ),
-			'featured_only'       => ! empty( $query_args['featured_only'] ) ? 'yes' : '',
-			'popular_only'        => ! empty( $query_args['popular_only'] ) ? 'yes' : '',
+			'featured_only' => ! empty( $query_args['featured_only'] ) ? 'yes' : '',
+			'popular_only'  => ! empty( $query_args['popular_only'] ) ? 'yes' : '',
 			'logged_in_user_only' => ! empty( $query_args['logged_in_user_only'] ) ? 'yes' : '',
-			'_current_page'       => 'search_result',
 		];
 
 		if ( '' !== $instance_id ) {
@@ -134,7 +148,6 @@ class ListingsQueryService {
 		}
 
 		if (
-			'custom' === (string) ( $query_args['query_mode'] ?? 'default' ) &&
 			'selective' === (string) ( $query_args['query_type'] ?? 'regular' ) &&
 			! empty( $query_args['ids'] )
 		) {
@@ -160,16 +173,46 @@ class ListingsQueryService {
 	 * Instantiate the Directorist listings controller when available.
 	 *
 	 * @param array<string,mixed> $directorist_atts Controller atts.
+	 * @param array<string,mixed> $query_args Normalized query args.
 	 * @return object|null
 	 */
-	protected function create_directorist_controller( array $directorist_atts ) {
+	protected function create_directorist_controller( array $directorist_atts, array $query_args = [] ) {
 		$class_name = '\\Directorist\\Directorist_Listings';
 
 		if ( ! class_exists( $class_name ) ) {
 			return null;
 		}
 
-		return new $class_name( $directorist_atts, 'listing' );
+		$view_snapshot = null;
+
+		if ( ! empty( $query_args['view'] ) ) {
+			$view_snapshot = [
+				'request' => $_REQUEST['view'] ?? null,
+				'get'     => $_GET['view'] ?? null,
+			];
+			$resolved_view = (string) $query_args['view'];
+
+			$_REQUEST['view'] = $resolved_view;
+			$_GET['view']     = $resolved_view;
+		}
+
+		try {
+			return new $class_name( $directorist_atts, 'listing' );
+		} finally {
+			if ( null !== $view_snapshot ) {
+				if ( null === $view_snapshot['request'] ) {
+					unset( $_REQUEST['view'] );
+				} else {
+					$_REQUEST['view'] = $view_snapshot['request'];
+				}
+
+				if ( null === $view_snapshot['get'] ) {
+					unset( $_GET['view'] );
+				} else {
+					$_GET['view'] = $view_snapshot['get'];
+				}
+			}
+		}
 	}
 
 	/**
@@ -182,20 +225,22 @@ class ListingsQueryService {
 	 * @return array<string,mixed>
 	 */
 	protected function normalize_directorist_result( $controller, array $query_args, array $directorist_atts, string $instance_id = '' ): array {
-		$active_directory    = $this->resolve_active_directory_type_id( $query_args, $controller );
-		$directory_type_ids  = array_values( array_map( 'absint', (array) ( $query_args['directory_type_ids'] ?? [] ) ) );
+		$active_directory     = $this->resolve_active_directory_type_id( $query_args, $controller );
+		$effective_query_args = $this->normalize_effective_query_args( $query_args, $active_directory );
+		$directory_type_ids   = array_values( array_map( 'absint', (array) ( $effective_query_args['directory_type_ids'] ?? [] ) ) );
 		$directory_taxonomy  = DirectoristBridge::get_instance()->get_directory_taxonomy();
 		$directory_type_slugs = $this->resolve_term_slugs( $directory_type_ids, $directory_taxonomy );
-		$category_slugs      = $this->resolve_term_slugs( (array) ( $query_args['category'] ?? [] ), DirectoristBridge::get_instance()->get_category_taxonomy() );
-		$location_slugs      = $this->resolve_term_slugs( (array) ( $query_args['location'] ?? [] ), DirectoristBridge::get_instance()->get_location_taxonomy() );
-		$tag_slugs           = $this->resolve_term_slugs( (array) ( $query_args['tag'] ?? [] ), DirectoristBridge::get_instance()->get_tag_taxonomy() );
+		$category_slugs      = $this->resolve_term_slugs( (array) ( $effective_query_args['category'] ?? [] ), DirectoristBridge::get_instance()->get_category_taxonomy() );
+		$location_slugs      = $this->resolve_term_slugs( (array) ( $effective_query_args['location'] ?? [] ), DirectoristBridge::get_instance()->get_location_taxonomy() );
+		$tag_slugs           = $this->resolve_term_slugs( (array) ( $effective_query_args['tag'] ?? [] ), DirectoristBridge::get_instance()->get_tag_taxonomy() );
 
 		if ( $active_directory > 0 && empty( $directory_type_ids ) ) {
 			$directory_type_ids   = [ $active_directory ];
 			$directory_type_slugs = $this->resolve_term_slugs( $directory_type_ids, $directory_taxonomy );
+			$effective_query_args['directory_type_ids'] = $directory_type_ids;
 		}
 
-		$controller->options['pagination_type'] = (string) ( $query_args['pagination_type'] ?? 'numbered' );
+		$controller->options['pagination_type'] = (string) ( $effective_query_args['pagination_type'] ?? 'numbered' );
 
 		if ( $active_directory > 0 ) {
 			$controller->directory_type_id    = $active_directory;
@@ -205,6 +250,17 @@ class ListingsQueryService {
 			$controller->atts['directory_type_id']    = $active_directory;
 			$controller->atts['default_directory_type'] = $active_directory;
 		}
+
+		$controller->view               = (string) ( $effective_query_args['view'] ?? 'grid' );
+		$controller->columns            = (int) ( $effective_query_args['columns'] ?? 3 );
+		$controller->listings_per_page  = (int) ( $effective_query_args['listings_per_page'] ?? 6 );
+		$controller->orderby            = (string) ( $effective_query_args['orderby'] ?? 'date' );
+		$controller->order              = (string) ( $effective_query_args['order'] ?? 'DESC' );
+		$controller->params['view']     = $controller->view;
+		$controller->params['columns']  = $this->resolve_column_width( $controller->columns );
+		$controller->params['listings_per_page'] = $controller->listings_per_page;
+		$controller->params['orderby']  = $controller->orderby;
+		$controller->params['order']    = $controller->order;
 
 		if ( ! empty( $directory_type_slugs ) ) {
 			$controller->atts['directory_type']     = implode( ',', $directory_type_slugs );
@@ -223,8 +279,8 @@ class ListingsQueryService {
 			$controller->atts['tag'] = implode( ',', $tag_slugs );
 		}
 
-		if ( ! empty( $query_args['ids'] ) ) {
-			$controller->atts['ids'] = implode( ',', array_map( 'absint', (array) $query_args['ids'] ) );
+		if ( ! empty( $effective_query_args['ids'] ) ) {
+			$controller->atts['ids'] = implode( ',', array_map( 'absint', (array) $effective_query_args['ids'] ) );
 		}
 
 		if ( '' !== $instance_id ) {
@@ -232,18 +288,18 @@ class ListingsQueryService {
 		}
 
 		$controller->atts['_current_page']       = 'search_result';
-		$controller->atts['view']                = (string) ( $directorist_atts['view'] ?? 'grid' );
-		$controller->atts['columns']             = (int) ( $directorist_atts['columns'] ?? 4 );
-		$controller->atts['listings_columns']    = (int) ( $query_args['columns'] ?? 3 );
-		$controller->atts['listings_per_page']   = (int) ( $directorist_atts['listings_per_page'] ?? 6 );
-		$controller->atts['orderby']             = (string) ( $query_args['orderby'] ?? 'date' );
-		$controller->atts['order']               = (string) ( $query_args['order'] ?? 'DESC' );
-		$controller->atts['pagination_type']     = (string) ( $query_args['pagination_type'] ?? 'numbered' );
-		$controller->atts['featured_only']       = ! empty( $query_args['featured_only'] ) ? 'yes' : '';
-		$controller->atts['popular_only']        = ! empty( $query_args['popular_only'] ) ? 'yes' : '';
-		$controller->atts['logged_in_user_only'] = ! empty( $query_args['logged_in_user_only'] ) ? 'yes' : '';
-		$controller->atts['query_mode']          = (string) ( $query_args['query_mode'] ?? 'default' );
-		$controller->atts['query_type']          = (string) ( $query_args['query_type'] ?? 'regular' );
+		$controller->atts['view']                = (string) ( $effective_query_args['view'] ?? 'grid' );
+		$controller->atts['columns']             = $this->resolve_column_width( (int) ( $effective_query_args['columns'] ?? 3 ) );
+		$controller->atts['listings_columns']    = (int) ( $effective_query_args['columns'] ?? 3 );
+		$controller->atts['listings_per_page']   = (int) ( $effective_query_args['listings_per_page'] ?? 6 );
+		$controller->atts['orderby']             = (string) ( $effective_query_args['orderby'] ?? 'date' );
+		$controller->atts['order']               = (string) ( $effective_query_args['order'] ?? 'DESC' );
+		$controller->atts['pagination_type']     = (string) ( $effective_query_args['pagination_type'] ?? 'numbered' );
+		$controller->atts['featured_only']       = ! empty( $effective_query_args['featured_only'] ) ? 'yes' : '';
+		$controller->atts['popular_only']        = ! empty( $effective_query_args['popular_only'] ) ? 'yes' : '';
+		$controller->atts['logged_in_user_only'] = ! empty( $effective_query_args['logged_in_user_only'] ) ? 'yes' : '';
+		$controller->atts['query_mode']          = (string) ( $effective_query_args['query_mode'] ?? 'default' );
+		$controller->atts['query_type']          = (string) ( $effective_query_args['query_type'] ?? 'regular' );
 		$controller->atts['directorist_elementor_source'] = 'listings-loop';
 
 		$query_results = isset( $controller->query_results ) && is_object( $controller->query_results )
@@ -256,12 +312,12 @@ class ListingsQueryService {
 			'total'                    => (int) ( $query_results?->total ?? 0 ),
 			'max_pages'                => (int) ( $query_results?->total_pages ?? 1 ),
 			'current_page'             => (int) ( $query_results?->current_page ?? 1 ),
-			'query_args'               => $query_args,
+			'query_args'               => $effective_query_args,
 			'directorist_atts'         => $directorist_atts,
 			'data_atts'                => is_array( $controller->atts ) ? $controller->atts : [],
-			'query_state'              => $this->build_query_state( $query_args, $active_directory ),
+			'query_state'              => $this->build_query_state( $effective_query_args, $active_directory ),
 			'active_directory_type_id' => $active_directory,
-			'active_view'              => (string) ( $directorist_atts['view'] ?? 'grid' ),
+			'active_view'              => (string) ( $effective_query_args['view'] ?? 'grid' ),
 			'controller'               => $controller,
 		];
 	}
@@ -283,14 +339,15 @@ class ListingsQueryService {
 		string $instance_id = '',
 		array $directorist_atts = []
 	): array {
+		$effective_args = $this->normalize_effective_query_args( $directorist_args );
 		$post_type      = DirectoristBridge::get_instance()->get_listing_post_type();
-		$posts_per_page = null !== $limit ? max( 1, $limit ) : (int) $directorist_args['listings_per_page'];
+		$posts_per_page = null !== $limit ? max( 1, $limit ) : (int) ( $effective_args['listings_per_page'] ?? 6 );
 		$query_args     = [
 			'post_type'              => $post_type,
 			'post_status'            => 'publish',
 			'posts_per_page'         => $posts_per_page,
-			'orderby'                => 'rand' === $directorist_args['orderby'] ? 'rand' : $directorist_args['orderby'],
-			'order'                  => $directorist_args['order'],
+			'orderby'                => 'rand' === ( $effective_args['orderby'] ?? 'date' ) ? 'rand' : ( $effective_args['orderby'] ?? 'date' ),
+			'order'                  => $effective_args['order'] ?? 'DESC',
 			'fields'                 => 'ids',
 			'ignore_sticky_posts'    => true,
 			'no_found_rows'          => false,
@@ -298,42 +355,42 @@ class ListingsQueryService {
 			'update_post_term_cache' => true,
 		];
 
-		if ( 'selective' === $directorist_args['query_type'] && ! empty( $directorist_args['ids'] ) ) {
-			$query_args['post__in'] = $directorist_args['ids'];
+		if ( 'selective' === ( $effective_args['query_type'] ?? 'regular' ) && ! empty( $effective_args['ids'] ) ) {
+			$query_args['post__in'] = $effective_args['ids'];
 			$query_args['orderby']  = 'post__in';
 		}
 
 		$tax_query = [];
 
-		if ( ! empty( $directorist_args['directory_type_ids'] ) ) {
+		if ( ! empty( $effective_args['directory_type_ids'] ) ) {
 			$tax_query[] = [
 				'taxonomy' => DirectoristBridge::get_instance()->get_directory_taxonomy(),
 				'field'    => 'term_id',
-				'terms'    => $directorist_args['directory_type_ids'],
+				'terms'    => $effective_args['directory_type_ids'],
 			];
 		}
 
-		if ( ! empty( $directorist_args['category'] ) ) {
+		if ( ! empty( $effective_args['category'] ) ) {
 			$tax_query[] = [
 				'taxonomy' => DirectoristBridge::get_instance()->get_category_taxonomy(),
 				'field'    => 'term_id',
-				'terms'    => $directorist_args['category'],
+				'terms'    => $effective_args['category'],
 			];
 		}
 
-		if ( ! empty( $directorist_args['location'] ) ) {
+		if ( ! empty( $effective_args['location'] ) ) {
 			$tax_query[] = [
 				'taxonomy' => DirectoristBridge::get_instance()->get_location_taxonomy(),
 				'field'    => 'term_id',
-				'terms'    => $directorist_args['location'],
+				'terms'    => $effective_args['location'],
 			];
 		}
 
-		if ( ! empty( $directorist_args['tag'] ) ) {
+		if ( ! empty( $effective_args['tag'] ) ) {
 			$tax_query[] = [
 				'taxonomy' => DirectoristBridge::get_instance()->get_tag_taxonomy(),
 				'field'    => 'term_id',
-				'terms'    => $directorist_args['tag'],
+				'terms'    => $effective_args['tag'],
 			];
 		}
 
@@ -348,15 +405,24 @@ class ListingsQueryService {
 		 * @param array<string,mixed> $directorist_args Normalized Directorist args.
 		 * @param array<string,mixed> $settings         Raw widget settings.
 		 */
-		$query_args = (array) apply_filters( 'directorist_elementor/listings_query_args', $query_args, $directorist_args, $settings );
+		$query_args = (array) apply_filters( 'directorist_elementor/listings_query_args', $query_args, $effective_args, $settings );
 
 		$query = new \WP_Query( $query_args );
-		$active_directory = absint( $directorist_args['default_directory_type'] ?? 0 );
+		$active_directory = absint( $effective_args['default_directory_type'] ?? 0 );
 
 		$data_atts = array_merge(
 			$directorist_atts,
 			[
-				'listings_columns'             => (int) ( $directorist_args['columns'] ?? 3 ),
+				'view'                         => (string) ( $effective_args['view'] ?? 'grid' ),
+				'columns'                      => $this->resolve_column_width( (int) ( $effective_args['columns'] ?? 3 ) ),
+				'listings_columns'             => (int) ( $effective_args['columns'] ?? 3 ),
+				'listings_per_page'            => (int) ( $effective_args['listings_per_page'] ?? 6 ),
+				'orderby'                      => (string) ( $effective_args['orderby'] ?? 'date' ),
+				'order'                        => (string) ( $effective_args['order'] ?? 'DESC' ),
+				'pagination_type'              => (string) ( $effective_args['pagination_type'] ?? 'numbered' ),
+				'featured_only'                => ! empty( $effective_args['featured_only'] ) ? 'yes' : '',
+				'popular_only'                 => ! empty( $effective_args['popular_only'] ) ? 'yes' : '',
+				'logged_in_user_only'          => ! empty( $effective_args['logged_in_user_only'] ) ? 'yes' : '',
 				'directorist_elementor_source' => 'listings-loop',
 			]
 		);
@@ -370,15 +436,116 @@ class ListingsQueryService {
 			'total'                    => (int) $query->found_posts,
 			'max_pages'                => (int) $query->max_num_pages,
 			'current_page'             => (int) max( 1, $query->get( 'paged', 1 ) ),
-			'query_args'               => $directorist_args,
+			'query_args'               => $effective_args,
 			'directorist_atts'         => $directorist_atts,
 			'data_atts'                => $data_atts,
-			'query_state'              => $this->build_query_state( $directorist_args, $active_directory ),
+			'query_state'              => $this->build_query_state( $effective_args, $active_directory ),
 			'active_directory_type_id' => $active_directory,
-			'active_view'              => (string) ( $directorist_args['view'] ?? 'grid' ),
+			'active_view'              => (string) ( $effective_args['view'] ?? 'grid' ),
 			'controller'               => null,
 			'wp_query'                 => $query,
 		];
+	}
+
+	/**
+	 * Normalize the effective loop state after Directorist resolves the request.
+	 *
+	 * @param array<string,mixed> $query_args Normalized query args.
+	 * @param int                 $active_directory Resolved active directory id.
+	 * @return array<string,mixed>
+	 */
+	protected function normalize_effective_query_args( array $query_args, int $active_directory = 0 ): array {
+		$effective_args = $query_args;
+
+		if ( $active_directory > 0 ) {
+			$effective_args['default_directory_type'] = $active_directory;
+		}
+
+		$effective_args['view']                = $this->normalize_view( (string) ( $query_args['view'] ?? 'grid' ) );
+		$effective_args['columns']             = max( 1, absint( $query_args['columns'] ?? 3 ) );
+		$effective_args['listings_per_page']   = max( 1, absint( $query_args['listings_per_page'] ?? 6 ) );
+		$effective_args['orderby']             = $this->normalize_orderby( (string) ( $query_args['orderby'] ?? 'date' ) );
+		$effective_args['order']               = $this->normalize_order( (string) ( $query_args['order'] ?? 'DESC' ) );
+		$effective_args['pagination_type']     = $this->normalize_pagination_type( (string) ( $query_args['pagination_type'] ?? 'numbered' ) );
+		$effective_args['featured_only']       = $this->to_bool( $query_args['featured_only'] ?? false );
+		$effective_args['popular_only']        = $this->to_bool( $query_args['popular_only'] ?? false );
+		$effective_args['logged_in_user_only'] = $this->to_bool( $query_args['logged_in_user_only'] ?? false );
+
+		if ( empty( $effective_args['default_directory_type'] ) && function_exists( 'directorist_get_default_directory' ) ) {
+			$effective_args['default_directory_type'] = absint( directorist_get_default_directory() );
+		}
+
+		return $effective_args;
+	}
+
+	/**
+	 * Normalize a bool-like value.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return bool
+	 */
+	protected function to_bool( $value ): bool {
+		if ( is_bool( $value ) ) {
+			return $value;
+		}
+
+		if ( is_numeric( $value ) ) {
+			return (int) $value > 0;
+		}
+
+		if ( is_string( $value ) ) {
+			return in_array( strtolower( trim( $value ) ), [ '1', 'true', 'yes', 'on' ], true );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Normalize a view value.
+	 *
+	 * @param string $view Raw view value.
+	 * @return string
+	 */
+	protected function normalize_view( string $view ): string {
+		$view = sanitize_key( $view );
+
+		return in_array( $view, [ 'grid', 'list', 'map' ], true ) ? $view : 'grid';
+	}
+
+	/**
+	 * Normalize an order by value.
+	 *
+	 * @param string $orderby Raw order by value.
+	 * @return string
+	 */
+	protected function normalize_orderby( string $orderby ): string {
+		$orderby = sanitize_key( $orderby );
+
+		return in_array( $orderby, $this->allowed_orderby_values, true ) ? $orderby : 'date';
+	}
+
+	/**
+	 * Normalize an order value.
+	 *
+	 * @param string $order Raw order value.
+	 * @return string
+	 */
+	protected function normalize_order( string $order ): string {
+		$order = strtoupper( sanitize_key( $order ) );
+
+		return in_array( $order, [ 'ASC', 'DESC' ], true ) ? $order : 'DESC';
+	}
+
+	/**
+	 * Normalize a pagination type value.
+	 *
+	 * @param string $pagination_type Raw pagination type.
+	 * @return string
+	 */
+	protected function normalize_pagination_type( string $pagination_type ): string {
+		$pagination_type = sanitize_key( $pagination_type );
+
+		return in_array( $pagination_type, $this->allowed_pagination_types, true ) ? $pagination_type : 'numbered';
 	}
 
 	/**

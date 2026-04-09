@@ -427,7 +427,7 @@ class ListingsLoopElement extends Container {
 			'active_view_type',
 			[
 				'type'    => Controls_Manager::HIDDEN,
-				'default' => 'grid',
+				'default' => '',
 			]
 		);
 
@@ -527,7 +527,11 @@ class ListingsLoopElement extends Container {
 					'directorist-w-100',
 					'directorist-elementor-loop--' . sanitize_html_class( $active_view ),
 				],
-				'style'               => LoopRenderService::get_instance()->build_loop_style( $settings, $active_view ),
+				'style'               => LoopRenderService::get_instance()->build_loop_style(
+					$settings,
+					$active_view,
+					(int) ( $query_args['columns'] ?? 0 )
+				),
 				'data-atts'           => ! empty( $data_atts ) ? wp_json_encode( $data_atts ) : null,
 				'data-dgbi-view'      => $active_view,
 				'data-dgbi-directory' => (string) $active_directory,
@@ -553,6 +557,10 @@ class ListingsLoopElement extends Container {
 		$children         = array_values( $this->get_children() );
 		$has_composition  = $this->has_composition_children( $children );
 		$runtime_state    = $this->get_runtime_state( $settings, $instance_id );
+
+		if ( ! $this->is_editor_context() ) {
+			$this->preload_loop_map_assets();
+		}
 
 		LoopRenderService::get_instance()->push_loop_context( $runtime_state );
 
@@ -581,6 +589,39 @@ class ListingsLoopElement extends Container {
 			echo '</div>';
 		} finally {
 			RenderContext::get_instance()->pop_loop_context();
+		}
+	}
+
+	/**
+	 * Preload Directorist map assets for loops that may switch to map view.
+	 *
+	 * Frontend loop interactions replace the loop HTML through AJAX. If map
+	 * assets are only enqueued while rendering the AJAX response, the browser
+	 * receives new markup but no new script tags. Preloading the map script
+	 * during the initial page render keeps map view available when users switch
+	 * from grid/list to map later.
+	 *
+	 * @return void
+	 */
+	protected function preload_loop_map_assets(): void {
+		$asset_loader_class = null;
+
+		if ( class_exists( '\\Directorist\\Asset_Loader\\Asset_Loader' ) ) {
+			$asset_loader_class = '\\Directorist\\Asset_Loader\\Asset_Loader';
+		} elseif ( class_exists( '\\Directorist_Asset_Loader' ) ) {
+			$asset_loader_class = '\\Directorist_Asset_Loader';
+		}
+
+		if ( null === $asset_loader_class ) {
+			return;
+		}
+
+		if ( method_exists( $asset_loader_class, 'register_scripts' ) ) {
+			$asset_loader_class::register_scripts();
+		}
+
+		if ( method_exists( $asset_loader_class, 'enqueue_map_scripts' ) ) {
+			$asset_loader_class::enqueue_map_scripts();
 		}
 	}
 

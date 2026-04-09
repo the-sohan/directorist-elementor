@@ -572,13 +572,16 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 						$view_types = [ 'grid', 'list', 'map' ];
 					}
 
-					if ( function_exists( 'atbdp_get_listings_view_options' ) ) {
-						$controller->views = atbdp_get_listings_view_options( $view_types );
-					} else {
-						$controller->views = array_combine(
-							$view_types,
-							array_map( 'ucfirst', $view_types )
-						);
+					$view_labels = [
+						'grid' => __( 'Grid', 'directorist-elementor' ),
+						'list' => __( 'List', 'directorist-elementor' ),
+						'map'  => __( 'Map', 'directorist-elementor' ),
+					];
+
+					$controller->views = [];
+
+					foreach ( $view_types as $view_type ) {
+						$controller->views[ $view_type ] = $view_labels[ $view_type ] ?? ucfirst( $view_type );
 					}
 				} else {
 					$controller->views = [];

@@ -15,6 +15,7 @@ use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
+use DirectoristElementor\ElementorV4\Render\MapCardTemplateContext;
 use DirectoristElementor\ElementorV4\Widgets\Base\AbstractDirectoristNestedWidget;
 use Elementor\Controls_Manager;
 use Elementor\Group_Control_Background;
@@ -602,6 +603,60 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 	}
 
 	/**
+	 * Render the current listing with the widget's map branch composition.
+	 *
+	 * Directorist core map views build marker/popup payloads outside the normal
+	 * repeated card loop. This method lets the temporary map template overrides
+	 * reuse the same Elementor branch-resolution and child-render pipeline used
+	 * by grid/list cards.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function render_map_card_markup_for_listing( int $listing_id = 0 ): string {
+		$listing_id = absint( $listing_id );
+
+		if ( $listing_id <= 0 ) {
+			return '';
+		}
+
+		$settings         = $this->get_settings_for_display();
+		$children         = array_values( $this->get_children() );
+		$branches         = $this->get_resolved_branches( $settings );
+		$loop_context     = RenderContext::get_instance()->current_loop_context();
+		$listing_ids      = array_values( array_map( 'absint', (array) ( $loop_context['listing_ids'] ?? [] ) ) );
+		$listing_index    = array_search( $listing_id, $listing_ids, true );
+		$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
+
+		if ( empty( $loop_context ) ) {
+			return '';
+		}
+
+		RenderContext::get_instance()->push_listing_context(
+			$listing_id,
+			false !== $listing_index ? (int) $listing_index : 0,
+			$directory_type_id
+		);
+
+		ob_start();
+
+		try {
+			$selected = $this->resolve_selected_branch(
+				$branches,
+				$settings,
+				$loop_context,
+				RenderContext::get_instance()->current_listing_context()
+			);
+
+			$this->render_single_listing_card( $children, $selected );
+		} finally {
+			RenderContext::get_instance()->pop_listing_context();
+		}
+
+		return trim( (string) ob_get_clean() );
+	}
+
+	/**
 	 * Resolve the raw child payload for the selected branch.
 	 *
 	 * @param array<string,mixed> $selected Selected branch metadata.
@@ -839,7 +894,27 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			esc_attr( implode( ' ', $cards_classes ) )
 		);
 
+		$controller     = is_object( $loop_context['controller'] ?? null ) ? $loop_context['controller'] : null;
+		$previous_post  = $GLOBALS['post'] ?? null;
+
 		foreach ( $listing_ids as $index => $listing_id ) {
+			$listing_id = absint( $listing_id );
+
+			if ( $listing_id <= 0 ) {
+				continue;
+			}
+
+			$listing_post = get_post( $listing_id );
+
+			if ( $listing_post instanceof \WP_Post ) {
+				$GLOBALS['post'] = $listing_post;
+				setup_postdata( $listing_post );
+			}
+
+			if ( $controller && method_exists( $controller, 'set_loop_data' ) ) {
+				$controller->set_loop_data();
+			}
+
 			$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
 
 			RenderContext::get_instance()->push_listing_context( $listing_id, $index, $directory_type_id );
@@ -860,6 +935,14 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			}
 		}
 
+		if ( $previous_post instanceof \WP_Post ) {
+			$GLOBALS['post'] = $previous_post;
+			setup_postdata( $previous_post );
+		} else {
+			unset( $GLOBALS['post'] );
+			wp_reset_postdata();
+		}
+
 		echo '</div>';
 	}
 
@@ -870,32 +953,52 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 	 * @return void
 	 */
 	protected function render_loop_map_view( array $loop_context ): void {
-		$controller = $loop_context['controller'] ?? null;
+		$controller          = $loop_context['controller'] ?? null;
+		$asset_loader_class = null;
+		$map_template_context = MapCardTemplateContext::get_instance();
+
+		if ( class_exists( '\\Directorist\\Asset_Loader\\Asset_Loader' ) ) {
+			$asset_loader_class = '\\Directorist\\Asset_Loader\\Asset_Loader';
+		} elseif ( class_exists( '\\Directorist_Asset_Loader' ) ) {
+			$asset_loader_class = '\\Directorist_Asset_Loader';
+		}
 
 		echo '<div class="directorist-elementor-loop__map">';
 
-		if ( class_exists( '\\Directorist_Asset_Loader' ) && method_exists( '\\Directorist_Asset_Loader', 'enqueue_map_scripts' ) ) {
-			\Directorist_Asset_Loader::enqueue_map_scripts();
+		if ( null !== $asset_loader_class ) {
+			if ( method_exists( $asset_loader_class, 'enqueue_map_styles' ) ) {
+				$asset_loader_class::enqueue_map_styles();
+			}
+
+			if ( method_exists( $asset_loader_class, 'enqueue_map_scripts' ) ) {
+				$asset_loader_class::enqueue_map_scripts();
+			}
 		}
 
 		if ( is_object( $controller ) && method_exists( $controller, 'render_map' ) ) {
-			ob_start();
-			$controller->render_map();
-			$map_markup = trim( (string) ob_get_clean() );
+			$map_template_context->push( $this );
 
-			if ( '' !== $map_markup ) {
-				echo $map_markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-			} else {
-				echo wp_kses_post(
-					$this->render_placeholder(
-						__( 'Map Preview', 'directorist-elementor' ),
-						__( 'The current loop scope did not return any map output.', 'directorist-elementor' )
-					)
-				);
-			}
+			try {
+				ob_start();
+				$controller->render_map();
+				$map_markup = trim( (string) ob_get_clean() );
 
-			if ( ! empty( $controller->show_pagination ) && method_exists( $controller, 'pagination' ) ) {
-				$controller->pagination();
+				if ( '' !== $map_markup ) {
+					echo $map_markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				} else {
+					echo wp_kses_post(
+						$this->render_placeholder(
+							__( 'Map Preview', 'directorist-elementor' ),
+							__( 'The current loop scope did not return any map output.', 'directorist-elementor' )
+						)
+					);
+				}
+
+				if ( ! empty( $controller->show_pagination ) && method_exists( $controller, 'pagination' ) ) {
+					$controller->pagination();
+				}
+			} finally {
+				$map_template_context->pop();
 			}
 		} else {
 			echo wp_kses_post(

@@ -448,6 +448,10 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 					return;
 				}
 
+				if ( ! $is_editor && 'infinite_scroll' === $pagination_type && $current_page >= $max_pages ) {
+					return;
+				}
+
 				echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
 
 				if ( 'infinite_scroll' === $pagination_type ) {

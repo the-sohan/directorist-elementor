@@ -322,10 +322,12 @@ class LoopRenderService {
 	 *
 	 * @param array<string,mixed> $settings Loop settings.
 	 * @param string              $active_view Active view.
+	 * @param int                 $columns_override Optional resolved columns count.
 	 * @return string
 	 */
-	public function build_loop_style( array $settings, string $active_view ): string {
-		$columns = 'grid' === $active_view ? max( 1, min( 6, absint( $settings['columns'] ?? 3 ) ) ) : 1;
+	public function build_loop_style( array $settings, string $active_view, int $columns_override = 0 ): string {
+		$columns = $columns_override > 0 ? $columns_override : absint( $settings['columns'] ?? 3 );
+		$columns = 'grid' === $active_view ? max( 1, min( 6, $columns ) ) : 1;
 		$gap     = max( 0, absint( $settings['card_gap'] ?? 20 ) );
 
 		return sprintf(

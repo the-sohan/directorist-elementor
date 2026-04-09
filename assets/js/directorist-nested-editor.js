@@ -310,6 +310,22 @@
 		return undefined === value || null === value ? fallback : value;
 	}
 
+	function normalizeLoopView( view ) {
+		const normalizedView = String( view || '' );
+
+		return -1 !== [ 'grid', 'list', 'map' ].indexOf( normalizedView )
+			? normalizedView
+			: '';
+	}
+
+	function resolveLoopFrontendView( settings ) {
+		return normalizeLoopView( getSettingValue( settings, 'view_type', '' ) ) || 'grid';
+	}
+
+	function resolveLoopPreviewView( settings ) {
+		return normalizeLoopView( getSettingValue( settings, 'active_view_type', '' ) ) || resolveLoopFrontendView( settings );
+	}
+
 	function setSettingValue( container, key, value ) {
 		const settings = getContainerSettings( container );
 
@@ -753,7 +769,7 @@
 
 		return {
 			container: loopContainer,
-			activeView: String( getSettingValue( loopSettings, 'active_view_type', 'grid' ) || 'grid' ),
+			activeView: resolveLoopPreviewView( loopSettings ),
 			activeDirectoryId: resolveLoopActiveDirectoryId( loopSettings ),
 		};
 	}
@@ -769,8 +785,8 @@
 		const defaultDirectoryId = toInt( getSettingValue( settings, 'default_directory_type_id', 0 ) );
 		const storedActiveDirectoryId = toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) );
 		const defaultDirectoryVisible = loopTabs.some( ( tab ) => tab.id === defaultDirectoryId );
-		const activeView = String( getSettingValue( settings, 'active_view_type', '' ) || '' );
-		const frontendView = String( getSettingValue( settings, 'view_type', 'grid' ) || 'grid' );
+		const activeView = normalizeLoopView( getSettingValue( settings, 'active_view_type', '' ) );
+		const frontendView = resolveLoopFrontendView( settings );
 		const previewMode = String( getSettingValue( settings, 'editor_preview_mode', '' ) || '' );
 
 		if ( ! loopTabs.length ) {
@@ -789,7 +805,7 @@
 			setSettingValue( container, 'default_directory_type_id', '0' );
 		}
 
-		if ( -1 === [ 'grid', 'list', 'map' ].indexOf( activeView ) ) {
+		if ( ! activeView ) {
 			setSettingValue( container, 'active_view_type', frontendView );
 		}
 
@@ -1062,7 +1078,7 @@
 		const loopEditingState = getLoopEditingState( container );
 		const activeView = loopEditingState
 			? loopEditingState.activeView
-			: String( getSettingValue( settings, 'active_view_type', 'grid' ) || 'grid' );
+			: resolveLoopPreviewView( settings );
 		const activeDirectoryId = loopEditingState
 			? loopEditingState.activeDirectoryId
 			: toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) );
@@ -1669,7 +1685,7 @@
 
 		const settings = getContainerSettings( container );
 		const activeDirectoryId = String( resolveLoopActiveDirectoryId( settings ) || '0' );
-		const activeView = String( getSettingValue( settings, 'active_view_type', 'grid' ) || 'grid' );
+		const activeView = resolveLoopPreviewView( settings );
 		const $root = view.$el;
 
 		$root

@@ -1,6 +1,7 @@
 ( function( $, window, document ) {
 	const config = window.directoristElementorV4Frontend || {};
 	const LOOP_SELECTOR = '.directorist-elementor-loop[data-dgbi-loop-id]';
+	const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
 	const pendingRequests = new Map();
 
 	function toInt( value, fallback = 0 ) {
@@ -15,8 +16,20 @@
 		return $element.closest( LOOP_SELECTOR );
 	}
 
+	function isMobileViewport() {
+		return window.matchMedia( MOBILE_MEDIA_QUERY ).matches;
+	}
+
 	function normalizeKey( key ) {
 		return String( key || '' ).replace( /\[\]$/, '' );
+	}
+
+	function normalizeRequestScalarValue( value ) {
+		if ( Array.isArray( value ) ) {
+			value = value[ 0 ];
+		}
+
+		return String( value || '' ).trim();
 	}
 
 	function appendFieldValue( target, key, value ) {
@@ -73,8 +86,138 @@
 		}
 	}
 
+	function resolveCurrentSortValue( $loop ) {
+		if ( ! $loop.length ) {
+			return '';
+		}
+
+		const $activeSortLink = $loop
+			.find( '.directorist-sortby-dropdown .directorist-dropdown__links__single-js.active' )
+			.first();
+		const activeSortValue = normalizeRequestScalarValue(
+			extractUrlQueryValue( $activeSortLink.attr( 'data-link' ), 'sort' ) ||
+			extractUrlQueryValue( $activeSortLink.attr( 'href' ), 'sort' )
+		);
+
+		if ( '' !== activeSortValue ) {
+			return activeSortValue;
+		}
+
+		return normalizeRequestScalarValue(
+			$loop.find( "input[name='sort']" ).first().val()
+		);
+	}
+
+	function syncDirectoryTypeInputs( $loop, directoryType ) {
+		if ( ! $loop.length ) {
+			return;
+		}
+
+		const normalizedDirectoryType = String( directoryType || 'all' );
+
+		$loop.find( "input[name='directory_type']" ).val( normalizedDirectoryType );
+	}
+
+	function resetLoopFormsForDirectoryChange( $loop, directoryType ) {
+		if ( ! $loop.length ) {
+			return;
+		}
+
+		$loop.find( 'form.directorist-search-form, form.directorist-advanced-filter__form' ).each( function() {
+			resetLoopForm( $( this ) );
+		} );
+
+		syncDirectoryTypeInputs( $loop, directoryType );
+	}
+
+	function resolveFloatingFilterRoot( element ) {
+		const $loop = getLoopRoot( element );
+
+		if ( ! $loop.length ) {
+			return null;
+		}
+
+		return $loop
+			.find( '.directorist-elementor-listings-filters.directorist-gbi-filters-mobile-floating' )
+			.get( 0 ) || null;
+	}
+
+	function openFloatingFilter( floatingRoot ) {
+		if ( ! floatingRoot ) {
+			return;
+		}
+
+		floatingRoot.classList.add( 'is-mobile-floating-open' );
+	}
+
+	function closeFloatingFilter( floatingRoot ) {
+		if ( ! floatingRoot ) {
+			return;
+		}
+
+		floatingRoot.classList.remove( 'is-mobile-floating-open' );
+	}
+
+	function closeAllFloatingFilters() {
+		document.querySelectorAll(
+			`${ LOOP_SELECTOR } .directorist-elementor-listings-filters.directorist-gbi-filters-mobile-floating.is-mobile-floating-open`
+		).forEach( closeFloatingFilter );
+	}
+
+	function setInfinitePaginationLoadingState( $loop, isLoading ) {
+		const $pagination = $loop
+			.find( '.directorist-elementor-listings-pagination[data-pagination-mode="infinite_scroll"]' )
+			.first();
+
+		if ( ! $pagination.length ) {
+			return;
+		}
+
+		$pagination.toggleClass( 'is-loading', !! isLoading );
+
+		const $button = $pagination
+			.find( '.directorist-elementor-pagination__infinite-button' )
+			.first();
+
+		if ( $button.length ) {
+			$button.prop( 'disabled', !! isLoading );
+			$button.attr( 'aria-busy', isLoading ? 'true' : 'false' );
+		}
+
+		const $loadingTemplate = $pagination
+			.find( '.directorist-elementor-listings-pagination__loading-template' )
+			.first();
+
+		if ( ! $loadingTemplate.length ) {
+			return;
+		}
+
+		if ( isLoading ) {
+			$loadingTemplate.removeAttr( 'hidden' );
+			return;
+		}
+
+		$loadingTemplate.attr( 'hidden', 'hidden' );
+	}
+
 	function buildState( $loop, overrides = {} ) {
 		const requestVars = Object.assign( {}, collectLoopRequestVars( $loop ), overrides.requestVars || {} );
+		const activeView = String(
+			overrides.activeView || $loop.attr( 'data-dgbi-view' ) || 'grid'
+		);
+		const currentSort = normalizeRequestScalarValue(
+			overrides.sort || requestVars.sort || resolveCurrentSortValue( $loop )
+		);
+
+		if ( '' !== activeView ) {
+			requestVars.view = activeView;
+		}
+
+		if ( '' !== currentSort ) {
+			requestVars.sort = currentSort;
+		} else {
+			delete requestVars.sort;
+		}
 
 		return {
 			requestVars,
@@ -82,9 +225,7 @@
 				overrides.activeDirectoryId !== undefined ? overrides.activeDirectoryId : $loop.attr( 'data-dgbi-directory' ),
 				0
 			),
-			activeView: String(
-				overrides.activeView || $loop.attr( 'data-dgbi-view' ) || 'grid'
-			),
+			activeView,
 			appendMode: !! overrides.appendMode,
 		};
 	}
@@ -168,6 +309,7 @@
 		}
 
 		setLoopLoadingState( $loop, true );
+		setInfinitePaginationLoadingState( $loop, !! state.appendMode );
 
 		const xhr = $.ajax( {
 			url: config.ajaxUrl,
@@ -187,6 +329,7 @@
 		} ).always( function() {
 			pendingRequests.delete( loopId );
 			setLoopLoadingState( $loop, false );
+			setInfinitePaginationLoadingState( $loop, false );
 		} );
 
 		pendingRequests.set( loopId, xhr );
@@ -235,11 +378,14 @@
 		event.preventDefault();
 
 		const $link = $( this );
+		const $loop = getLoopRoot( this );
 		const activeDirectoryId = toInt( $link.attr( 'data-listing_type_id' ), 0 );
 		const directorySlug = String( $link.attr( 'data-listing_type' ) || '' );
 		const directoryType = directorySlug || extractUrlQueryValue( $link.attr( 'href' ), 'directory_type' );
 
-		requestLoopRender( getLoopRoot( this ), {
+		resetLoopFormsForDirectoryChange( $loop, directoryType || 'all' );
+
+		requestLoopRender( $loop, {
 			activeDirectoryId,
 			requestVars: {
 				directory_type: directoryType || 'all',
@@ -329,5 +475,74 @@
 				paged: nextPage,
 			},
 		} );
+	} );
+
+	document.addEventListener( 'click', function( event ) {
+		const openTrigger = event.target.closest(
+			`${ LOOP_SELECTOR } .directorist-filter-btn, ${ LOOP_SELECTOR } .directorist-archive-sidebar-toggle`
+		);
+
+		if ( openTrigger ) {
+			const floatingRoot = resolveFloatingFilterRoot( openTrigger );
+
+			if ( floatingRoot && isMobileViewport() ) {
+				event.preventDefault();
+				event.stopPropagation();
+
+				if ( 'function' === typeof event.stopImmediatePropagation ) {
+					event.stopImmediatePropagation();
+				}
+
+				openFloatingFilter( floatingRoot );
+			}
+
+			return;
+		}
+
+		const closeTrigger = event.target.closest(
+			`${ LOOP_SELECTOR } .directorist-advanced-filter__close, ${ LOOP_SELECTOR } .directorist-gbi-filters-mobile-overlay`
+		);
+
+		if ( ! closeTrigger ) {
+			return;
+		}
+
+		const floatingRoot =
+			closeTrigger.closest(
+				'.directorist-elementor-listings-filters.directorist-gbi-filters-mobile-floating'
+			) || resolveFloatingFilterRoot( closeTrigger );
+
+		if ( ! floatingRoot ) {
+			return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+
+		if ( 'function' === typeof event.stopImmediatePropagation ) {
+			event.stopImmediatePropagation();
+		}
+
+		closeFloatingFilter( floatingRoot );
+	}, true );
+
+	window.addEventListener( 'keydown', function( event ) {
+		if ( 'Escape' !== event.key ) {
+			return;
+		}
+
+		closeAllFloatingFilters();
+	} );
+
+	window.addEventListener( 'resize', function() {
+		if ( isMobileViewport() ) {
+			return;
+		}
+
+		closeAllFloatingFilters();
+	} );
+
+	window.addEventListener( 'directorist-instant-search-reloaded', function() {
+		closeAllFloatingFilters();
 	} );
 } )( jQuery, window, document );
