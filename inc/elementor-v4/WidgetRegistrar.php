@@ -68,6 +68,7 @@ use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingJobOpenPosition
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingJobSalaryWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingJobTypeWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingLiveChatWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingMapWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingRelatedListingsWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReportWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReviewWidget;
@@ -159,6 +160,7 @@ class WidgetRegistrar {
 			new SingleListingClaimListingWidget(),
 			new SingleListingDigitalDownloadsWidget(),
 			new SingleListingGalleryWidget(),
+			new SingleListingMapWidget(),
 			new SingleListingTagWidget(),
 			new SingleListingFaqWidget(),
 			new SingleListingLiveChatWidget(),

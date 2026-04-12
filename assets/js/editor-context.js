@@ -3,6 +3,7 @@
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
+	const SINGLE_MAP_WIDGET = 'directorist_single_listing_map';
 	const PAGINATION_WIDGET = 'directorist_listings_pagination';
 	const CATEGORY_OTHERS = 'directorist-others-fields';
 	const CATEGORY_PRESET = 'directorist-listing-card-preset-fields';
@@ -258,6 +259,10 @@
 		directorist_single_listing_formgent_form: {
 			singleDocumentOnly: true,
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_map: {
+			singleDocumentOnly: true,
+			disallowAncestor: [ RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET ],
 		},
 		directorist_single_listing_related_listings: {
 			singleDocumentOnly: true,

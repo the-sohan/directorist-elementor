@@ -2,13 +2,14 @@
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
+	const SINGLE_MAP_WIDGET = 'directorist_single_listing_map';
 	const LOOP_UTILITY_WIDGETS = [
 		'directorist_listings_search',
 		'directorist_listings_header',
 		'directorist_listings_filters',
 		'directorist_listings_pagination',
 	];
-	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ];
+	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET ];
 
 	let elementTypesRegistered = false;
 	let panelPatchApplied = false;
@@ -18,6 +19,7 @@
 	const branchSyncLocks = new Set();
 	const trackedCardTemplateContainers = new Map();
 	const trackedRelatedListingsContainers = new Map();
+	const trackedSingleMapContainers = new Map();
 	const previewTimers = new Map();
 	const previewRequests = new Map();
 
@@ -913,6 +915,20 @@
 		trackedRelatedListingsContainers.set( containerId, container );
 	}
 
+	function trackSingleMapContainer( container ) {
+		if ( SINGLE_MAP_WIDGET !== getContainerType( container ) || ! container ) {
+			return;
+		}
+
+		const containerId = container.id || ( container.model ? container.model.get( 'id' ) : '' );
+
+		if ( ! containerId ) {
+			return;
+		}
+
+		trackedSingleMapContainers.set( containerId, container );
+	}
+
 	function getNavigatorElement( modelId ) {
 		if ( ! modelId ) {
 			return $();
@@ -1024,6 +1040,42 @@
 		}
 	}
 
+	function syncSingleMapNavigatorProjection( container, attempt ) {
+		if ( SINGLE_MAP_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const containerModelId =
+			container && container.model && 'function' === typeof container.model.get
+				? container.model.get( 'id' )
+				: '';
+		const $widgetNavigatorElement = getNavigatorElement( containerModelId );
+		const templateContainer = getSingleMapTemplateContainer( container );
+		const templateModelId =
+			templateContainer && templateContainer.model && 'function' === typeof templateContainer.model.get
+				? templateContainer.model.get( 'id' )
+				: '';
+		const $templateNavigatorElement = getNavigatorElement( templateModelId );
+
+		if ( $widgetNavigatorElement.length ) {
+			$widgetNavigatorElement.addClass( 'directorist-elementor-navigator-single-map' );
+		}
+
+		if ( $templateNavigatorElement.length ) {
+			$templateNavigatorElement
+				.removeClass( 'directorist-elementor-panel-hidden' )
+				.addClass( 'directorist-elementor-navigator-bridge' )
+				.attr( 'aria-hidden', 'false' );
+			return;
+		}
+
+		if ( ( attempt || 0 ) < 4 ) {
+			window.requestAnimationFrame( function() {
+				syncSingleMapNavigatorProjection( container, ( attempt || 0 ) + 1 );
+			} );
+		}
+	}
+
 	function queueTrackedRelatedListingsNavigatorSync() {
 		if ( navigatorSyncQueued ) {
 			return;
@@ -1050,6 +1102,15 @@
 				}
 
 				syncRelatedListingsNavigatorProjection( container, 0 );
+			} );
+
+			trackedSingleMapContainers.forEach( function( container, key ) {
+				if ( ! container || ! container.model ) {
+					trackedSingleMapContainers.delete( key );
+					return;
+				}
+
+				syncSingleMapNavigatorProjection( container, 0 );
 			} );
 		} );
 	}
@@ -1229,6 +1290,14 @@
 		return getChildContainerAtIndex( container, 0 );
 	}
 
+	function getSingleMapTemplateContainer( container ) {
+		if ( SINGLE_MAP_WIDGET !== getContainerType( container ) ) {
+			return null;
+		}
+
+		return getChildContainerAtIndex( container, 0 );
+	}
+
 	function resolveCompositionTarget( container ) {
 		if ( ! container ) {
 			return null;
@@ -1256,6 +1325,15 @@
 			);
 		}
 
+		const singleMapAncestor = getClosestAncestorWidget( container, SINGLE_MAP_WIDGET );
+		if ( singleMapAncestor ) {
+			return (
+				getSingleMapTemplateContainer( singleMapAncestor ) ||
+				getFirstChildContainer( singleMapAncestor ) ||
+				null
+			);
+		}
+
 		if ( CARD_TEMPLATE_WIDGET === getContainerType( container ) ) {
 			syncCardTemplateBranches( container );
 
@@ -1264,6 +1342,10 @@
 
 		if ( RELATED_LISTINGS_WIDGET === getContainerType( container ) ) {
 			return getRelatedListingsTemplateContainer( container ) || getFirstChildContainer( container );
+		}
+
+		if ( SINGLE_MAP_WIDGET === getContainerType( container ) ) {
+			return getSingleMapTemplateContainer( container ) || getFirstChildContainer( container );
 		}
 
 		return null;
@@ -1623,6 +1705,363 @@
 				.html(
 					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The related listings preview could not be rendered for the current single listing context.</p></div>'
 				);
+		} );
+	}
+
+	function syncSingleMapEditorState( container ) {
+		if ( SINGLE_MAP_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		trackSingleMapContainer( container );
+
+		window.requestAnimationFrame( function() {
+			syncSingleMapNavigatorProjection( container, 0 );
+		} );
+	}
+
+	function requestSingleMapPreview( container ) {
+		if ( SINGLE_MAP_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const $previewSurface = view && view.$el
+			? view.$el.find( '.directorist-elementor-single-map__preview-surface' ).first()
+			: $();
+
+		if ( ! view || ! view.$el || ! $previewSurface.length || ! container || ! container.model ) {
+			return;
+		}
+
+		$previewSurface.attr( 'data-direl-preview-state', 'loading' );
+
+		sendPreviewRequest(
+			`single-map:${ container.id || '' }`,
+			getPreviewConfig().actions.singleMap,
+			{
+				widget: serializeElementModel( container.model ),
+			}
+		).done( function( response ) {
+			if ( ! response || ! response.success || ! response.data || ! view.$el ) {
+				return;
+			}
+
+			$previewSurface
+				.attr( 'data-direl-preview-state', 'ready' )
+				.html( response.data.html || '' );
+
+			triggerSingleMapEditorInit( $previewSurface );
+		} ).fail( function() {
+			$previewSurface
+				.attr( 'data-direl-preview-state', 'error' )
+				.html(
+					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The single listing map preview could not be rendered for the current listing context.</p></div>'
+				);
+		} );
+	}
+
+	function triggerSingleMapEditorInit( $previewSurface ) {
+		const $ = window.jQuery;
+
+		if ( ! $ || 'function' !== typeof $.fn.triggerHandler ) {
+			return;
+		}
+
+		function parseSingleMapData( mapElement ) {
+			if ( ! mapElement || 'function' !== typeof mapElement.getAttribute ) {
+				return null;
+			}
+
+			try {
+				return JSON.parse( mapElement.getAttribute( 'data-map' ) || '{}' );
+			} catch ( error ) {
+				return null;
+			}
+		}
+
+		function resolveSingleMapPosition( mapData ) {
+			if ( ! mapData ) {
+				return null;
+			}
+
+			const defaultLat = parseFloat( mapData.default_latitude );
+			const defaultLng = parseFloat( mapData.default_longitude );
+			const manualLat = parseFloat( mapData.manual_lat );
+			const manualLng = parseFloat( mapData.manual_lng );
+			const lat = Number.isFinite( manualLat ) ? manualLat : defaultLat;
+			const lng = Number.isFinite( manualLng ) ? manualLng : defaultLng;
+
+			if ( ! Number.isFinite( lat ) || ! Number.isFinite( lng ) ) {
+				return null;
+			}
+
+			return {
+				lat,
+				lng,
+				zoom: parseInt( mapData.map_zoom_level, 10 ) || 13,
+				displayInfo: !! mapData.display_map_info,
+				popupHtml: mapData.info_content || '',
+				iconHtml: mapData.cat_icon || '<i class="directorist-icon-mask"></i>',
+			};
+		}
+
+		function initLeafletSingleMap( mapElement ) {
+			if ( ! window.L || ! mapElement || mapElement.__direlSingleMapInitialized ) {
+				return false;
+			}
+
+			if ( mapElement.classList.contains( 'leaflet-container' ) ) {
+				mapElement.__direlSingleMapInitialized = true;
+				return true;
+			}
+
+			const mapData = parseSingleMapData( mapElement );
+			const position = resolveSingleMapPosition( mapData );
+
+			if ( ! mapData || ! position ) {
+				return false;
+			}
+
+			const markerIcon = window.L.divIcon( {
+				html: `<div class="atbd_map_shape">${ position.iconHtml }</div>`,
+				iconSize: [ 20, 20 ],
+				className: 'myDivIcon',
+			} );
+			const mapInstance = window.L.map( mapElement, {
+				scrollWheelZoom: false,
+			} ).setView( [ position.lat, position.lng ], position.zoom );
+			const marker = window.L.marker( [ position.lat, position.lng ], {
+				icon: markerIcon,
+			} ).addTo( mapInstance );
+
+			if ( position.displayInfo && position.popupHtml ) {
+				marker.bindPopup( position.popupHtml, {
+					maxWidth: 400,
+				} );
+
+				if ( 'yes' === mapElement.getAttribute( 'data-direl-editor-open-popup' ) ) {
+					marker.openPopup();
+				}
+			}
+
+			window.L.tileLayer( 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+				attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+			} ).addTo( mapInstance );
+
+			mapElement.__direlSingleMapInitialized = {
+				type: 'leaflet',
+				map: mapInstance,
+				marker,
+			};
+
+			[ 40, 180, 420 ].forEach( function( delay ) {
+				window.setTimeout( function() {
+					if ( mapInstance && 'function' === typeof mapInstance.invalidateSize ) {
+						mapInstance.invalidateSize();
+					}
+
+					if ( marker && 'function' === typeof marker.openPopup && 'yes' === mapElement.getAttribute( 'data-direl-editor-open-popup' ) ) {
+						marker.openPopup();
+					}
+				}, delay );
+			} );
+
+			return true;
+		}
+
+		function initGoogleSingleMap( mapElement ) {
+			if (
+				! window.google ||
+				! window.google.maps ||
+				! window.google.maps.Map ||
+				! window.google.maps.InfoWindow ||
+				! window.google.maps.marker ||
+				! window.google.maps.marker.AdvancedMarkerElement ||
+				! mapElement ||
+				mapElement.__direlSingleMapInitialized
+			) {
+				return false;
+			}
+
+			if ( mapElement.querySelector( '.gm-style' ) ) {
+				mapElement.__direlSingleMapInitialized = true;
+				return true;
+			}
+
+			const mapData = parseSingleMapData( mapElement );
+			const position = resolveSingleMapPosition( mapData );
+
+			if ( ! mapData || ! position ) {
+				return false;
+			}
+
+			const markerShape = document.createElement( 'div' );
+			markerShape.className = 'atbd_map_shape';
+			markerShape.innerHTML = position.iconHtml;
+
+			const mapInstance = new window.google.maps.Map( mapElement, {
+				zoom: position.zoom,
+				center: {
+					lat: position.lat,
+					lng: position.lng,
+				},
+				mapId: 'single_listing_map',
+			} );
+			const marker = new window.google.maps.marker.AdvancedMarkerElement( {
+				map: mapInstance,
+				position: {
+					lat: position.lat,
+					lng: position.lng,
+				},
+				content: markerShape,
+			} );
+			let infoWindow = null;
+			let isOpen = false;
+
+			if ( position.displayInfo && position.popupHtml ) {
+				infoWindow = new window.google.maps.InfoWindow( {
+					content: position.popupHtml,
+					maxWidth: 400,
+				} );
+
+				marker.addListener( 'click', function() {
+					if ( isOpen ) {
+						infoWindow.close();
+						isOpen = false;
+						return;
+					}
+
+					try {
+						infoWindow.open( {
+							anchor: marker,
+							map: mapInstance,
+						} );
+					} catch ( error ) {
+						infoWindow.open( mapInstance, marker );
+					}
+
+					isOpen = true;
+				} );
+
+				if ( 'yes' === mapElement.getAttribute( 'data-direl-editor-open-popup' ) ) {
+					window.setTimeout( function() {
+						try {
+							infoWindow.open( {
+								anchor: marker,
+								map: mapInstance,
+							} );
+						} catch ( error ) {
+							infoWindow.open( mapInstance, marker );
+						}
+
+						isOpen = true;
+					}, 160 );
+				}
+			}
+
+			mapElement.__direlSingleMapInitialized = {
+				type: 'google',
+				map: mapInstance,
+				marker,
+				infoWindow,
+			};
+
+			return true;
+		}
+
+		function ensureSingleMapPreviewInstances( $root ) {
+			if ( ! $root || ! $root.length ) {
+				return false;
+			}
+
+			let initialized = false;
+
+			$root.find( '.directorist-single-map' ).each( function() {
+				if ( this.classList.contains( 'leaflet-container' ) || this.querySelector( '.gm-style' ) ) {
+					this.__direlSingleMapInitialized = true;
+					initialized = true;
+					return;
+				}
+
+				if ( initGoogleSingleMap( this ) || initLeafletSingleMap( this ) ) {
+					initialized = true;
+				}
+			} );
+
+			return initialized;
+		}
+
+		function activateSingleMapPopup( $root ) {
+			if ( ! $root || ! $root.length ) {
+				return false;
+			}
+
+			if ( $root.find( '.leaflet-popup, .gm-style .gm-style-iw-c' ).length ) {
+				return true;
+			}
+
+			const markerElement =
+				$root.find( '.leaflet-marker-icon' ).get( 0 ) ||
+				$root.find( '.gm-style .atbd_map_shape' ).get( 0 ) ||
+				$root.find( '.leaflet-marker-pane .atbd_map_shape' ).get( 0 ) ||
+				null;
+
+			if ( ! markerElement || 'function' !== typeof markerElement.dispatchEvent ) {
+				return false;
+			}
+
+			markerElement.dispatchEvent(
+				new window.MouseEvent( 'click', {
+					bubbles: false,
+					cancelable: true,
+					view: window,
+				} )
+			);
+
+			return true;
+		}
+
+		[ 40, 220, 620, 980, 1380 ].forEach( function( delay ) {
+			window.setTimeout( function() {
+				const $root = $previewSurface && $previewSurface.length
+					? $previewSurface
+					: $( '.directorist-elementor-single-map__preview-surface' );
+				let needsInit = false;
+
+				$root.find( '.directorist-single-map' ).each( function() {
+					const hasLeafletMount = this.classList.contains( 'leaflet-container' );
+					const hasGoogleMount = !! this.querySelector( '.gm-style' );
+
+					if ( ! hasLeafletMount && ! hasGoogleMount ) {
+						needsInit = true;
+					}
+				} );
+
+				if ( ! needsInit ) {
+					activateSingleMapPopup( $root );
+					return;
+				}
+
+				if ( ensureSingleMapPreviewInstances( $root ) ) {
+					window.setTimeout( function() {
+						activateSingleMapPopup( $root );
+					}, 120 );
+					return;
+				}
+
+				if ( 'function' === typeof window.directoristLoadGoogleMap ) {
+					window.directoristLoadGoogleMap();
+				}
+
+				$( 'body' ).triggerHandler( 'click' );
+				window.setTimeout( function() {
+					ensureSingleMapPreviewInstances( $root );
+				}, 80 );
+				window.setTimeout( function() {
+					activateSingleMapPopup( $root );
+				}, 160 );
+			}, delay );
 		} );
 	}
 
@@ -2058,6 +2497,10 @@
 			return '.directorist-elementor-related-listings, .directorist-elementor-related-listings__state, .directorist-elementor-related-listings__preview-surface, .directorist-elementor-related-listings__preview-items, .directorist-elementor-related-listings__preview-item';
 		}
 
+		if ( SINGLE_MAP_WIDGET === widgetType ) {
+			return '.directorist-elementor-single-map, .directorist-elementor-single-map__state, .directorist-elementor-single-map__preview-surface, .directorist-elementor-single-map__surface, .directorist-elementor-single-map__popup-card';
+		}
+
 		return '.directorist-elementor-card-template, .directorist-elementor-card-template__state, .directorist-elementor-card-template__branches, .directorist-elementor-card-template__preview-cards, .directorist-elementor-card-template__preview-card';
 	}
 
@@ -2076,9 +2519,13 @@
 	function resolvePreviewClickContainer( container, eventTarget ) {
 		const widgetType = getContainerType( container );
 		const view = getContainerView( container );
-		const previewSelector = RELATED_LISTINGS_WIDGET === widgetType
-			? '.directorist-elementor-related-listings__preview-surface'
-			: '.directorist-elementor-card-template__preview-surface';
+		let previewSelector = '.directorist-elementor-card-template__preview-surface';
+
+		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
+			previewSelector = '.directorist-elementor-related-listings__preview-surface';
+		} else if ( SINGLE_MAP_WIDGET === widgetType ) {
+			previewSelector = '.directorist-elementor-single-map__preview-surface';
+		}
 		const previewSurface =
 			view && view.$el
 				? view.$el.find( previewSelector ).get( 0 )
@@ -2088,9 +2535,13 @@
 			return null;
 		}
 
-		const activeCompositionContainer = RELATED_LISTINGS_WIDGET === widgetType
-			? getRelatedListingsTemplateContainer( container )
-			: getActiveCardBranchContainer( container );
+		let activeCompositionContainer = getActiveCardBranchContainer( container );
+
+		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
+			activeCompositionContainer = getRelatedListingsTemplateContainer( container );
+		} else if ( SINGLE_MAP_WIDGET === widgetType ) {
+			activeCompositionContainer = getSingleMapTemplateContainer( container );
+		}
 		const activeCompositionModelId =
 			activeCompositionContainer &&
 			activeCompositionContainer.model &&
@@ -2525,6 +2976,140 @@
 		} );
 	}
 
+	function createSingleMapViewClass( BaseView ) {
+		const selector = getProxySelector( SINGLE_MAP_WIDGET );
+
+		return BaseView.extend( {
+			initialize: function() {
+				if ( 'function' === typeof BaseView.prototype.initialize ) {
+					BaseView.prototype.initialize.apply( this, arguments );
+				}
+
+				const settings = this.model.get( 'settings' );
+				const elements = this.model.get( 'elements' );
+
+				if ( settings ) {
+					this.listenTo(
+						settings,
+						'change',
+						this.onDirectoristSingleMapStateChange
+					);
+				}
+
+				if ( elements ) {
+					this.listenTo(
+						elements,
+						'add remove sort reset update',
+						this.onDirectoristSingleMapStateChange
+					);
+				}
+
+				bindCardTemplateDescendantBindings( this );
+			},
+
+			getTemplateType: function() {
+				return 'js';
+			},
+
+			events: function() {
+				const parentEvents =
+					'function' === typeof BaseView.prototype.events
+						? BaseView.prototype.events.apply( this, arguments )
+						: ( BaseView.prototype.events || {} );
+
+				return $.extend( {}, parentEvents, {
+					[ `click ${ selector }` ]: 'onDirectoristCompositionClick',
+				} );
+			},
+
+			onDirectoristCompositionClick: function( event ) {
+				const previewClickContainer = resolvePreviewClickContainer( this.getContainer(), event.target );
+
+				if ( previewClickContainer ) {
+					event.preventDefault();
+					event.stopPropagation();
+					selectContainer( previewClickContainer );
+					return;
+				}
+
+				const targetContainer = ensureCompositionTarget( this.getContainer() );
+
+				if ( ! targetContainer ) {
+					return;
+				}
+
+				event.preventDefault();
+				event.stopPropagation();
+
+				selectContainer( targetContainer );
+			},
+
+			onDirectoristSingleMapStateChange: function() {
+				bindCardTemplateDescendantBindings( this );
+				syncSingleMapEditorState( this.getContainer() );
+				queuePreviewRequest(
+					`single-map:${ this.getContainer().id || '' }`,
+					() => requestSingleMapPreview( this.getContainer() )
+				);
+			},
+
+			onDirectoristCardTemplateDescendantSettingsChange: function() {
+				queuePreviewRequest(
+					`single-map:${ this.getContainer().id || '' }`,
+					() => requestSingleMapPreview( this.getContainer() ),
+					60
+				);
+			},
+
+			onDirectoristCardTemplateDescendantStructureChange: function() {
+				bindCardTemplateDescendantBindings( this );
+				queuePreviewRequest(
+					`single-map:${ this.getContainer().id || '' }`,
+					() => requestSingleMapPreview( this.getContainer() ),
+					40
+				);
+			},
+
+			renderHTML: function() {
+				const templateType = this.getTemplateType();
+				const editModel = this.getEditModel();
+
+				if ( 'js' === templateType ) {
+					editModel.setHtmlCache();
+					this.render();
+					bindCardTemplateDescendantBindings( this );
+					syncSingleMapEditorState( this.getContainer() );
+					queuePreviewRequest(
+						`single-map:${ this.getContainer().id || '' }`,
+						() => requestSingleMapPreview( this.getContainer() )
+					);
+					return;
+				}
+			},
+
+			onRender: function() {
+				if ( 'function' === typeof BaseView.prototype.onRender ) {
+					BaseView.prototype.onRender.apply( this, arguments );
+				}
+
+				bindCardTemplateDescendantBindings( this );
+				syncSingleMapEditorState( this.getContainer() );
+				queuePreviewRequest(
+					`single-map:${ this.getContainer().id || '' }`,
+					() => requestSingleMapPreview( this.getContainer() )
+				);
+			},
+
+			onBeforeDestroy: function() {
+				clearCardTemplateDescendantBindings( this );
+
+				if ( 'function' === typeof BaseView.prototype.onBeforeDestroy ) {
+					BaseView.prototype.onBeforeDestroy.apply( this, arguments );
+				}
+			},
+		} );
+	}
+
 	function getContainerElementTypeBase() {
 		if (
 			! window.elementor ||
@@ -2633,9 +3218,13 @@
 		}
 
 		const SafeModel = getSafeNestedModelClass( nestedRepeater, widgetType );
-		const NestedView = RELATED_LISTINGS_WIDGET === widgetType
-			? createRelatedListingsViewClass( nestedRepeater.NestedViewBase )
-			: createNestedViewClass( nestedRepeater.NestedViewBase );
+		let NestedView = createNestedViewClass( nestedRepeater.NestedViewBase );
+
+		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
+			NestedView = createRelatedListingsViewClass( nestedRepeater.NestedViewBase );
+		} else if ( SINGLE_MAP_WIDGET === widgetType ) {
+			NestedView = createSingleMapViewClass( nestedRepeater.NestedViewBase );
+		}
 
 		viewCache[ widgetType ] = NestedView;
 		viewCache[ `type:${ widgetType }` ] = class DirectoristNestedElementType extends BaseType {

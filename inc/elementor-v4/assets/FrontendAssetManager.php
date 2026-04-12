@@ -8,6 +8,8 @@
 namespace DirectoristElementor\ElementorV4\Assets;
 
 use DirectoristElementor\Core\Plugin;
+use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\Traits\Singleton;
 
 class FrontendAssetManager {
@@ -29,6 +31,10 @@ class FrontendAssetManager {
 	 * @return void
 	 */
 	public function enqueue_frontend_scripts(): void {
+		if ( EditorContext::get_instance()->is_editor_request() ) {
+			DirectoristBridge::get_instance()->ensure_single_listing_assets( 'single/fields/map' );
+		}
+
 		$asset_relative_path = 'assets/js/directorist-loop-frontend.js';
 
 		wp_enqueue_script(

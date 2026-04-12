@@ -59,6 +59,10 @@ class EditorAssetManager {
 	 * @return void
 	 */
 	public function enqueue_editor_scripts(): void {
+		// The single-map preview is rendered over AJAX, so its frontend map assets
+		// must already be available inside the editor canvas before the HTML swap.
+		DirectoristBridge::get_instance()->ensure_single_listing_assets( 'single/fields/map' );
+
 		$asset_relative_path = 'assets/js/editor-context.js';
 
 		wp_enqueue_script(
@@ -125,6 +129,7 @@ class EditorAssetManager {
 					'loop'            => 'directorist_elementor_v4_preview_loop',
 					'cardTemplate'    => 'directorist_elementor_v4_preview_card_template',
 					'loopUtility'     => 'directorist_elementor_v4_preview_loop_utility',
+					'singleMap'       => 'directorist_elementor_v4_preview_single_map',
 					'relatedListings' => 'directorist_elementor_v4_preview_related_listings',
 				],
 			],
