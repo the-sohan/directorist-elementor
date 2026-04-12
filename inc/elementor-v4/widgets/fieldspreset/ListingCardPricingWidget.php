@@ -21,7 +21,7 @@ class ListingCardPricingWidget extends AbstractIconTextFieldWidget {
 	}
 
 	public function get_icon(): string {
-		return 'eicon-product-price';
+		return 'directorist-eicon directorist-eicon--pricing';
 	}
 
 	public function get_keywords(): array {

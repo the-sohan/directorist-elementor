@@ -21,7 +21,7 @@ class SingleListingReportWidget extends AbstractSingleActionWidget {
 	}
 
 	public function get_icon(): string {
-		return 'eicon-flag';
+		return 'eicon-alert';
 	}
 
 	public function get_keywords(): array {

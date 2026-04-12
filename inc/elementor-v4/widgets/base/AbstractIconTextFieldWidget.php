@@ -218,6 +218,27 @@ abstract class AbstractIconTextFieldWidget extends AbstractPresetFieldWidget {
 			]
 		);
 
+		$this->add_responsive_control(
+			'icon_size',
+			[
+				'label'      => __( 'Icon Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'range'      => [
+					'px' => [
+						'min' => 8,
+						'max' => 100,
+					],
+				],
+				'selectors'  => [
+					'{{WRAPPER}} ' . $base_selector . ' .directorist-elementor-listing-card-field__icon' => 'font-size: {{SIZE}}{{UNIT}};',
+				],
+				'condition'  => [
+					'show_icon' => 'yes',
+				],
+			]
+		);
+
 		$this->add_control(
 			'label_color',
 			[
