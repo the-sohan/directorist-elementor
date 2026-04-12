@@ -72,6 +72,7 @@ use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingRelatedListings
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReportWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReviewWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingShareWidget;
+use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingTagWidget;
 use DirectoristElementor\Traits\Singleton;
 
 class WidgetRegistrar {
@@ -158,6 +159,7 @@ class WidgetRegistrar {
 			new SingleListingClaimListingWidget(),
 			new SingleListingDigitalDownloadsWidget(),
 			new SingleListingGalleryWidget(),
+			new SingleListingTagWidget(),
 			new SingleListingFaqWidget(),
 			new SingleListingLiveChatWidget(),
 			new SingleListingJobDetailsWidget(),

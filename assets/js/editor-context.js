@@ -207,6 +207,10 @@
 			singleDocumentOnly: true,
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
 		},
+		directorist_single_listing_tag: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
 		directorist_single_listing_faq: {
 			singleDocumentOnly: true,
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
@@ -350,8 +354,53 @@
 		return currentDocument && currentDocument.config ? currentDocument.config.type || '' : '';
 	}
 
+	function getDocumentSettingsValue( key ) {
+		const currentDocument =
+			window.elementor &&
+			window.elementor.documents &&
+			'function' === typeof window.elementor.documents.getCurrent
+				? window.elementor.documents.getCurrent()
+				: null;
+
+		if (
+			currentDocument &&
+			currentDocument.config &&
+			currentDocument.config.settings &&
+			Object.prototype.hasOwnProperty.call( currentDocument.config.settings, key )
+		) {
+			return currentDocument.config.settings[ key ];
+		}
+
+		if (
+			window.elementor &&
+			window.elementor.config &&
+			window.elementor.config.document &&
+			window.elementor.config.document.settings &&
+			Object.prototype.hasOwnProperty.call( window.elementor.config.document.settings, key )
+		) {
+			return window.elementor.config.document.settings[ key ];
+		}
+
+		return '';
+	}
+
+	function isDirectoristSinglePreviewType() {
+		const previewType = String( getDocumentSettingsValue( 'preview_type' ) || '' ).trim();
+		const listingPostType =
+			window.directoristElementorV4Editor &&
+			window.directoristElementorV4Editor.listingPostType
+				? String( window.directoristElementorV4Editor.listingPostType ).trim()
+				: '';
+
+		if ( ! previewType || ! listingPostType ) {
+			return false;
+		}
+
+		return previewType === `single/${ listingPostType }`;
+	}
+
 	function isDirectoristSingleListingDocument() {
-		return 'directorist-single-listing' === getCurrentDocumentType();
+		return 'directorist-single-listing' === getCurrentDocumentType() || isDirectoristSinglePreviewType();
 	}
 
 	function isDirectoristDirectorySingleListingDocument() {
@@ -486,7 +535,7 @@
 		}
 
 		if ( CATEGORY_PRESET === categorySlug ) {
-			return matchesInsertionContext( selectedContainer, CARD_TEMPLATE_WIDGET );
+			return isDirectoristAnySingleListingDocument() || matchesInsertionContext( selectedContainer, CARD_TEMPLATE_WIDGET );
 		}
 
 		return true;

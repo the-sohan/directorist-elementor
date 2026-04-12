@@ -607,6 +607,36 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get listing tag labels.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return array<int,string>
+	 */
+	public function get_listing_tag_labels( int $listing_id ): array {
+		$terms = $this->get_listing_terms( $listing_id, $this->get_tag_taxonomy() );
+
+		return array_values(
+			array_filter(
+				array_map(
+					static fn( \WP_Term $term ): string => (string) $term->name,
+					$terms
+				)
+			)
+		);
+	}
+
+	/**
+	 * Get a separator-joined tag label string.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $separator Label separator.
+	 * @return string
+	 */
+	public function get_listing_tags_label( int $listing_id, string $separator = ', ' ): string {
+		return implode( $separator, $this->get_listing_tag_labels( $listing_id ) );
+	}
+
+	/**
 	 * Get a comma-separated category label string.
 	 *
 	 * @param int    $listing_id Listing id.

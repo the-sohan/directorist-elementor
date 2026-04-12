@@ -108,6 +108,7 @@ class EditorAssetManager {
 				'list' => __( 'List', 'directorist-elementor' ),
 				'map'  => __( 'Map', 'directorist-elementor' ),
 			],
+			'listingPostType'  => (string) DirectoristBridge::get_instance()->get_listing_post_type(),
 			'strings'          => [
 				'directoryFallback'  => __( 'Directory', 'directorist-elementor' ),
 				'firstSelectedDirectory' => __( 'Use First Selected Directory', 'directorist-elementor' ),
