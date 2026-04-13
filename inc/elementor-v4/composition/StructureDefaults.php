@@ -39,7 +39,7 @@ class StructureDefaults {
 		return sprintf(
 			'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">%s</p><p>%s</p></div>',
 			esc_html__( 'Listing card template', 'directorist-elementor' ),
-			esc_html__( 'Add Directorist field widgets inside the selected branch container.', 'directorist-elementor' )
+			esc_html__( 'Add Directorist field widgets inside the listing card template to compose the current listing card.', 'directorist-elementor' )
 		);
 	}
 }
