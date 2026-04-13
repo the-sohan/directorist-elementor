@@ -38,10 +38,10 @@
 			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
 		},
 		directorist_all_categories: {
-			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
 		},
 		directorist_all_locations: {
-			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
 		},
 		directorist_listing_card_thumbnail: {
 			ancestor: CARD_TEMPLATE_WIDGET,
@@ -822,6 +822,19 @@
 		return true;
 	}
 
+	function normalizeTaxonomyViewSettings( settings ) {
+		if ( ! settings || 'function' !== typeof settings.get || 'function' !== typeof settings.set ) {
+			return;
+		}
+
+		const displayMode = String( settings.get( 'display_mode' ) || 'pagination' );
+		const currentView = String( settings.get( 'view' ) || 'grid' );
+
+		if ( 'slider' === displayMode && 'grid' !== currentView ) {
+			settings.set( 'view', 'grid' );
+		}
+	}
+
 	function bindTaxonomySettingsSync() {
 		if ( ! window.elementor || typeof window.elementor.on !== 'function' ) {
 			return;
@@ -875,6 +888,8 @@
 				}
 
 				const doSync = () => {
+					normalizeTaxonomyViewSettings( settings );
+
 					if ( ! syncDefaultDirectorySelect( settings ) ) {
 						observePanelForSelect( settings );
 					}
@@ -886,6 +901,7 @@
 					boundSettingsCid = cid;
 					settings.on( 'change:directory_type', doSync );
 					settings.on( 'change:show_all_directory_tab', doSync );
+					settings.on( 'change:display_mode', doSync );
 				}
 
 				// Initial sync — try immediately, then observe if not ready.

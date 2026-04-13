@@ -604,6 +604,12 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 	protected function render_archive_shortcode( string $shortcode, array $attributes, array $slider_settings = [], array $visibility_settings = [], array $tab_settings = [] ): void {
 		$is_slider = ! empty( $slider_settings ) && 'slider' === ( $slider_settings['display_mode'] ?? '' );
 
+		// Slider mode always renders the taxonomy card layout, matching the
+		// Gutenberg integration and keeping dependent controls consistent.
+		if ( $is_slider ) {
+			$attributes['view'] = 'grid';
+		}
+
 		// In slider mode, load all items (suppress pagination).
 		if ( $is_slider ) {
 			foreach ( [ 'cat_per_page', 'loc_per_page' ] as $per_page_key ) {
@@ -653,6 +659,7 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 		}
 
 		$wrapper_classes    = [ 'directorist-elementor-taxonomy-widget' ];
+		$wrapper_style      = $this->build_taxonomy_responsive_style( $attributes );
 		$wrapper_data_attrs = [
 			'data-shortcode' => sanitize_key( $shortcode ),
 			'data-atts'      => wp_json_encode( $attributes ),
@@ -689,13 +696,67 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 		}
 
 		$output = sprintf(
-			'<div class="%s"%s>%s</div>',
+			'<div class="%s"%s%s>%s</div>',
 			esc_attr( implode( ' ', $wrapper_classes ) ),
+			'' !== $wrapper_style ? sprintf( ' style="%s"', esc_attr( $wrapper_style ) ) : '',
 			$data_string,
 			$output
 		);
 
 		echo $output; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shortcode output is the widget payload.
+	}
+
+	/**
+	 * Build responsive CSS variables for taxonomy grid/list layouts.
+	 *
+	 * @param array<string,mixed> $attributes Shortcode attributes.
+	 * @return string
+	 */
+	protected function build_taxonomy_responsive_style( array $attributes ): string {
+		$columns_desktop = $this->normalize_taxonomy_columns( $attributes['columns'] ?? 3 );
+		$columns_tablet  = $this->resolve_responsive_taxonomy_columns( $attributes, 'columns_tablet', $columns_desktop );
+		$columns_mobile  = $this->resolve_responsive_taxonomy_columns( $attributes, 'columns_mobile', $columns_tablet );
+
+		return sprintf(
+			'--direl-taxonomy-columns:%1$d;--direl-taxonomy-columns-tablet:%2$d;--direl-taxonomy-columns-mobile:%3$d;',
+			$columns_desktop,
+			$columns_tablet,
+			$columns_mobile
+		);
+	}
+
+	/**
+	 * Normalize a taxonomy column count into the supported range.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return int
+	 */
+	protected function normalize_taxonomy_columns( $value ): int {
+		return max( 1, min( 6, absint( $value ) ) );
+	}
+
+	/**
+	 * Resolve a responsive taxonomy column value with fallback chaining.
+	 *
+	 * @param array<string,mixed> $attributes Shortcode attributes.
+	 * @param string              $attribute_key Responsive attribute key.
+	 * @param int                 $fallback Fallback value.
+	 * @return int
+	 */
+	protected function resolve_responsive_taxonomy_columns( array $attributes, string $attribute_key, int $fallback ): int {
+		if ( ! array_key_exists( $attribute_key, $attributes ) ) {
+			return $fallback;
+		}
+
+		$value = $attributes[ $attribute_key ];
+
+		if ( is_string( $value ) && '' === trim( $value ) ) {
+			return $fallback;
+		}
+
+		$normalized = $this->normalize_taxonomy_columns( $value );
+
+		return $normalized > 0 ? $normalized : $fallback;
 	}
 
 	/**

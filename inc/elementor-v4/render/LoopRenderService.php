@@ -375,14 +375,65 @@ class LoopRenderService {
 	 * @return string
 	 */
 	public function build_loop_style( array $settings, string $active_view, int $columns_override = 0 ): string {
-		$columns = $columns_override > 0 ? $columns_override : absint( $settings['columns'] ?? 3 );
-		$columns = 'grid' === $active_view ? max( 1, min( 6, $columns ) ) : 1;
-		$gap     = max( 0, absint( $settings['card_gap'] ?? 20 ) );
+		$is_custom_query = 'custom' === sanitize_key( (string) ( $settings['query_mode'] ?? 'default' ) );
+		$columns_desktop = $columns_override > 0
+			? $this->normalize_loop_columns( $columns_override )
+			: $this->normalize_loop_columns( $settings['columns'] ?? 3 );
+		$columns_tablet  = $is_custom_query
+			? $this->resolve_responsive_loop_columns( $settings, 'columns_tablet', $columns_desktop )
+			: $columns_desktop;
+		$columns_mobile  = $is_custom_query
+			? $this->resolve_responsive_loop_columns( $settings, 'columns_mobile', $columns_tablet )
+			: $columns_tablet;
+
+		if ( 'grid' !== $active_view ) {
+			$columns_desktop = 1;
+			$columns_tablet  = 1;
+			$columns_mobile  = 1;
+		}
+
+		$gap = max( 0, absint( $settings['card_gap'] ?? 20 ) );
 
 		return sprintf(
-			'--direl-loop-columns:%1$d;--direl-loop-gap:%2$dpx;',
-			$columns,
+			'--direl-loop-columns:%1$d;--direl-loop-columns-tablet:%2$d;--direl-loop-columns-mobile:%3$d;--direl-loop-gap:%4$dpx;',
+			$columns_desktop,
+			$columns_tablet,
+			$columns_mobile,
 			$gap
 		);
+	}
+
+	/**
+	 * Normalize requested loop columns to a safe range.
+	 *
+	 * @param mixed $value Raw columns value.
+	 * @return int
+	 */
+	protected function normalize_loop_columns( $value ): int {
+		return max( 1, min( 6, absint( $value ) ) );
+	}
+
+	/**
+	 * Resolve a responsive loop columns value with fallback chaining.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @param string              $setting_key Responsive setting key.
+	 * @param int                 $fallback Fallback column count.
+	 * @return int
+	 */
+	protected function resolve_responsive_loop_columns( array $settings, string $setting_key, int $fallback ): int {
+		if ( ! array_key_exists( $setting_key, $settings ) ) {
+			return $fallback;
+		}
+
+		$value = $settings[ $setting_key ];
+
+		if ( is_string( $value ) && '' === trim( $value ) ) {
+			return $fallback;
+		}
+
+		$normalized = $this->normalize_loop_columns( $value );
+
+		return $normalized > 0 ? $normalized : $fallback;
 	}
 }

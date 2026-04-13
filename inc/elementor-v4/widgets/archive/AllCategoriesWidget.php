@@ -128,7 +128,6 @@ class AllCategoriesWidget extends AbstractArchiveShortcodeWidget {
 				],
 				'condition' => [
 					'display_mode!' => 'slider',
-					'view'          => 'grid',
 				],
 			]
 		);

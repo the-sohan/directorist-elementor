@@ -206,13 +206,15 @@ class ListingsLoopElement extends Container {
 			]
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'columns',
 			[
-				'label'       => __( 'Columns', 'directorist-elementor' ),
-				'type'        => Controls_Manager::SELECT,
-				'default'     => '3',
-				'options'     => [
+				'label'          => __( 'Columns', 'directorist-elementor' ),
+				'type'           => Controls_Manager::SELECT,
+				'default'        => '3',
+				'tablet_default' => '2',
+				'mobile_default' => '1',
+				'options'        => [
 					'1' => '1',
 					'2' => '2',
 					'3' => '3',
@@ -220,8 +222,40 @@ class ListingsLoopElement extends Container {
 					'6' => '6',
 				],
 				'description' => __( 'Applied to grid view.', 'directorist-elementor' ),
-				'condition'   => [
-					'query_mode' => 'custom',
+				'conditions'  => [
+					'relation' => 'and',
+					'terms'    => [
+						[
+							'name'     => 'query_mode',
+							'operator' => '===',
+							'value'    => 'custom',
+						],
+						[
+							'relation' => 'or',
+							'terms'    => [
+								[
+									'name'     => 'active_view_type',
+									'operator' => '===',
+									'value'    => 'grid',
+								],
+								[
+									'relation' => 'and',
+									'terms'    => [
+										[
+											'name'     => 'active_view_type',
+											'operator' => '===',
+											'value'    => '',
+										],
+										[
+											'name'     => 'view_type',
+											'operator' => '===',
+											'value'    => 'grid',
+										],
+									],
+								],
+							],
+						],
+					],
 				],
 			]
 		);
