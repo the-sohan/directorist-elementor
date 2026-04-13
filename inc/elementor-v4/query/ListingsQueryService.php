@@ -77,13 +77,12 @@ class ListingsQueryService {
 			return $query_args;
 		}
 
-		$queried_object = get_queried_object();
+		$bridge         = DirectoristBridge::get_instance();
+		$queried_object = $bridge->get_current_archive_term();
 
 		if ( ! $queried_object instanceof \WP_Term ) {
 			return $query_args;
 		}
-
-		$bridge = DirectoristBridge::get_instance();
 
 		switch ( $queried_object->taxonomy ) {
 			case $bridge->get_directory_taxonomy():

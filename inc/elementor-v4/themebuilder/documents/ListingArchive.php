@@ -32,7 +32,7 @@ class ListingArchive extends Archive {
 		$properties = parent::get_properties();
 
 		$properties['location']       = 'archive';
-		$properties['condition_type'] = DirectoristListingArchiveCondition::NAME;
+		$properties['condition_type'] = static::get_archive_condition_type();
 		$properties['export_group']   = Theme_Document::EXPORT_GROUP;
 
 		return $properties;
@@ -159,7 +159,7 @@ class ListingArchive extends Archive {
 			[
 				[
 					'include',
-					DirectoristListingArchiveCondition::NAME,
+					static::get_archive_condition_type(),
 				],
 			]
 		);
@@ -274,6 +274,15 @@ class ListingArchive extends Archive {
 	 */
 	protected static function get_archive_taxonomy(): string {
 		return '';
+	}
+
+	/**
+	 * Resolve the Theme Builder root condition for this document type.
+	 *
+	 * @return string
+	 */
+	protected static function get_archive_condition_type(): string {
+		return DirectoristListingArchiveCondition::NAME;
 	}
 
 	/**

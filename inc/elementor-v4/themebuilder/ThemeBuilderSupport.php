@@ -9,7 +9,10 @@ namespace DirectoristElementor\ElementorV4\ThemeBuilder;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingArchiveCondition;
+use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingCategoryArchivesCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingCondition;
+use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingLocationArchivesCondition;
+use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingTagArchivesCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\DirectorySingleListing;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingCategoryArchive;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingLocationArchive;
@@ -34,6 +37,8 @@ class ThemeBuilderSupport {
 		add_action( 'elementor/theme/register_conditions', [ $this, 'register_conditions' ] );
 		add_filter( 'elementor_pro/utils/get_public_post_types', [ $this, 'register_listing_post_type' ] );
 		add_filter( 'elementor-pro/site-editor/data/template', [ $this, 'filter_site_editor_template_data' ] );
+		add_filter( 'template_include', [ $this, 'render_page_based_archive_theme_template' ], 12 );
+		add_filter( 'template_include', [ $this, 'prevent_directorist_archive_template_override' ], 998 );
 	}
 
 	/**
@@ -103,6 +108,128 @@ class ThemeBuilderSupport {
 		if ( ! $conditions_manager->get_condition( DirectoristListingArchiveCondition::NAME ) ) {
 			$general_condition->register_sub_condition( new DirectoristListingArchiveCondition() );
 		}
+
+		if ( ! $conditions_manager->get_condition( DirectoristListingCategoryArchivesCondition::NAME ) ) {
+			$conditions_manager->register_condition_instance( new DirectoristListingCategoryArchivesCondition() );
+		}
+
+		if ( ! $conditions_manager->get_condition( DirectoristListingLocationArchivesCondition::NAME ) ) {
+			$conditions_manager->register_condition_instance( new DirectoristListingLocationArchivesCondition() );
+		}
+
+		if ( ! $conditions_manager->get_condition( DirectoristListingTagArchivesCondition::NAME ) ) {
+			$conditions_manager->register_condition_instance( new DirectoristListingTagArchivesCondition() );
+		}
+	}
+
+	/**
+	 * Prevent Directorist's late taxonomy template override from replacing a
+	 * matched Elementor archive template.
+	 *
+	 * Directorist hooks `template_include` at priority 999 for native taxonomy
+	 * archives. When Theme Builder already has a matching archive template for the
+	 * current Directorist taxonomy request, remove that late override before it
+	 * runs so the Elementor template stays in control.
+	 *
+	 * @param string $template Resolved template path.
+	 * @return string
+	 */
+	public function prevent_directorist_archive_template_override( string $template ): string {
+		$supported_taxonomies = DirectoristBridge::get_instance()->get_supported_archive_taxonomies();
+
+		if ( empty( $supported_taxonomies ) || ! is_tax( $supported_taxonomies ) ) {
+			return $template;
+		}
+
+		if ( ! class_exists( '\\ElementorPro\\Modules\\ThemeBuilder\\Module' ) ) {
+			return $template;
+		}
+
+		$theme_builder = \ElementorPro\Modules\ThemeBuilder\Module::instance();
+		$conditions_manager = $theme_builder->get_conditions_manager();
+
+		if (
+			! $conditions_manager ||
+			empty( $conditions_manager->get_documents_for_location( 'archive' ) )
+		) {
+			return $template;
+		}
+
+		if ( class_exists( '\\Directorist\\Directorist_Template_Hooks' ) ) {
+			remove_filter(
+				'template_include',
+				[ \Directorist\Directorist_Template_Hooks::instance(), 'single_template_path' ],
+				999
+			);
+		}
+
+		return $template;
+	}
+
+	/**
+	 * Render archive Theme Builder templates on Directorist's legacy page-based
+	 * category/location/tag routes when archive-template mode is disabled.
+	 *
+	 * @param string $template Resolved template path.
+	 * @return string
+	 */
+	public function render_page_based_archive_theme_template( string $template ): string {
+		$bridge = DirectoristBridge::get_instance();
+
+		if ( ! $bridge->is_page_based_archive_request() ) {
+			return $template;
+		}
+
+		if ( ! class_exists( '\\ElementorPro\\Modules\\ThemeBuilder\\Module' ) ) {
+			return $template;
+		}
+
+		$theme_builder      = \ElementorPro\Modules\ThemeBuilder\Module::instance();
+		$conditions_manager = $theme_builder->get_conditions_manager();
+		$locations_manager  = $theme_builder->get_locations_manager();
+
+		if ( ! $conditions_manager || ! $locations_manager ) {
+			return $template;
+		}
+
+		$conditions_manager->clear_location_cache();
+		$location_documents = $conditions_manager->get_documents_for_location( 'archive' );
+
+		if ( empty( $location_documents ) ) {
+			return $template;
+		}
+
+		$page_templates_module = \Elementor\Plugin::instance()->modules_manager->get_modules( 'page-templates' );
+
+		if ( ! $page_templates_module ) {
+			return $template;
+		}
+
+		$page_template = $page_templates_module::TEMPLATE_HEADER_FOOTER;
+		$first_key     = key( $location_documents );
+		$theme_document = $location_documents[ $first_key ] ?? null;
+
+		if ( $theme_document && method_exists( $theme_document, 'get_settings' ) ) {
+			$document_page_template = $theme_document->get_settings( 'page_template' );
+
+			if ( $document_page_template ) {
+				$page_template = $document_page_template;
+			}
+		}
+
+		$template_path = $page_templates_module->get_template_path( $page_template );
+
+		if ( ! $template_path ) {
+			return $template;
+		}
+
+		$page_templates_module->set_print_callback(
+			static function () use ( $locations_manager ) {
+				$locations_manager->do_location( 'archive' );
+			}
+		);
+
+		return $template_path;
 	}
 
 	/**
@@ -191,6 +318,8 @@ class ThemeBuilderSupport {
 		if ( ! empty( $data['type'] ) && 0 === strpos( (string) $data['type'], 'directorist-single-listing-directory-' ) ) {
 			$data['showInstances'] = false;
 		}
+
+		$data = $this->normalize_specific_archive_template_data( $data );
 
 		if ( empty( $data['conditions'] ) || ! is_array( $data['conditions'] ) ) {
 			return $data;
@@ -287,5 +416,97 @@ class ThemeBuilderSupport {
 		}
 
 		return sprintf( '%1$s: %2$s', $prefix, $term->name );
+	}
+
+	/**
+	 * Normalize older shared-root archive conditions into the document-specific
+	 * condition roots used by the dedicated category/location/tag archive types.
+	 *
+	 * This keeps existing templates editable in the updated Site Editor flow
+	 * without requiring a manual migration first.
+	 *
+	 * @param array<string,mixed> $data Normalized Site Editor template payload.
+	 * @return array<string,mixed>
+	 */
+	protected function normalize_specific_archive_template_data( array $data ): array {
+		if ( empty( $data['conditions'] ) || ! is_array( $data['conditions'] ) ) {
+			return $data;
+		}
+
+		$mapping = $this->get_specific_archive_condition_mapping( sanitize_key( (string) ( $data['type'] ?? '' ) ) );
+
+		if ( empty( $mapping ) ) {
+			return $data;
+		}
+
+		$data['conditions'] = array_map(
+			fn( $condition ) => is_array( $condition ) ? $this->normalize_specific_archive_condition( $condition, $mapping ) : $condition,
+			$data['conditions']
+		);
+
+		return $data;
+	}
+
+	/**
+	 * Resolve the root/leaf condition mapping for a dedicated archive document.
+	 *
+	 * @param string $document_type Document type slug.
+	 * @return array<string,string>
+	 */
+	protected function get_specific_archive_condition_mapping( string $document_type ): array {
+		switch ( $document_type ) {
+			case 'directorist-listing-category-archive':
+				return [
+					'root' => DirectoristListingCategoryArchivesCondition::NAME,
+					'leaf' => 'directorist_listing_category_archive',
+				];
+
+			case 'directorist-listing-location-archive':
+				return [
+					'root' => DirectoristListingLocationArchivesCondition::NAME,
+					'leaf' => 'directorist_listing_location_archive',
+				];
+
+			case 'directorist-listing-tag-archive':
+				return [
+					'root' => DirectoristListingTagArchivesCondition::NAME,
+					'leaf' => 'directorist_listing_tag_archive',
+				];
+		}
+
+		return [];
+	}
+
+	/**
+	 * Normalize a legacy shared-root condition into a dedicated archive root.
+	 *
+	 * @param array<string,mixed> $condition Parsed condition payload.
+	 * @param array<string,string> $mapping Root/leaf mapping.
+	 * @return array<string,mixed>
+	 */
+	protected function normalize_specific_archive_condition( array $condition, array $mapping ): array {
+		$condition_name = sanitize_key( (string) ( $condition['name'] ?? '' ) );
+		$sub_name       = sanitize_key( (string) ( $condition['sub'] ?? $condition['sub_name'] ?? '' ) );
+		$sub_id         = absint( $condition['subId'] ?? $condition['sub_id'] ?? 0 );
+
+		if ( DirectoristListingArchiveCondition::NAME !== $condition_name ) {
+			return $condition;
+		}
+
+		if ( '' !== $sub_name && $mapping['leaf'] !== $sub_name ) {
+			return $condition;
+		}
+
+		$condition['name'] = $mapping['root'];
+
+		if ( $sub_id > 0 ) {
+			$condition['sub']      = $mapping['leaf'];
+			$condition['sub_name'] = $mapping['leaf'];
+		} else {
+			$condition['sub']      = '';
+			$condition['sub_name'] = '';
+		}
+
+		return $condition;
 	}
 }

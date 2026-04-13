@@ -95,26 +95,6 @@ class DirectoristListingArchiveCondition extends Condition_Base {
 	public function check( $args ) {
 		unset( $args );
 
-		return is_tax( $this->get_supported_taxonomies() );
-	}
-
-	/**
-	 * Resolve supported Directorist archive taxonomies.
-	 *
-	 * @return array<int,string>
-	 */
-	protected function get_supported_taxonomies(): array {
-		$bridge = DirectoristBridge::get_instance();
-
-		return array_values(
-			array_filter(
-				[
-					$bridge->get_category_taxonomy(),
-					$bridge->get_location_taxonomy(),
-					$bridge->get_tag_taxonomy(),
-				],
-				static fn( $taxonomy ) => is_string( $taxonomy ) && '' !== $taxonomy && taxonomy_exists( $taxonomy )
-			)
-		);
+		return DirectoristBridge::get_instance()->get_current_archive_term() instanceof \WP_Term;
 	}
 }

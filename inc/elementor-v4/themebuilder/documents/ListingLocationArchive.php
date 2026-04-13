@@ -8,8 +8,18 @@
 namespace DirectoristElementor\ElementorV4\ThemeBuilder\Documents;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingLocationArchivesCondition;
 
 class ListingLocationArchive extends ListingArchive {
+	/**
+	 * Resolve the Theme Builder root condition for this document type.
+	 *
+	 * @return string
+	 */
+	protected static function get_archive_condition_type(): string {
+		return DirectoristListingLocationArchivesCondition::NAME;
+	}
+
 	/**
 	 * Get document type.
 	 *
@@ -52,6 +62,6 @@ class ListingLocationArchive extends ListingArchive {
 	 * @return string
 	 */
 	protected static function get_archive_condition_sub_type(): string {
-		return 'directorist_listing_location_archive';
+		return '';
 	}
 }

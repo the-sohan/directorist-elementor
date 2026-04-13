@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4\ThemeBuilder\Conditions;
 
+use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use ElementorPro\Modules\QueryControl\Module as QueryModule;
 use ElementorPro\Modules\ThemeBuilder\Conditions\Condition_Base;
 
@@ -82,13 +83,38 @@ class DirectoristListingTaxonomyArchiveCondition extends Condition_Base {
 	}
 
 	/**
+	 * Get the label for the "all terms" variant of this taxonomy condition.
+	 *
+	 * @return string
+	 */
+	public function get_all_label() {
+		$taxonomy_object = get_taxonomy( $this->taxonomy );
+
+		if ( ! $taxonomy_object ) {
+			return parent::get_all_label();
+		}
+
+		return sprintf(
+			/* translators: %s: Taxonomy plural label. */
+			esc_html__( 'All %s', 'directorist-elementor' ),
+			(string) ( $taxonomy_object->labels->name ?? $taxonomy_object->label )
+		);
+	}
+
+	/**
 	 * Check whether the current archive matches the selected term.
 	 *
 	 * @param array<string,mixed> $args Condition args.
 	 * @return bool
 	 */
 	public function check( $args ) {
-		if ( '' === $this->taxonomy || ! is_tax( $this->taxonomy ) ) {
+		if ( '' === $this->taxonomy ) {
+			return false;
+		}
+
+		$current_term = DirectoristBridge::get_instance()->get_current_archive_term_for_taxonomy( $this->taxonomy );
+
+		if ( ! $current_term instanceof \WP_Term ) {
 			return false;
 		}
 
@@ -98,7 +124,7 @@ class DirectoristListingTaxonomyArchiveCondition extends Condition_Base {
 			return true;
 		}
 
-		return absint( get_queried_object_id() ) === $term_id;
+		return absint( $current_term->term_id ) === $term_id;
 	}
 
 	/**

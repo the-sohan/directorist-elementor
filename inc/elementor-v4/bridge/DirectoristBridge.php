@@ -58,6 +58,160 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Check whether Directorist native taxonomy archive templates are enabled.
+	 *
+	 * @return bool
+	 */
+	public function is_archive_template_enabled(): bool {
+		return function_exists( 'directorist_is_archive_template_enabled' )
+			? (bool) directorist_is_archive_template_enabled()
+			: false;
+	}
+
+	/**
+	 * Resolve the Directorist page id used for a taxonomy archive route when the
+	 * legacy page-based archive mode is active.
+	 *
+	 * @param string $taxonomy Taxonomy slug.
+	 * @return int
+	 */
+	public function get_archive_page_id_for_taxonomy( string $taxonomy ): int {
+		if ( ! function_exists( 'get_directorist_option' ) ) {
+			return 0;
+		}
+
+		if ( '' === $taxonomy ) {
+			return 0;
+		}
+
+		switch ( $taxonomy ) {
+			case $this->get_category_taxonomy():
+				return absint( get_directorist_option( 'single_category_page' ) );
+
+			case $this->get_location_taxonomy():
+				return absint( get_directorist_option( 'single_location_page' ) );
+
+			case $this->get_tag_taxonomy():
+				return absint( get_directorist_option( 'single_tag_page' ) );
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Resolve the legacy query var used for a taxonomy archive route.
+	 *
+	 * @param string $taxonomy Taxonomy slug.
+	 * @return string
+	 */
+	public function get_archive_query_var_for_taxonomy( string $taxonomy ): string {
+		switch ( $taxonomy ) {
+			case $this->get_category_taxonomy():
+				return 'atbdp_category';
+
+			case $this->get_location_taxonomy():
+				return 'atbdp_location';
+
+			case $this->get_tag_taxonomy():
+				return 'atbdp_tag';
+		}
+
+		return '';
+	}
+
+	/**
+	 * Resolve the current Directorist archive term for a taxonomy from either a
+	 * native taxonomy request or the legacy page-based archive route.
+	 *
+	 * @param string $taxonomy Taxonomy slug.
+	 * @return \WP_Term|null
+	 */
+	public function get_current_archive_term_for_taxonomy( string $taxonomy ) {
+		$taxonomy = sanitize_key( $taxonomy );
+
+		if ( '' === $taxonomy || ! taxonomy_exists( $taxonomy ) ) {
+			return null;
+		}
+
+		if ( is_tax( $taxonomy ) ) {
+			$queried_object = get_queried_object();
+
+			return $queried_object instanceof \WP_Term ? $queried_object : null;
+		}
+
+		if ( $this->is_archive_template_enabled() ) {
+			return null;
+		}
+
+		$page_id   = $this->get_archive_page_id_for_taxonomy( $taxonomy );
+		$query_var = $this->get_archive_query_var_for_taxonomy( $taxonomy );
+
+		if ( $page_id <= 0 || '' === $query_var || ! is_page( $page_id ) ) {
+			return null;
+		}
+
+		$slug = get_query_var( $query_var );
+
+		if ( ! is_string( $slug ) || '' === trim( $slug ) ) {
+			return null;
+		}
+
+		$term = get_term_by( 'slug', sanitize_title( urldecode( $slug ) ), $taxonomy );
+
+		return $term instanceof \WP_Term ? $term : null;
+	}
+
+	/**
+	 * Resolve the current Directorist archive term across category, location, and
+	 * tag archive routes.
+	 *
+	 * @return \WP_Term|null
+	 */
+	public function get_current_archive_term() {
+		foreach ( $this->get_supported_archive_taxonomies() as $taxonomy ) {
+			$term = $this->get_current_archive_term_for_taxonomy( $taxonomy );
+
+			if ( $term instanceof \WP_Term ) {
+				return $term;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Check whether the current request is a legacy page-based Directorist archive
+	 * route for a supported taxonomy.
+	 *
+	 * @return bool
+	 */
+	public function is_page_based_archive_request(): bool {
+		if ( $this->is_archive_template_enabled() ) {
+			return false;
+		}
+
+		return $this->get_current_archive_term() instanceof \WP_Term;
+	}
+
+	/**
+	 * Resolve supported Directorist archive taxonomies.
+	 *
+	 * @return array<int,string>
+	 */
+	public function get_supported_archive_taxonomies(): array {
+		return array_values(
+			array_filter(
+				[
+					$this->get_category_taxonomy(),
+					$this->get_location_taxonomy(),
+					$this->get_tag_taxonomy(),
+				],
+				static fn( $taxonomy ) => is_string( $taxonomy ) && '' !== $taxonomy && taxonomy_exists( $taxonomy )
+			)
+		);
+	}
+
+	/**
 	 * Get the FormGent post type slug.
 	 *
 	 * @return string
