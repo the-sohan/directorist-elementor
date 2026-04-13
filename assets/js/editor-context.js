@@ -123,6 +123,10 @@
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
 		},
+		directorist_listing_card_excerpt: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
 		directorist_listing_card_location: {
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
@@ -253,6 +257,10 @@
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
 		},
 		directorist_single_listing_custom_content: {
+			singleDocumentOnly: true,
+			disallowAncestor: RELATED_LISTINGS_WIDGET,
+		},
+		directorist_single_listing_description: {
 			singleDocumentOnly: true,
 			disallowAncestor: RELATED_LISTINGS_WIDGET,
 		},

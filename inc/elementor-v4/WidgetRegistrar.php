@@ -28,6 +28,8 @@ use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeFeatur
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeNewWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgePopularWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardCategoryWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingDescriptionWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardExcerptWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardEmailWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardFaxWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardImagesSliderWidget;
@@ -136,6 +138,8 @@ class WidgetRegistrar {
 			new ListingCardImagesSliderWidget(),
 			new ListingCardThumbnailWidget(),
 			new ListingCardTitleWidget(),
+			new ListingCardExcerptWidget(),
+			new ListingDescriptionWidget(),
 			new ListingCardLocationWidget(),
 			new SocialFieldsWidget(),
 			new ListingCardCustomTextWidget(),

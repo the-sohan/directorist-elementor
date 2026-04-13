@@ -742,6 +742,35 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get listing excerpt.
+	 *
+	 * Directorist stores the short description as the native post excerpt when
+	 * available, with `_excerpt` kept as a compatibility fallback.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_excerpt( int $listing_id ): string {
+		if ( $listing_id <= 0 ) {
+			return '';
+		}
+
+		$post = get_post( $listing_id );
+
+		if ( ! $post instanceof \WP_Post ) {
+			return '';
+		}
+
+		$excerpt = trim( (string) $post->post_excerpt );
+
+		if ( '' !== $excerpt ) {
+			return $excerpt;
+		}
+
+		return $this->get_listing_meta_value( $listing_id, [ 'excerpt', '_excerpt' ] );
+	}
+
+	/**
 	 * Get listing category labels.
 	 *
 	 * @param int $listing_id Listing id.
