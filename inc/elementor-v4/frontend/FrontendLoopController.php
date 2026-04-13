@@ -34,6 +34,7 @@ class FrontendLoopController {
 
 		$payload   = $this->get_payload();
 		$post_id   = absint( $payload['postId'] ?? 0 );
+		$request_post_id = absint( $payload['requestPostId'] ?? 0 );
 		$loop_id   = sanitize_key( (string) ( $payload['loopId'] ?? '' ) );
 		$state     = is_array( $payload['state'] ?? null ) ? (array) $payload['state'] : [];
 		$request   = is_array( $state['requestVars'] ?? null ) ? (array) $state['requestVars'] : [];
@@ -57,16 +58,22 @@ class FrontendLoopController {
 		$overridden_loop_data = $this->apply_loop_state_overrides( $loop_data, $state, $request );
 		$request_snapshot     = $this->snapshot_request_globals();
 		$previous_post        = $GLOBALS['post'] ?? null;
+		$switched_document    = false;
 
 		$this->apply_request_globals( $request );
 
-		if ( $post_id > 0 ) {
-			$post = get_post( $post_id );
+		if ( $request_post_id > 0 ) {
+			$post = get_post( $request_post_id );
 
 			if ( $post instanceof \WP_Post ) {
 				$GLOBALS['post'] = $post;
 				setup_postdata( $post );
 			}
+		}
+
+		if ( $document && class_exists( '\\Elementor\\Plugin' ) ) {
+			\Elementor\Plugin::$instance->documents->switch_to_document( $document );
+			$switched_document = true;
 		}
 
 		try {
@@ -87,6 +94,10 @@ class FrontendLoopController {
 				]
 			);
 		} finally {
+			if ( $switched_document && class_exists( '\\Elementor\\Plugin' ) ) {
+				\Elementor\Plugin::$instance->documents->restore_document();
+			}
+
 			$this->restore_request_globals( $request_snapshot );
 			$GLOBALS['post'] = $previous_post;
 			wp_reset_postdata();

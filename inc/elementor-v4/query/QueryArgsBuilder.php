@@ -35,6 +35,7 @@ class QueryArgsBuilder {
 	public function build( array $settings = [] ): array {
 		$directory_type_ids        = $this->to_int_list( $settings['directory_type_ids'] ?? [] );
 		$default_directory_type_id = absint( $settings['default_directory_type_id'] ?? 0 );
+		$query_mode                = QueryModeResolver::get_instance()->normalize_query_mode( $settings['query_mode'] ?? 'default' );
 
 		if (
 			$default_directory_type_id > 0 &&
@@ -60,9 +61,23 @@ class QueryArgsBuilder {
 		$pagination_type = sanitize_key( (string) ( $settings['pagination_type'] ?? 'numbered' ) );
 		$pagination_type = in_array( $pagination_type, $this->allowed_pagination_types, true ) ? $pagination_type : 'numbered';
 
+		$query_type   = 'regular';
+		$listing_ids  = [];
+		$category_ids = [];
+		$location_ids = [];
+		$tag_ids      = [];
+
+		if ( 'custom' === $query_mode ) {
+			$query_type   = QueryModeResolver::get_instance()->normalize_query_type( $settings['query_type'] ?? 'regular' );
+			$listing_ids  = $this->to_int_list( $settings['listing_ids'] ?? [] );
+			$category_ids = $this->to_int_list( $settings['category_ids'] ?? [] );
+			$location_ids = $this->to_int_list( $settings['location_ids'] ?? [] );
+			$tag_ids      = $this->to_int_list( $settings['tag_ids'] ?? [] );
+		}
+
 		return [
-			'query_mode'            => QueryModeResolver::get_instance()->normalize_query_mode( $settings['query_mode'] ?? 'default' ),
-			'query_type'            => QueryModeResolver::get_instance()->normalize_query_type( $settings['query_type'] ?? 'regular' ),
+			'query_mode'            => $query_mode,
+			'query_type'            => $query_type,
 			'directory_type_ids'    => $directory_type_ids,
 			'default_directory_type'=> $default_directory_type_id,
 			'view'                  => $view_type,
@@ -74,10 +89,10 @@ class QueryArgsBuilder {
 			'featured_only'         => $this->to_bool( $settings['featured_only'] ?? false ),
 			'popular_only'          => $this->to_bool( $settings['popular_only'] ?? false ),
 			'logged_in_user_only'   => $this->to_bool( $settings['logged_in_user_only'] ?? false ),
-			'category'              => $this->to_int_list( $settings['category_ids'] ?? [] ),
-			'location'              => $this->to_int_list( $settings['location_ids'] ?? [] ),
-			'tag'                   => $this->to_int_list( $settings['tag_ids'] ?? [] ),
-			'ids'                   => $this->to_int_list( $settings['listing_ids'] ?? [] ),
+			'category'              => $category_ids,
+			'location'              => $location_ids,
+			'tag'                   => $tag_ids,
+			'ids'                   => $listing_ids,
 		];
 	}
 

@@ -158,7 +158,7 @@ class ListingsLoopElement extends Container {
 			'query_mode_notice',
 			[
 				'type'            => Controls_Manager::RAW_HTML,
-				'raw'             => esc_html__( 'Default mode uses the current template query on the frontend. Switch to Custom to configure directory, view, and listing filters manually.', 'directorist-elementor' ),
+				'raw'             => esc_html__( 'Default mode uses the current template query on the frontend, while still allowing directory, view, sorting, pagination, and listing state controls. Switch to Custom only when you need manual listing, category, tag, or location filters.', 'directorist-elementor' ),
 				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
 				'condition' => [
 					'query_mode' => 'default',
@@ -200,9 +200,6 @@ class ListingsLoopElement extends Container {
 					'list' => __( 'List', 'directorist-elementor' ),
 					'map'  => __( 'Map', 'directorist-elementor' ),
 				],
-				'condition' => [
-					'query_mode' => 'custom',
-				],
 			]
 		);
 
@@ -225,11 +222,6 @@ class ListingsLoopElement extends Container {
 				'conditions'  => [
 					'relation' => 'and',
 					'terms'    => [
-						[
-							'name'     => 'query_mode',
-							'operator' => '===',
-							'value'    => 'custom',
-						],
 						[
 							'relation' => 'or',
 							'terms'    => [
@@ -267,9 +259,6 @@ class ListingsLoopElement extends Container {
 				'type'    => Controls_Manager::NUMBER,
 				'default' => 6,
 				'min'     => 1,
-				'condition' => [
-					'query_mode' => 'custom',
-				],
 			]
 		);
 
@@ -285,9 +274,6 @@ class ListingsLoopElement extends Container {
 					'rand'  => __( 'Random', 'directorist-elementor' ),
 					'price' => __( 'Price', 'directorist-elementor' ),
 				],
-				'condition' => [
-					'query_mode' => 'custom',
-				],
 			]
 		);
 
@@ -300,9 +286,6 @@ class ListingsLoopElement extends Container {
 				'options' => [
 					'ASC'  => __( 'ASC', 'directorist-elementor' ),
 					'DESC' => __( 'DESC', 'directorist-elementor' ),
-				],
-				'condition' => [
-					'query_mode' => 'custom',
 				],
 			]
 		);
@@ -317,9 +300,6 @@ class ListingsLoopElement extends Container {
 					'numbered'        => __( 'Numbered', 'directorist-elementor' ),
 					'infinite_scroll' => __( 'Infinite Scroll', 'directorist-elementor' ),
 				],
-				'condition' => [
-					'query_mode' => 'custom',
-				],
 			]
 		);
 
@@ -331,9 +311,6 @@ class ListingsLoopElement extends Container {
 				'label_on'     => __( 'Yes', 'directorist-elementor' ),
 				'label_off'    => __( 'No', 'directorist-elementor' ),
 				'return_value' => 'yes',
-				'condition'    => [
-					'query_mode' => 'custom',
-				],
 			]
 		);
 
@@ -345,9 +322,6 @@ class ListingsLoopElement extends Container {
 				'label_on'     => __( 'Yes', 'directorist-elementor' ),
 				'label_off'    => __( 'No', 'directorist-elementor' ),
 				'return_value' => 'yes',
-				'condition'    => [
-					'query_mode' => 'custom',
-				],
 			]
 		);
 
@@ -359,9 +333,6 @@ class ListingsLoopElement extends Container {
 				'label_on'     => __( 'Yes', 'directorist-elementor' ),
 				'label_off'    => __( 'No', 'directorist-elementor' ),
 				'return_value' => 'yes',
-				'condition'    => [
-					'query_mode' => 'custom',
-				],
 			]
 		);
 
@@ -570,7 +541,8 @@ class ListingsLoopElement extends Container {
 				'data-direl-view'      => $active_view,
 				'data-direl-directory' => (string) $active_directory,
 				'data-direl-loop-id'   => (string) $this->get_id(),
-				'data-direl-post-id'   => (string) get_the_ID(),
+				'data-direl-post-id'   => (string) $this->resolve_source_post_id(),
+				'data-direl-request-post-id' => (string) $this->resolve_request_post_id(),
 				'data-pagination-type'=> (string) ( $query_args['pagination_type'] ?? 'numbered' ),
 				'data-listings-count' => (string) count( $listing_ids ),
 				'data-current-page'   => (string) (int) ( $runtime_state['current_page'] ?? 1 ),
@@ -793,6 +765,51 @@ class ListingsLoopElement extends Container {
 	 */
 	protected function is_editor_context(): bool {
 		return EditorContext::get_instance()->is_editor_request();
+	}
+
+	/**
+	 * Resolve the Elementor document id that owns this saved loop payload.
+	 *
+	 * Theme Builder archive renders run inside the matched archive template
+	 * document, while `get_the_ID()` still points at the routed page/post. Frontend
+	 * loop AJAX must load the source Elementor document that actually contains the
+	 * loop in `_elementor_data`, so prefer the current Elementor document id.
+	 *
+	 * @return int
+	 */
+	protected function resolve_source_post_id(): int {
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$current_document = \Elementor\Plugin::$instance->documents->get_current();
+
+			if ( $current_document && method_exists( $current_document, 'get_main_id' ) ) {
+				$current_document_id = absint( $current_document->get_main_id() );
+
+				if ( $current_document_id > 0 ) {
+					return $current_document_id;
+				}
+			}
+		}
+
+		return absint( get_the_ID() );
+	}
+
+	/**
+	 * Resolve the frontend request post id for rerenders.
+	 *
+	 * This preserves the original page/post context during AJAX loop rerenders.
+	 * On Theme Builder archives the source Elementor document can differ from the
+	 * request post that templates and third-party hooks expect.
+	 *
+	 * @return int
+	 */
+	protected function resolve_request_post_id(): int {
+		$current_post = $GLOBALS['post'] ?? null;
+
+		if ( $current_post instanceof \WP_Post ) {
+			return absint( $current_post->ID );
+		}
+
+		return absint( get_the_ID() );
 	}
 
 	/**

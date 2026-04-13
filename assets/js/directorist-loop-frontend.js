@@ -324,7 +324,7 @@
 	}
 
 	function applyLoopAttributes( $currentLoop, $newLoop ) {
-		[ 'class', 'style', 'data-atts', 'data-direl-view', 'data-direl-directory', 'data-pagination-type', 'data-listings-count', 'data-current-page', 'data-max-pages', 'data-direl-instance', 'data-direl-post-id' ].forEach( function( attributeName ) {
+		[ 'class', 'style', 'data-atts', 'data-direl-view', 'data-direl-directory', 'data-pagination-type', 'data-listings-count', 'data-current-page', 'data-max-pages', 'data-direl-instance', 'data-direl-post-id', 'data-direl-request-post-id' ].forEach( function( attributeName ) {
 			const attributeValue = $newLoop.attr( attributeName );
 
 			if ( undefined === attributeValue ) {
@@ -394,7 +394,8 @@
 		const loopId = String( $loop.attr( 'data-direl-loop-id' ) || '' );
 		const state = buildState( $loop, overrides );
 		const payload = {
-			postId: toInt( $loop.attr( 'data-direl-post-id' ) || config.currentPostId, 0 ),
+			postId: toInt( $loop.attr( 'data-direl-post-id' ) || config.currentDocumentId || config.currentPostId, 0 ),
+			requestPostId: toInt( $loop.attr( 'data-direl-request-post-id' ) || config.currentRequestPostId || config.currentPostId, 0 ),
 			loopId,
 			state,
 		};

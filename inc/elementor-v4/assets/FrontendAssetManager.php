@@ -49,10 +49,12 @@ class FrontendAssetManager {
 			'directorist-elementor-v4-loop-frontend',
 			'window.directoristElementorV4Frontend = ' . wp_json_encode(
 				[
-					'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
-					'action'        => 'directorist_elementor_v4_render_loop',
-					'nonce'         => wp_create_nonce( 'directorist_elementor_v4_frontend' ),
-					'currentPostId' => get_the_ID(),
+					'ajaxUrl'            => admin_url( 'admin-ajax.php' ),
+					'action'             => 'directorist_elementor_v4_render_loop',
+					'nonce'              => wp_create_nonce( 'directorist_elementor_v4_frontend' ),
+					'currentDocumentId'  => $this->resolve_frontend_document_id(),
+					'currentRequestPostId' => $this->resolve_frontend_request_post_id(),
+					'currentPostId'      => $this->resolve_frontend_request_post_id(),
 				]
 			) . ';',
 			'before'
@@ -105,5 +107,41 @@ class FrontendAssetManager {
 		}
 
 		return Plugin::$version;
+	}
+
+	/**
+	 * Resolve the current Elementor document id when available.
+	 *
+	 * @return int
+	 */
+	protected function resolve_frontend_document_id(): int {
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$current_document = \Elementor\Plugin::$instance->documents->get_current();
+
+			if ( $current_document && method_exists( $current_document, 'get_main_id' ) ) {
+				$current_document_id = absint( $current_document->get_main_id() );
+
+				if ( $current_document_id > 0 ) {
+					return $current_document_id;
+				}
+			}
+		}
+
+		return $this->resolve_frontend_request_post_id();
+	}
+
+	/**
+	 * Resolve the current frontend request post id.
+	 *
+	 * @return int
+	 */
+	protected function resolve_frontend_request_post_id(): int {
+		$current_post = $GLOBALS['post'] ?? null;
+
+		if ( $current_post instanceof \WP_Post ) {
+			return absint( $current_post->ID );
+		}
+
+		return absint( get_the_ID() );
 	}
 }
