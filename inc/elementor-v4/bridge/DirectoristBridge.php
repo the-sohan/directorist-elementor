@@ -732,6 +732,46 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get normalized listing social links.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return array<int,array{id:string,url:string}>
+	 */
+	public function get_listing_social_links( int $listing_id ): array {
+		if ( $listing_id <= 0 ) {
+			return [];
+		}
+
+		$social_links = get_post_meta( $listing_id, '_social', true );
+
+		if ( ! is_array( $social_links ) || empty( $social_links ) ) {
+			return [];
+		}
+
+		$normalized_links = [];
+
+		foreach ( $social_links as $social_link ) {
+			if ( ! is_array( $social_link ) ) {
+				continue;
+			}
+
+			$social_id  = sanitize_key( (string) ( $social_link['id'] ?? '' ) );
+			$social_url = esc_url_raw( (string) ( $social_link['url'] ?? '' ) );
+
+			if ( '' === $social_id || '' === $social_url ) {
+				continue;
+			}
+
+			$normalized_links[] = [
+				'id'  => $social_id,
+				'url' => $social_url,
+			];
+		}
+
+		return $normalized_links;
+	}
+
+	/**
 	 * Get listing zip/post code.
 	 *
 	 * @param int $listing_id Listing id.

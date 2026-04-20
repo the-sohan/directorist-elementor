@@ -99,6 +99,10 @@
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
 		},
+		directorist_listing_card_social_info: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
 		directorist_listing_card_user_avatar: {
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,

@@ -1,6 +1,6 @@
 <?php
 /**
- * Social/share extension widget.
+ * Single social info widget.
  *
  * @package DirectoristElementor
  */
@@ -9,22 +9,22 @@ namespace DirectoristElementor\ElementorV4\Widgets\Extensions;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\CategoryRegistrar;
-use DirectoristElementor\ElementorV4\Widgets\Base\AbstractExtensionWidget;
+use DirectoristElementor\ElementorV4\Widgets\Base\AbstractSingleListingWidget;
 use Elementor\Controls_Manager;
 use Elementor\Group_Control_Background;
 use Elementor\Group_Control_Border;
 use Elementor\Group_Control_Box_Shadow;
 use Elementor\Group_Control_Typography;
 
-class SocialFieldsWidget extends AbstractExtensionWidget {
+class SocialFieldsWidget extends AbstractSingleListingWidget {
 
 	/**
-	 * Social fields belong with single-listing widgets.
+	 * Social info follows the preset-field grouping, even on single templates.
 	 *
 	 * @return string
 	 */
 	protected function get_directorist_category_slug(): string {
-		return CategoryRegistrar::CATEGORY_OTHERS;
+		return CategoryRegistrar::CATEGORY_PRESET;
 	}
 
 	/**
@@ -42,7 +42,7 @@ class SocialFieldsWidget extends AbstractExtensionWidget {
 	 * @return string
 	 */
 	public function get_title(): string {
-		return __( 'Social Fields', 'directorist-elementor' );
+		return __( 'Social Info', 'directorist-elementor' );
 	}
 
 	/**
@@ -60,16 +60,7 @@ class SocialFieldsWidget extends AbstractExtensionWidget {
 	 * @return array<int,string>
 	 */
 	public function get_keywords(): array {
-		return array_merge( parent::get_keywords(), [ 'social', 'share', 'extension' ] );
-	}
-
-	/**
-	 * Get required extension slug.
-	 *
-	 * @return string
-	 */
-	protected function get_extension_slug(): string {
-		return 'social';
+		return array_merge( parent::get_keywords(), [ 'single', 'social', 'social info' ] );
 	}
 
 	/**
@@ -315,42 +306,33 @@ class SocialFieldsWidget extends AbstractExtensionWidget {
 		$action_selector = implode(
 			', ',
 			[
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-single-listing-action.directorist-social-share',
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a',
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-share-links .directorist-social-links__item a',
 			]
 		);
 
 		$action_hover_selector = implode(
 			', ',
 			[
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-single-listing-action.directorist-social-share:hover',
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-single-listing-action.directorist-social-share:focus',
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:hover',
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:focus',
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-share-links .directorist-social-links__item a:hover',
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-share-links .directorist-social-links__item a:focus',
 			]
 		);
 
 		$action_icon_selector = implode(
 			', ',
 			[
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-single-listing-action.directorist-social-share svg',
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a svg',
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-share-links .directorist-social-links__item a svg',
+				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a i',
 			]
 		);
 
 		$action_hover_icon_selector = implode(
 			', ',
 			[
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-single-listing-action.directorist-social-share:hover svg',
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-single-listing-action.directorist-social-share:focus svg',
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:hover svg',
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:focus svg',
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-share-links .directorist-social-links__item a:hover svg',
-				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-share-links .directorist-social-links__item a:focus svg',
+				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:hover i',
+				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:focus i',
 			]
 		);
 
@@ -505,7 +487,22 @@ class SocialFieldsWidget extends AbstractExtensionWidget {
 			return;
 		}
 
-		parent::render();
+		$listing_id = $this->resolve_listing_id();
+
+		if ( $listing_id <= 0 ) {
+			if ( $this->is_editor_context() ) {
+				echo wp_kses_post(
+					$this->render_placeholder(
+						$this->get_title(),
+						__( 'A preview listing is required to render social info.', 'directorist-elementor' )
+					)
+				);
+			}
+
+			return;
+		}
+
+		$this->render_social_widget( $listing_id );
 	}
 
 	/**
@@ -525,21 +522,21 @@ class SocialFieldsWidget extends AbstractExtensionWidget {
 	}
 
 	/**
-	 * Render active extension output.
+	 * Render social info output.
 	 *
 	 * @param int $listing_id Listing id.
 	 * @return void
 	 */
-	protected function render_extension_widget( int $listing_id ): void {
-		$share_allowed       = DirectoristBridge::get_instance()->is_preset_widget_allowed( $listing_id, 'share' );
-		$social_info_allowed = DirectoristBridge::get_instance()->is_preset_widget_allowed( $listing_id, 'social_info' );
+	protected function render_social_widget( int $listing_id ): void {
+		$bridge              = DirectoristBridge::get_instance();
+		$social_info_allowed = $bridge->is_preset_widget_allowed( $listing_id, 'social_info' );
 
-		if ( ! $share_allowed && ! $social_info_allowed ) {
+		if ( ! $social_info_allowed ) {
 			if ( $this->is_editor_context() ) {
 				echo wp_kses_post(
 					$this->render_placeholder(
 						$this->get_title(),
-						__( 'The current directory schema does not expose share or social info for this listing.', 'directorist-elementor' )
+						__( 'The current directory schema does not expose social info for this listing.', 'directorist-elementor' )
 					)
 				);
 			}
@@ -547,34 +544,22 @@ class SocialFieldsWidget extends AbstractExtensionWidget {
 			return;
 		}
 
-		$content = '';
+		$bridge->ensure_single_listing_assets( 'single/fields/social_info' );
 
-		if ( $share_allowed ) {
-			$content = DirectoristBridge::get_instance()->render_single_listing_field(
-				$listing_id,
-				[
-					'widget_group' => 'other_widgets',
-					'widget_name'  => 'share',
-				]
-			);
-		}
-
-		if ( '' === $content && $social_info_allowed ) {
-			$content = DirectoristBridge::get_instance()->render_single_listing_field(
-				$listing_id,
-				[
-					'widget_group' => 'other_widgets',
-					'widget_name'  => 'social_info',
-				]
-			);
-		}
+		$content = $bridge->render_single_listing_field(
+			$listing_id,
+			[
+				'widget_group' => 'preset_widgets',
+				'widget_name'  => 'social_info',
+			]
+		);
 
 		if ( '' === $content ) {
 			if ( $this->is_editor_context() ) {
 				echo wp_kses_post(
 					$this->render_placeholder(
 						$this->get_title(),
-						__( 'No social content was found for the current preview listing.', 'directorist-elementor' )
+						__( 'No social info was found for the current preview listing.', 'directorist-elementor' )
 					)
 				);
 			}

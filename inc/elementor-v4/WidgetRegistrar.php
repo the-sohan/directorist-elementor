@@ -39,6 +39,7 @@ use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPhoneTwoWid
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPostedDateWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardPricingWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardRatingWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardSocialInfoWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardThumbnailWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardTitleWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardUserAvatarWidget;
@@ -130,6 +131,7 @@ class WidgetRegistrar {
 			new ListingCardPostedDateWidget(),
 			new ListingCardViewCountWidget(),
 			new ListingCardRatingWidget(),
+			new ListingCardSocialInfoWidget(),
 			new ListingCardUserAvatarWidget(),
 			new ListingCardBadgeFeaturedWidget(),
 			new ListingCardBadgeFavoriteWidget(),

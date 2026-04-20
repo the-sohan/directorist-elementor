@@ -92,9 +92,7 @@ class ExtensionStatusService {
 
 		$is_active = false;
 
-		if ( 'social' === $extension ) {
-			$is_active = $this->is_social_available();
-		} elseif ( ! empty( $this->signatures[ $extension ] ) ) {
+		if ( ! empty( $this->signatures[ $extension ] ) ) {
 			$is_active = $this->matches_signature( $this->signatures[ $extension ] );
 		}
 
@@ -141,21 +139,5 @@ class ExtensionStatusService {
 		}
 
 		return false;
-	}
-
-	/**
-	 * Resolve whether social/share output is available in Directorist.
-	 *
-	 * @return bool
-	 */
-	protected function is_social_available(): bool {
-		if ( ! function_exists( 'get_directorist_option' ) ) {
-			return false;
-		}
-
-		$share_enabled       = ! empty( get_directorist_option( 'enable_social_share', true ) );
-		$social_info_enabled = ! empty( get_directorist_option( 'display_social_info_field', true ) );
-
-		return $share_enabled || $social_info_enabled;
 	}
 }
