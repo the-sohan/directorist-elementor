@@ -243,6 +243,7 @@ abstract class AbstractSingleExtensionFieldTemplateWidget extends AbstractExtens
 					'selectors' => [
 						'{{WRAPPER}} ' . $icon_selector => 'color: {{VALUE}};',
 						'{{WRAPPER}} ' . $icon_selector . ' svg' => 'fill: {{VALUE}};',
+						'{{WRAPPER}} ' . $icon_selector . ' .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
 					],
 				]
 			);
