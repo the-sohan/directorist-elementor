@@ -485,6 +485,8 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__label' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-basic-dropdown-label' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-price-ranges__label' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__label' => 'color: {{VALUE}};',
 				],
 			]
 		);
@@ -493,7 +495,7 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 			Group_Control_Typography::get_type(),
 			[
 				'name'     => 'search_fields_typography',
-				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input, {{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element, {{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection__rendered',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input, {{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element, {{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__text, {{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection__rendered',
 			]
 		);
 
@@ -514,6 +516,7 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__text' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection__rendered' => 'color: {{VALUE}};',
 				],
 			]
@@ -527,6 +530,7 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input::placeholder' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element::placeholder' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__text::placeholder' => 'color: {{VALUE}};',
 				],
 			]
 		);
@@ -539,6 +543,7 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__text' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection--single' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection--multiple' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-basic-dropdown' => 'background-color: {{VALUE}};',
@@ -554,6 +559,7 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__text' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection--single' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection--multiple' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-basic-dropdown' => 'border-color: {{VALUE}};',
@@ -578,6 +584,7 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input:focus' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element:focus' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__text:focus' => 'color: {{VALUE}};',
 				],
 			]
 		);
@@ -590,6 +597,7 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input:focus' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element:focus' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__text:focus' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default.select2-container--open .select2-selection--single' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default.select2-container--open .select2-selection--multiple' => 'background-color: {{VALUE}};',
 				],
@@ -604,6 +612,7 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input:focus' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element:focus' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__text:focus' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default.select2-container--open .select2-selection--single' => 'border-color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default.select2-container--open .select2-selection--multiple' => 'border-color: {{VALUE}};',
 				],
@@ -622,6 +631,7 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'selectors'  => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__text' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection--single' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection--multiple' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-basic-dropdown' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
@@ -638,6 +648,7 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				'selectors'  => [
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-search-field__input' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-form-element' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-search .directorist-custom-range-slider__text' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection--single' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .directorist-elementor-listings-search .select2-container--default .select2-selection--multiple' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
