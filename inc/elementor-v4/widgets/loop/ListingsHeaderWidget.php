@@ -451,8 +451,9 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'label'     => __( 'Text Color', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item'   => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item a' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item'                       => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item a'                     => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item .directorist-icon-mask:after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -494,10 +495,12 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'label'     => __( 'Text Color', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:hover'   => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus'   => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:hover a' => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus a' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:hover'                       => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus'                       => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:hover a'                     => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus a'                     => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:hover .directorist-icon-mask:after' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item:focus .directorist-icon-mask:after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -541,8 +544,9 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'label'     => __( 'Text Color', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item.active'   => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item.active a' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item.active'                       => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item.active a'                     => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item.active .directorist-icon-mask:after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -629,8 +633,10 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'label'     => __( 'Text Color', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn'             => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn'                                 => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle'                     => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn .directorist-icon-mask:after'    => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle .directorist-icon-mask:after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -674,10 +680,14 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'label'     => __( 'Text Color', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover'             => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus'             => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:hover' => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:focus' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover'                                 => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus'                                 => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:hover'                     => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:focus'                     => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover .directorist-icon-mask:after'    => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus .directorist-icon-mask:after'    => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:hover .directorist-icon-mask:after' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:focus .directorist-icon-mask:after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -798,6 +808,7 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__label'  => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle .directorist-icon-mask:after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -819,6 +830,8 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'selectors' => [
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:hover' => 'color: {{VALUE}};',
 					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:focus' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:hover .directorist-icon-mask:after' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-sortby-dropdown .directorist-dropdown__toggle:focus .directorist-icon-mask:after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
