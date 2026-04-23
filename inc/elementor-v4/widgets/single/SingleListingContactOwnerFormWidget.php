@@ -116,8 +116,8 @@ class SingleListingContactOwnerFormWidget extends AbstractSingleSectionWidget {
 
 		$field_selector = '{{WRAPPER}} .directorist-card-contact-owner .directorist-form-element';
 		$field_focus_selector = '{{WRAPPER}} .directorist-card-contact-owner .directorist-form-element:focus';
-		$submit_selector = '{{WRAPPER}} .directorist-card-contact-owner .directorist-btn-submit';
-		$submit_hover_selector = '{{WRAPPER}} .directorist-card-contact-owner .directorist-btn-submit:hover, {{WRAPPER}} .directorist-card-contact-owner .directorist-btn-submit:focus';
+		$submit_selector = '{{WRAPPER}} .directorist-card-contact-owner .directorist-contact-owner-form button[type="submit"], {{WRAPPER}} .directorist-card-contact-owner .directorist-contact-owner-form .directorist-btn';
+		$submit_hover_selector = '{{WRAPPER}} .directorist-card-contact-owner .directorist-contact-owner-form button[type="submit"]:hover, {{WRAPPER}} .directorist-card-contact-owner .directorist-contact-owner-form button[type="submit"]:focus, {{WRAPPER}} .directorist-card-contact-owner .directorist-contact-owner-form .directorist-btn:hover, {{WRAPPER}} .directorist-card-contact-owner .directorist-contact-owner-form .directorist-btn:focus';
 
 		$this->start_controls_section(
 			'section_contact_owner_style_fields',
