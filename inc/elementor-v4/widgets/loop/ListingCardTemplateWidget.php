@@ -245,7 +245,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			Group_Control_Background::get_type(),
 			[
 				'name'     => 'template_container_background',
-				'selector' => '{{WRAPPER}} .directorist-elementor-card-template',
+				'selector' => '{{WRAPPER}} .directorist-elementor-card-template, {{WRAPPER}} .directorist-elementor-card-template__preview-card, {{WRAPPER}} .directorist-elementor-card-template__branch',
 			]
 		);
 
@@ -253,7 +253,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			Group_Control_Border::get_type(),
 			[
 				'name'     => 'template_container_border',
-				'selector' => '{{WRAPPER}} .directorist-elementor-card-template',
+				'selector' => '{{WRAPPER}} .directorist-elementor-card-template, {{WRAPPER}} .directorist-elementor-card-template__preview-card, {{WRAPPER}} .directorist-elementor-card-template__branch',
 			]
 		);
 
@@ -261,7 +261,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			Group_Control_Box_Shadow::get_type(),
 			[
 				'name'     => 'template_container_box_shadow',
-				'selector' => '{{WRAPPER}} .directorist-elementor-card-template',
+				'selector' => '{{WRAPPER}} .directorist-elementor-card-template, {{WRAPPER}} .directorist-elementor-card-template__preview-card, {{WRAPPER}} .directorist-elementor-card-template__branch',
 			]
 		);
 
@@ -272,7 +272,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', 'em', 'rem', '%' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-card-template' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-card-template, {{WRAPPER}} .directorist-elementor-card-template__preview-card, {{WRAPPER}} .directorist-elementor-card-template__branch' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -284,7 +284,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', '%' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-card-template' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-card-template, {{WRAPPER}} .directorist-elementor-card-template__preview-card, {{WRAPPER}} .directorist-elementor-card-template__branch' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
