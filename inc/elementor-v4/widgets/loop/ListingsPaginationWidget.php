@@ -743,6 +743,14 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 			return '';
 		}
 
+		$mask_icon_markup = $this->build_mask_icon_markup( $icon_html, $color, $size );
+
+		if ( '' !== $mask_icon_markup ) {
+			$icon_html = $mask_icon_markup;
+			$color     = '';
+			$size      = '';
+		}
+
 		$style = [];
 
 		if ( '' !== trim( $color ) ) {
@@ -771,6 +779,57 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 			esc_attr( $wrapper_class ),
 			! empty( $style ) ? ' style="' . esc_attr( implode( ';', $style ) . ';' ) . '"' : '',
 			$icon_html
+		);
+	}
+
+	/**
+	 * Convert Directorist mask icon markup into an inline-size/color-safe icon.
+	 *
+	 * Directorist core mask icons are painted through `.directorist-icon-mask:after`
+	 * with fixed core styles. Elementor icon controls for pagination need direct
+	 * inline width/height/background handling so the visible icon responds to the
+	 * selected color and size values.
+	 *
+	 * @param string $icon_html Original icon markup.
+	 * @param string $color Optional icon color.
+	 * @param string $size Optional icon size.
+	 * @return string
+	 */
+	protected function build_mask_icon_markup( string $icon_html, string $color = '', string $size = '' ): string {
+		if ( false === strpos( $icon_html, 'directorist-icon-mask' ) ) {
+			return '';
+		}
+
+		if ( ! preg_match( '/--directorist-icon:\s*url\(([^)]+)\)/', $icon_html, $matches ) ) {
+			return '';
+		}
+
+		$icon_url = trim( (string) ( $matches[1] ?? '' ), " \t\n\r\0\x0B'\"" );
+
+		if ( '' === $icon_url ) {
+			return '';
+		}
+
+		$normalized_size = '' !== trim( $size ) ? sanitize_text_field( trim( $size ) ) : '18px';
+		$style_parts     = [
+			'display:inline-block',
+			'width:' . $normalized_size,
+			'height:' . $normalized_size,
+			'background-color:' . ( '' !== trim( $color ) ? sanitize_text_field( trim( $color ) ) : 'currentColor' ),
+			'-webkit-mask-repeat:no-repeat',
+			'mask-repeat:no-repeat',
+			'-webkit-mask-position:center',
+			'mask-position:center',
+			'-webkit-mask-size:contain',
+			'mask-size:contain',
+			'-webkit-mask-image:url(' . esc_url_raw( $icon_url ) . ')',
+			'mask-image:url(' . esc_url_raw( $icon_url ) . ')',
+			'vertical-align:middle',
+		];
+
+		return sprintf(
+			'<span class="directorist-elementor-listings-pagination__mask-icon" aria-hidden="true" style="%s"></span>',
+			esc_attr( implode( ';', $style_parts ) . ';' )
 		);
 	}
 
