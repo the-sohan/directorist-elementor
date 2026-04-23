@@ -48,6 +48,15 @@ class ListingTagArchive extends ListingArchive {
 	}
 
 	/**
+	 * Theme Builder icon.
+	 *
+	 * @return string
+	 */
+	protected static function get_site_editor_icon() {
+		return 'eicon-tags';
+	}
+
+	/**
 	 * Resolve archive taxonomy.
 	 *
 	 * @return string

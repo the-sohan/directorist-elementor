@@ -2,14 +2,14 @@
 /**
  * Plugin Name:     Directorist Elementor
  * Plugin URI:      https://directorist.com
- * Description:     Deep Elementor v4 integration for Directorist templates and fields.
+ * Description:     Elementor integration for Directorist archive layouts, listing cards, and single listing templates.
  * Author:          wpWax
  * Author URI:      https://directorist.com
  * Text Domain:     directorist-elementor
  * Domain Path:     /languages
  * Version:         0.1.0
  * Requires PHP:    8.0
- * Requires WP:     6.5
+ * Requires at least: 6.5
  *
  * @package DirectoristElementor
  */

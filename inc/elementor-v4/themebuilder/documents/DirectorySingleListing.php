@@ -133,7 +133,13 @@ abstract class DirectorySingleListing extends SingleListing {
 	 */
 	public static function get_site_editor_config() {
 		$config = parent::get_site_editor_config();
+		$directory_config = static::get_directory_config();
+
 		$config['show_instances'] = false;
+
+		if ( ! empty( $directory_config['site_editor_thumbnail'] ) ) {
+			$config['urls']['thumbnail'] = (string) $directory_config['site_editor_thumbnail'];
+		}
 
 		return $config;
 	}

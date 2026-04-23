@@ -48,6 +48,15 @@ class ListingCategoryArchive extends ListingArchive {
 	}
 
 	/**
+	 * Theme Builder icon.
+	 *
+	 * @return string
+	 */
+	protected static function get_site_editor_icon() {
+		return 'eicon-folder-o';
+	}
+
+	/**
 	 * Resolve archive taxonomy.
 	 *
 	 * @return string

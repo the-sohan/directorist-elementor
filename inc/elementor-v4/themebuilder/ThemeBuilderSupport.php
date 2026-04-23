@@ -283,6 +283,8 @@ class ThemeBuilderSupport {
 			return '';
 		}
 
+		$directory_visuals = $this->get_directory_site_editor_visuals( $term->term_id );
+
 		DirectorySingleListing::register_directory_config(
 			$class_name,
 			[
@@ -298,10 +300,91 @@ class ThemeBuilderSupport {
 					$term->name
 				),
 				'directory_type_id' => absint( $term->term_id ),
+				'site_editor_thumbnail' => $directory_visuals['thumbnail'],
 			]
 		);
 
 		return $class_name;
+	}
+
+	/**
+	 * Resolve the Site Editor thumbnail for a directory-scoped single template.
+	 *
+	 * Prefer the configured directory preview image when available. Otherwise
+	 * fall back to the core directory icon SVG so the Site Editor cards still
+	 * reflect the directory type visually.
+	 *
+	 * @param int $directory_type_id Directory term id.
+	 * @return array{thumbnail:string}
+	 */
+	protected function get_directory_site_editor_visuals( int $directory_type_id ): array {
+		$thumbnail = '';
+
+		if ( $directory_type_id <= 0 || ! function_exists( 'directorist_get_directory_general_settings' ) ) {
+			return [
+				'thumbnail' => $thumbnail,
+			];
+		}
+
+		$settings       = directorist_get_directory_general_settings( $directory_type_id );
+		$raw_icon       = is_array( $settings ) ? (string) ( $settings['icon'] ?? '' ) : '';
+		$preview_image  = is_array( $settings ) ? (string) ( $settings['preview_image'] ?? '' ) : '';
+		$normalized_icon = $this->normalize_directory_icon_class( $raw_icon );
+
+		if ( $normalized_icon && class_exists( '\\Directorist\\Helper' ) && method_exists( '\\Directorist\\Helper', 'get_icon_src' ) ) {
+			if ( ! $preview_image ) {
+				$thumbnail = (string) \Directorist\Helper::get_icon_src( $normalized_icon );
+			}
+		}
+
+		if ( $preview_image ) {
+			$thumbnail = $preview_image;
+		}
+
+		return [
+			'thumbnail' => $thumbnail,
+		];
+	}
+
+	/**
+	 * Normalize stored Directorist icon values into CSS class strings.
+	 *
+	 * Directory icons are usually stored as standard classes like
+	 * `las la-chart-bar`, but older values may use `font-awesome:fa-id-card`
+	 * style notation. Normalize those values so Directorist core can resolve
+	 * the corresponding SVG path.
+	 *
+	 * @param string $icon Raw stored icon value.
+	 * @return string
+	 */
+	protected function normalize_directory_icon_class( string $icon ): string {
+		$icon = trim( $icon );
+
+		if ( '' === $icon ) {
+			return '';
+		}
+
+		if ( false === strpos( $icon, ':' ) ) {
+			return $icon;
+		}
+
+		[ $library, $name ] = array_pad( explode( ':', $icon, 2 ), 2, '' );
+		$library = trim( strtolower( $library ) );
+		$name    = trim( $name );
+
+		if ( '' === $name ) {
+			return '';
+		}
+
+		if ( 'font-awesome' === $library ) {
+			return str_starts_with( $name, 'fa-' ) ? 'fa ' . $name : $name;
+		}
+
+		if ( 'line-awesome' === $library ) {
+			return str_starts_with( $name, 'la-' ) ? 'la ' . $name : $name;
+		}
+
+		return $icon;
 	}
 
 	/**

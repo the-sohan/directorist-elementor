@@ -69,6 +69,25 @@ class SingleListing extends Single_Base {
 	}
 
 	/**
+	 * Site Editor thumbnail.
+	 *
+	 * Elementor expects a real image URL here. Directorist custom document types
+	 * do not have matching static Elementor thumbnails, so reuse the default
+	 * directory type preview image or icon asset from Directorist core.
+	 *
+	 * @return string
+	 */
+	protected static function get_site_editor_thumbnail_url() {
+		$visuals = static::get_default_directory_site_editor_visuals();
+
+		if ( ! empty( $visuals['thumbnail'] ) ) {
+			return $visuals['thumbnail'];
+		}
+
+		return parent::get_site_editor_thumbnail_url();
+	}
+
+	/**
 	 * Site Editor tooltip content.
 	 *
 	 * @return array<string,string>
@@ -170,5 +189,93 @@ class SingleListing extends Single_Base {
 		$config['category'] = 'single listing';
 
 		return $config;
+	}
+
+	/**
+	 * Resolve the default directory type visuals used by the generic single
+	 * listing template type.
+	 *
+	 * @return array{thumbnail:string}
+	 */
+	protected static function get_default_directory_site_editor_visuals(): array {
+		$directory_type_id = 0;
+
+		if ( function_exists( 'directorist_get_directories' ) ) {
+			$default_directory = directorist_get_directories( [ 'default_only' => true ] );
+
+			if ( ! empty( $default_directory[0] ) && $default_directory[0] instanceof \WP_Term ) {
+				$directory_type_id = (int) $default_directory[0]->term_id;
+			}
+		}
+
+		if ( $directory_type_id <= 0 ) {
+			$terms = get_terms(
+				[
+					'taxonomy'   => DirectoristBridge::get_instance()->get_directory_taxonomy(),
+					'hide_empty' => false,
+					'number'     => 1,
+				]
+			);
+
+			if ( ! is_wp_error( $terms ) && ! empty( $terms[0] ) && $terms[0] instanceof \WP_Term ) {
+				$directory_type_id = (int) $terms[0]->term_id;
+			}
+		}
+
+		if ( $directory_type_id <= 0 || ! function_exists( 'directorist_get_directory_general_settings' ) ) {
+			return [
+				'thumbnail' => '',
+			];
+		}
+
+		$settings        = directorist_get_directory_general_settings( $directory_type_id );
+		$raw_icon        = is_array( $settings ) ? (string) ( $settings['icon'] ?? '' ) : '';
+		$preview_image   = is_array( $settings ) ? (string) ( $settings['preview_image'] ?? '' ) : '';
+		$normalized_icon = static::normalize_site_editor_icon_class( $raw_icon );
+		$thumbnail       = $preview_image;
+
+		if ( ! $thumbnail && $normalized_icon && class_exists( '\\Directorist\\Helper' ) && method_exists( '\\Directorist\\Helper', 'get_icon_src' ) ) {
+			$thumbnail = (string) \Directorist\Helper::get_icon_src( $normalized_icon );
+		}
+
+		return [
+			'thumbnail' => $thumbnail,
+		];
+	}
+
+	/**
+	 * Normalize Directorist icon values into plain CSS classes.
+	 *
+	 * @param string $icon Raw stored icon value.
+	 * @return string
+	 */
+	protected static function normalize_site_editor_icon_class( string $icon ): string {
+		$icon = trim( $icon );
+
+		if ( '' === $icon ) {
+			return '';
+		}
+
+		if ( false === strpos( $icon, ':' ) ) {
+			return $icon;
+		}
+
+		[ $library, $name ] = array_pad( explode( ':', $icon, 2 ), 2, '' );
+		$library = trim( strtolower( $library ) );
+		$name    = trim( $name );
+
+		if ( '' === $name ) {
+			return '';
+		}
+
+		if ( 'font-awesome' === $library ) {
+			return str_starts_with( $name, 'fa-' ) ? 'fa ' . $name : $name;
+		}
+
+		if ( 'line-awesome' === $library ) {
+			return str_starts_with( $name, 'la-' ) ? 'la ' . $name : $name;
+		}
+
+		return $icon;
 	}
 }

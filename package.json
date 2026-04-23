@@ -1,19 +1,30 @@
 {
   "name": "directorist-elementor",
   "version": "0.1.0",
-  "description": "Directorist Elementor integration plugin",
+  "description": "Elementor integration for Directorist archive layouts, listing cards, and single listing templates.",
   "main": "directorist-elementor.php",
   "scripts": {
-    "start": "wp-scripts start",
-    "build": "wp-scripts build",
+    "start": "wp-scripts start --output-path=.wp-scripts-build",
+    "build": "wp-scripts build --output-path=.wp-scripts-build",
+    "package:release": "node scripts/build-release.js",
     "format": "wp-scripts format src --ignore-path .gitignore",
     "lint:js": "wp-scripts lint-js src",
     "translate": "wp i18n make-pot ./ languages/directorist-elementor.pot --exclude=vendor/,node_modules/ --ignore-domain --allow-root",
+    "zip": "npm run translate && npm run package:release",
+    "production": "npm run build && npm run zip",
     "lint:php": "composer phpcs",
-    "fix:php": "composer phpcbf"
+    "fix:php": "composer phpcbf",
+    "env:start": "wp-env start",
+    "env:stop": "wp-env stop",
+    "test:php": "wp-env run tests-cli -- phpunit",
+    "test:unit:js": "wp-scripts test-unit-js",
+    "test:e2e": "npx playwright test"
   },
   "license": "GPL-2.0-or-later",
   "devDependencies": {
+    "@playwright/test": "^1.44.0",
+    "@wordpress/e2e-test-utils-playwright": "^1.0.0",
+    "@wordpress/env": "^10.0.0",
     "@wordpress/scripts": "^27.0.0"
   }
 }
