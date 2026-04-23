@@ -440,7 +440,7 @@ class SingleListingRelatedListingsWidget extends AbstractDirectoristNestedWidget
 			Group_Control_Background::get_type(),
 			[
 				'name'     => 'card_background',
-				'selector' => '{{WRAPPER}} .directorist-gbi-related-card',
+				'selector' => '{{WRAPPER}} .directorist-gbi-related-card, {{WRAPPER}} .directorist-elementor-related-listings__preview-item',
 			]
 		);
 
@@ -448,7 +448,7 @@ class SingleListingRelatedListingsWidget extends AbstractDirectoristNestedWidget
 			Group_Control_Border::get_type(),
 			[
 				'name'     => 'card_border',
-				'selector' => '{{WRAPPER}} .directorist-gbi-related-card',
+				'selector' => '{{WRAPPER}} .directorist-gbi-related-card, {{WRAPPER}} .directorist-elementor-related-listings__preview-item',
 			]
 		);
 
@@ -456,7 +456,7 @@ class SingleListingRelatedListingsWidget extends AbstractDirectoristNestedWidget
 			Group_Control_Box_Shadow::get_type(),
 			[
 				'name'     => 'card_box_shadow',
-				'selector' => '{{WRAPPER}} .directorist-gbi-related-card',
+				'selector' => '{{WRAPPER}} .directorist-gbi-related-card, {{WRAPPER}} .directorist-elementor-related-listings__preview-item',
 			]
 		);
 
@@ -467,7 +467,7 @@ class SingleListingRelatedListingsWidget extends AbstractDirectoristNestedWidget
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', '%' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-gbi-related-card' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-gbi-related-card, {{WRAPPER}} .directorist-elementor-related-listings__preview-item' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -479,7 +479,7 @@ class SingleListingRelatedListingsWidget extends AbstractDirectoristNestedWidget
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', '%' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-gbi-related-card' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-gbi-related-card, {{WRAPPER}} .directorist-elementor-related-listings__preview-item' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
