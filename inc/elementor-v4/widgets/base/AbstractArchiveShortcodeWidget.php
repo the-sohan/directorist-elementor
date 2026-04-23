@@ -378,6 +378,7 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
 					'{{WRAPPER}} .directorist-categories__single__icon i, {{WRAPPER}} .directorist-categories__single__icon svg, {{WRAPPER}} .directorist-taxonomy-list__icon i, {{WRAPPER}} .directorist-taxonomy-list__icon svg' => 'color: {{VALUE}}; fill: {{VALUE}};',
+					'{{WRAPPER}} .directorist-categories__single__icon .directorist-icon-mask::after, {{WRAPPER}} .directorist-taxonomy-list__icon .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -394,6 +395,7 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 				],
 				'selectors' => [
 					'{{WRAPPER}} .directorist-categories__single__icon i, {{WRAPPER}} .directorist-categories__single__icon svg, {{WRAPPER}} .directorist-taxonomy-list__icon i, {{WRAPPER}} .directorist-taxonomy-list__icon svg' => 'font-size: {{SIZE}}{{UNIT}}; width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-categories__single__icon .directorist-icon-mask::after, {{WRAPPER}} .directorist-taxonomy-list__icon .directorist-icon-mask::after' => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
 				],
 			]
 		);
@@ -446,6 +448,7 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
 					'{{WRAPPER}} .directorist-type-nav__link' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-type-nav__link .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -457,6 +460,7 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
 					'{{WRAPPER}} .directorist-type-nav__link:hover' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-type-nav__link:hover .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -468,6 +472,7 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
 					'{{WRAPPER}} .directorist-type-nav__list__current .directorist-type-nav__link' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-type-nav__list__current .directorist-type-nav__link .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
