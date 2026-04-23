@@ -200,6 +200,7 @@ abstract class AbstractSingleActionWidget extends AbstractSingleListingWidget {
 				'selectors' => [
 					'{{WRAPPER}} ' . $button_selector . ' .directorist-elementor-single-action__icon' => 'color: {{VALUE}};',
 					'{{WRAPPER}} ' . $button_selector . ' .directorist-elementor-single-action__icon svg' => 'fill: {{VALUE}};',
+					'{{WRAPPER}} ' . $button_selector . ' .directorist-elementor-single-action__icon .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
 				],
 				'condition' => [
 					'show_icon' => 'yes',
@@ -253,6 +254,7 @@ abstract class AbstractSingleActionWidget extends AbstractSingleListingWidget {
 				'selectors' => [
 					'{{WRAPPER}} ' . $button_selector . ':hover .directorist-elementor-single-action__icon' => 'color: {{VALUE}};',
 					'{{WRAPPER}} ' . $button_selector . ':hover .directorist-elementor-single-action__icon svg' => 'fill: {{VALUE}};',
+					'{{WRAPPER}} ' . $button_selector . ':hover .directorist-elementor-single-action__icon .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
 				],
 				'condition' => [
 					'show_icon' => 'yes',
