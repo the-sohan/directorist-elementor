@@ -86,18 +86,61 @@ class ListingsLoopElement extends Container {
 	}
 
 	/**
+	 * Get the default child widget structure for newly inserted loops.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function get_default_children_elements(): array {
+		return [
+			$this->get_default_child_widget( 'directorist_listings_search', __( 'Listings Search', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_listings_header', __( 'Listings Header', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_listing_card_template', __( 'Listing Card Template', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_listings_pagination', __( 'Listings Pagination', 'directorist-elementor' ) ),
+		];
+	}
+
+	/**
+	 * Build a default child widget payload.
+	 *
+	 * @param string $widget_type Elementor widget type.
+	 * @param string $title Widget title.
+	 * @return array<string,mixed>
+	 */
+	protected function get_default_child_widget( string $widget_type, string $title ): array {
+		return [
+			'elType'          => 'widget',
+			'widgetType'      => $widget_type,
+			'settings'        => [
+				'_title' => $title,
+			],
+			'elements'        => [],
+			'editor_settings' => [
+				'title' => $title,
+			],
+		];
+	}
+
+	/**
 	 * Initial editor config.
 	 *
 	 * @return array<string,mixed>
 	 */
 	protected function get_initial_config() {
 		$config = parent::get_initial_config();
+		$default_children = $this->get_default_children_elements();
 
 		$config['show_in_panel'] = true;
 		$config['categories'] = [ CategoryRegistrar::CATEGORY_ARCHIVE ];
 		$config['title'] = $this->get_title();
 		$config['icon'] = $this->get_icon();
 		$config['include_in_widgets_config'] = true;
+		$config['default_children'] = $default_children;
+		$config['defaults'] = array_merge(
+			is_array( $config['defaults'] ?? null ) ? $config['defaults'] : [],
+			[
+				'elements' => $default_children,
+			]
+		);
 
 		return $config;
 	}

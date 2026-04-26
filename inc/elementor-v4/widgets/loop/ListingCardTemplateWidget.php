@@ -124,10 +124,11 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		return array_merge(
 			parent::get_initial_config(),
 			[
-				'support_improved_repeaters' => true,
-				'target_container'           => [ '.directorist-elementor-card-template__branches' ],
-				'node'                       => 'div',
-				'is_interlaced'             => true,
+				'support_improved_repeaters'           => true,
+				'target_container'                     => [ '.directorist-elementor-card-template__branches' ],
+				'node'                                 => 'div',
+				'is_interlaced'                        => true,
+				'directorist_default_branch_elements'  => StructureDefaults::get_instance()->get_default_card_field_elements(),
 			]
 		);
 	}

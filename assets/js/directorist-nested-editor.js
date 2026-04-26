@@ -65,6 +65,56 @@
 		};
 	}
 
+	function getElementTypeConfig( elementType ) {
+		if ( ! elementType || ! window.elementor ) {
+			return {};
+		}
+
+		if ( window.elementor.widgetsCache && window.elementor.widgetsCache[ elementType ] ) {
+			return window.elementor.widgetsCache[ elementType ];
+		}
+
+		if (
+			window.elementor.config &&
+			window.elementor.config.elements &&
+			window.elementor.config.elements[ elementType ]
+		) {
+			return window.elementor.config.elements[ elementType ];
+		}
+
+		return {};
+	}
+
+	function isDefaultChildAvailable( element ) {
+		if ( ! element || 'object' !== typeof element ) {
+			return false;
+		}
+
+		if ( 'widget' !== element.elType ) {
+			return true;
+		}
+
+		return !! ( element.widgetType && Object.keys( getElementTypeConfig( element.widgetType ) ).length );
+	}
+
+	function cloneDefaultChildren( defaultChildren ) {
+		if ( ! Array.isArray( defaultChildren ) ) {
+			return [];
+		}
+
+		return $.extend( true, [], defaultChildren ).filter( isDefaultChildAvailable );
+	}
+
+	function getCardTemplateDefaultBranchElements() {
+		const config = getElementTypeConfig( CARD_TEMPLATE_WIDGET );
+
+		return cloneDefaultChildren(
+			config.directorist_default_branch_elements ||
+			config.default_branch_elements ||
+			[]
+		);
+	}
+
 	function isDirectoristNestedWidget( widgetType ) {
 		return -1 !== DIRECTORIST_NESTED_WIDGETS.indexOf( widgetType );
 	}
@@ -1156,6 +1206,67 @@
 		return -1 !== matchIndex ? matchIndex : 0;
 	}
 
+	function hasChildElements( container ) {
+		if ( ! container || ! container.model || 'function' !== typeof container.model.get ) {
+			return false;
+		}
+
+		const childElements = container.model.get( 'elements' );
+
+		return !! ( childElements && childElements.length );
+	}
+
+	function seedCardBranchDefaultsWhenReady( container, branchIndex, attemptsLeft ) {
+		if (
+			CARD_TEMPLATE_WIDGET !== getContainerType( container ) ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return;
+		}
+
+		const remainingAttempts = Number.isInteger( attemptsLeft ) ? attemptsLeft : 8;
+		const branchContainer = getChildContainerAtIndex( container, branchIndex );
+
+		if ( ! branchContainer || ! branchContainer.model ) {
+			if ( remainingAttempts > 0 ) {
+				window.setTimeout( function() {
+					seedCardBranchDefaultsWhenReady( container, branchIndex, remainingAttempts - 1 );
+				}, 40 );
+			}
+
+			return;
+		}
+
+		if ( hasChildElements( branchContainer ) ) {
+			return;
+		}
+
+		const defaultElements = getCardTemplateDefaultBranchElements();
+
+		if ( ! defaultElements.length ) {
+			return;
+		}
+
+		defaultElements.forEach( function( element, index ) {
+			window.$e.run( 'document/elements/create', {
+				container: branchContainer,
+				model: element,
+				options: {
+					edit: false,
+					at: index,
+				},
+			} );
+		} );
+
+		syncCardTemplateEditorState( container );
+		queuePreviewRequest(
+			`card:${ container.id || '' }`,
+			() => requestCardTemplatePreview( container ),
+			40
+		);
+	}
+
 	function syncCardTemplateBranches( container ) {
 		if (
 			CARD_TEMPLATE_WIDGET !== getContainerType( container ) ||
@@ -1188,6 +1299,7 @@
 		try {
 			const desiredKeys = new Set( desiredBranches.map( ( branch ) => branch.branch_key ) );
 			const preservedKeys = new Set();
+			const insertedBranchKeys = new Set();
 			let currentBranches = normalizeRepeaterItems( branchesCollection );
 
 			for ( let index = currentBranches.length - 1; index >= 0; index-- ) {
@@ -1223,6 +1335,7 @@
 						},
 					} );
 
+					insertedBranchKeys.add( desiredBranch.branch_key );
 					currentIndex = desiredIndex;
 				} else if ( currentIndex !== desiredIndex ) {
 					window.$e.run( 'document/repeater/move', {
@@ -1251,6 +1364,20 @@
 					}
 				}
 			} );
+
+			if ( insertedBranchKeys.size ) {
+				currentBranches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
+
+				insertedBranchKeys.forEach( function( branchKey ) {
+					const branchIndex = currentBranches.findIndex(
+						( branch ) => String( branch.branch_key || '' ) === branchKey
+					);
+
+					if ( -1 !== branchIndex ) {
+						seedCardBranchDefaultsWhenReady( container, branchIndex );
+					}
+				} );
+			}
 		} finally {
 			branchSyncLocks.delete( lockKey );
 		}
@@ -3150,6 +3277,54 @@
 						}
 					),
 				} );
+			},
+
+			initialize: function() {
+				const elements = this.get( 'elements' ) || [];
+
+				this.config = getElementTypeConfig( LOOP_WIDGET );
+
+				if ( 0 === elements.length && isElementCreateTrace() ) {
+					this.onElementCreate();
+				}
+
+				if ( 'function' === typeof BaseModel.prototype.initialize ) {
+					BaseModel.prototype.initialize.apply( this, arguments );
+				}
+			},
+
+			getDefaultChildren: function() {
+				const config = this.config || getElementTypeConfig( LOOP_WIDGET );
+				const defaultChildren =
+					config.default_children ||
+					( config.defaults && config.defaults.elements ) ||
+					[];
+
+				return cloneDefaultChildren( defaultChildren );
+			},
+
+			onElementCreate: function() {
+				this.set(
+					'elements',
+					this.getDefaultChildren().map( ( element ) => this.buildElement( element ) )
+				);
+			},
+
+			buildElement: function( element ) {
+				const childElements = Array.isArray( element.elements )
+					? element.elements.map( ( child ) => this.buildElement( child ) )
+					: [];
+
+				return {
+					elType: element.elType,
+					widgetType: element.widgetType,
+					id: elementorCommon.helpers.getUniqueId(),
+					settings: $.extend( true, {}, element.settings || {} ),
+					elements: childElements,
+					isInner: !! element.isInner,
+					isLocked: !! element.isLocked,
+					editor_settings: $.extend( true, {}, element.editor_settings || {} ),
+				};
 			},
 		} );
 

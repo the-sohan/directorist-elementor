@@ -31,6 +31,39 @@ class StructureDefaults {
 	}
 
 	/**
+	 * Get default listing-card field widgets for newly created branches.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	public function get_default_card_field_elements(): array {
+		return [
+			$this->get_default_child_widget( 'directorist_listing_card_thumbnail', __( 'Listing Thumbnail', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_listing_card_title', __( 'Listing Title', 'directorist-elementor' ) ),
+		];
+	}
+
+	/**
+	 * Build a default child widget payload.
+	 *
+	 * @param string $widget_type Elementor widget type.
+	 * @param string $title Widget title.
+	 * @return array<string,mixed>
+	 */
+	protected function get_default_child_widget( string $widget_type, string $title ): array {
+		return [
+			'elType'          => 'widget',
+			'widgetType'      => $widget_type,
+			'settings'        => [
+				'_title' => $title,
+			],
+			'elements'        => [],
+			'editor_settings' => [
+				'title' => $title,
+			],
+		];
+	}
+
+	/**
 	 * Get hard fallback card markup.
 	 *
 	 * @return string
