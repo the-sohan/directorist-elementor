@@ -375,16 +375,11 @@ class LoopRenderService {
 	 * @return string
 	 */
 	public function build_loop_style( array $settings, string $active_view, int $columns_override = 0 ): string {
-		$is_custom_query = 'custom' === sanitize_key( (string) ( $settings['query_mode'] ?? 'default' ) );
 		$columns_desktop = $columns_override > 0
 			? $this->normalize_loop_columns( $columns_override )
 			: $this->normalize_loop_columns( $settings['columns'] ?? 3 );
-		$columns_tablet  = $is_custom_query
-			? $this->resolve_responsive_loop_columns( $settings, 'columns_tablet', $columns_desktop )
-			: $columns_desktop;
-		$columns_mobile  = $is_custom_query
-			? $this->resolve_responsive_loop_columns( $settings, 'columns_mobile', $columns_tablet )
-			: $columns_tablet;
+		$columns_tablet  = $this->resolve_responsive_loop_columns( $settings, 'columns_tablet', $columns_desktop );
+		$columns_mobile  = $this->resolve_responsive_loop_columns( $settings, 'columns_mobile', $columns_tablet );
 
 		if ( 'grid' !== $active_view ) {
 			$columns_desktop = 1;

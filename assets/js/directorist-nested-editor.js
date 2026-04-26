@@ -22,10 +22,22 @@
 	const trackedSingleMapContainers = new Map();
 	const previewTimers = new Map();
 	const previewRequests = new Map();
+	const editorDeviceClasses = [
+		'directorist-elementor--device-desktop',
+		'directorist-elementor--device-tablet',
+		'directorist-elementor--device-mobile',
+	];
+	const loopViewClasses = [
+		'directorist-elementor-loop--grid',
+		'directorist-elementor-loop--list',
+		'directorist-elementor-loop--map',
+	];
 
 	const registeredElementTypes = {};
 	const viewCache = {};
 	const modelCache = {};
+	let responsiveDeviceBridgeBound = false;
+	let previewLoadedBridgeBound = false;
 
 	function isPromiseLike( value ) {
 		return !! value && ( 'object' === typeof value || 'function' === typeof value ) && 'function' === typeof value.then;
@@ -360,6 +372,159 @@
 		const value = settings.get( key );
 
 		return undefined === value || null === value ? fallback : value;
+	}
+
+	function normalizeLoopColumns( value ) {
+		const columns = parseInt( value, 10 ) || 0;
+
+		return Math.max( 1, Math.min( 6, columns || 3 ) );
+	}
+
+	function resolveResponsiveLoopColumns( settings, key, fallback ) {
+		const value = getSettingValue( settings, key, '' );
+
+		if ( '' === String( value || '' ).trim() ) {
+			return fallback;
+		}
+
+		return normalizeLoopColumns( value );
+	}
+
+	function applyLoopEditorRootState( container ) {
+		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const settings = getContainerSettings( container );
+
+		if ( ! view || ! view.$el || ! settings ) {
+			return;
+		}
+
+		const activeView = resolveLoopPreviewView( settings );
+		let columnsDesktop = normalizeLoopColumns( getSettingValue( settings, 'columns', 3 ) );
+		let columnsTablet = resolveResponsiveLoopColumns( settings, 'columns_tablet', columnsDesktop );
+		let columnsMobile = resolveResponsiveLoopColumns( settings, 'columns_mobile', columnsTablet );
+		const gap = Math.max( 0, parseInt( getSettingValue( settings, 'card_gap', 20 ), 10 ) || 0 );
+
+		if ( 'grid' !== activeView ) {
+			columnsDesktop = 1;
+			columnsTablet = 1;
+			columnsMobile = 1;
+		}
+
+		view.$el
+			.addClass(
+				'directorist-elementor-listings-loop directorist-elementor-loop directorist-archive-contents directorist-contents-wrap directorist-w-100'
+			)
+			.removeClass( loopViewClasses.join( ' ' ) )
+			.addClass( `directorist-elementor-loop--${ activeView }` )
+			.attr( 'data-direl-view', activeView );
+
+		const rootElement = view.el || view.$el.get( 0 );
+
+		if ( rootElement && rootElement.style ) {
+			rootElement.style.setProperty( '--direl-loop-columns', String( columnsDesktop ) );
+			rootElement.style.setProperty( '--direl-loop-columns-tablet', String( columnsTablet ) );
+			rootElement.style.setProperty( '--direl-loop-columns-mobile', String( columnsMobile ) );
+			rootElement.style.setProperty( '--direl-loop-gap', `${ gap }px` );
+		}
+	}
+
+	function normalizeEditorDeviceMode( deviceMode ) {
+		const normalized = String( deviceMode || 'desktop' );
+
+		if ( 0 === normalized.indexOf( 'mobile' ) ) {
+			return 'mobile';
+		}
+
+		if ( 0 === normalized.indexOf( 'tablet' ) ) {
+			return 'tablet';
+		}
+
+		return 'desktop';
+	}
+
+	function getCurrentEditorDeviceMode() {
+		if (
+			window.elementor &&
+			window.elementor.channels &&
+			window.elementor.channels.deviceMode &&
+			'function' === typeof window.elementor.channels.deviceMode.request
+		) {
+			return normalizeEditorDeviceMode(
+				window.elementor.channels.deviceMode.request( 'currentMode' )
+			);
+		}
+
+		return 'desktop';
+	}
+
+	function applyEditorDeviceModeClasses( $elements ) {
+		if ( ! $elements || ! $elements.length ) {
+			return;
+		}
+
+		const deviceMode = getCurrentEditorDeviceMode();
+
+		$elements
+			.removeClass( editorDeviceClasses.join( ' ' ) )
+			.addClass( `directorist-elementor--device-${ deviceMode }` )
+			.attr( 'data-direl-editor-device', deviceMode );
+	}
+
+	function syncEditorDeviceModeForContainer( container ) {
+		const view = getContainerView( container );
+
+		if ( ! view || ! view.$el ) {
+			return;
+		}
+
+		let $targets = view.$el.find( '.directorist-elementor-loop, .directorist-elementor-card-template' );
+
+		if ( view.$el.is( '.directorist-elementor-loop, .directorist-elementor-card-template' ) ) {
+			$targets = $targets.add( view.$el );
+		}
+
+		applyEditorDeviceModeClasses( $targets );
+	}
+
+	function syncAllEditorDeviceModeClasses() {
+		if ( ! window.elementor || ! window.elementor.$previewContents ) {
+			return;
+		}
+
+		applyEditorDeviceModeClasses(
+			window.elementor.$previewContents.find( '.directorist-elementor-loop, .directorist-elementor-card-template' )
+		);
+	}
+
+	function bindResponsiveDeviceBridge() {
+		if ( responsiveDeviceBridgeBound ) {
+			return;
+		}
+
+		responsiveDeviceBridgeBound = true;
+
+		const syncDeviceMode = function() {
+			window.requestAnimationFrame( syncAllEditorDeviceModeClasses );
+		};
+
+		if (
+			window.elementor &&
+			window.elementor.channels &&
+			window.elementor.channels.deviceMode &&
+			'function' === typeof window.elementor.listenTo
+		) {
+			window.elementor.listenTo(
+				window.elementor.channels.deviceMode,
+				'change',
+				syncDeviceMode
+			);
+		}
+
+		window.addEventListener( 'elementor/device-mode/change', syncDeviceMode );
 	}
 
 	function normalizeLoopView( view ) {
@@ -1697,6 +1862,7 @@
 
 		window.requestAnimationFrame( function() {
 			syncCardTemplateBranches( container );
+			syncEditorDeviceModeForContainer( container );
 			window.$e.run( 'document/repeater/select', {
 				container: container,
 				index: resolveCardBranchIndex( container ),
@@ -1775,6 +1941,7 @@
 			$previewSurface
 				.attr( 'data-direl-preview-state', 'ready' )
 				.html( response.data.html || '' );
+			syncEditorDeviceModeForContainer( container );
 		} ).fail( function() {
 			$previewSurface
 				.attr( 'data-direl-preview-state', 'error' )
@@ -2317,6 +2484,8 @@
 
 		window.requestAnimationFrame( function() {
 			normalizeLoopScopeSettings( container );
+			applyLoopEditorRootState( container );
+			syncEditorDeviceModeForContainer( container );
 			syncLoopCanvasState( container );
 			syncLoopDefaultDirectoryControl( container );
 			queuePreviewRequest(
@@ -2720,7 +2889,7 @@
 				if ( settings ) {
 					this.listenTo(
 						settings,
-						'change:active_directory_type_id change:active_view_type change:directory_type_ids change:default_directory_type_id',
+						'change:active_directory_type_id change:active_view_type change:directory_type_ids change:default_directory_type_id change:view_type change:columns change:columns_tablet change:columns_mobile change:card_gap',
 						this.onDirectoristLoopStateChange
 					);
 				}
@@ -2818,6 +2987,7 @@
 					BaseView.prototype.onRender.apply( this, arguments );
 				}
 
+				applyLoopEditorRootState( this.getContainer() );
 				ensureLoopContentTabActive( this );
 				syncLoopEditorState( this.getContainer() );
 			},
@@ -2827,6 +2997,7 @@
 					BaseView.prototype.renderOnChange.apply( this, arguments );
 				}
 
+				applyLoopEditorRootState( this.getContainer() );
 				ensureLoopContentTabActive( this );
 				syncLoopEditorState( this.getContainer() );
 			},
@@ -3512,10 +3683,20 @@
 	}
 
 	function init() {
+		bindResponsiveDeviceBridge();
 		ensureNestedCompositionSupport();
+		window.requestAnimationFrame( syncAllEditorDeviceModeClasses );
 
-		if ( window.elementor && typeof window.elementor.on === 'function' ) {
-			window.elementor.on( 'preview:loaded', ensureNestedCompositionSupport );
+		if (
+			! previewLoadedBridgeBound &&
+			window.elementor &&
+			typeof window.elementor.on === 'function'
+		) {
+			previewLoadedBridgeBound = true;
+			window.elementor.on( 'preview:loaded', function() {
+				ensureNestedCompositionSupport();
+				window.requestAnimationFrame( syncAllEditorDeviceModeClasses );
+			} );
 		}
 	}
 
