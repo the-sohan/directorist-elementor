@@ -237,7 +237,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		$this->start_controls_section(
 			'section_template_style_container',
 			[
-				'label' => __( 'Template Container', 'directorist-elementor' ),
+				'label' => __( 'Card Wrapper', 'directorist-elementor' ),
 				'tab'   => Controls_Manager::TAB_STYLE,
 			]
 		);
@@ -246,7 +246,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			Group_Control_Background::get_type(),
 			[
 				'name'     => 'template_container_background',
-				'selector' => '{{WRAPPER}} .directorist-elementor-card-template, {{WRAPPER}} .directorist-elementor-card-template__preview-card, {{WRAPPER}} .directorist-elementor-card-template__branch',
+				'selector' => '{{WRAPPER}} .directorist-elementor-card-template__content',
 			]
 		);
 
@@ -254,7 +254,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			Group_Control_Border::get_type(),
 			[
 				'name'     => 'template_container_border',
-				'selector' => '{{WRAPPER}} .directorist-elementor-card-template, {{WRAPPER}} .directorist-elementor-card-template__preview-card, {{WRAPPER}} .directorist-elementor-card-template__branch',
+				'selector' => '{{WRAPPER}} .directorist-elementor-card-template__content',
 			]
 		);
 
@@ -262,7 +262,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			Group_Control_Box_Shadow::get_type(),
 			[
 				'name'     => 'template_container_box_shadow',
-				'selector' => '{{WRAPPER}} .directorist-elementor-card-template, {{WRAPPER}} .directorist-elementor-card-template__preview-card, {{WRAPPER}} .directorist-elementor-card-template__branch',
+				'selector' => '{{WRAPPER}} .directorist-elementor-card-template__content',
 			]
 		);
 
@@ -273,7 +273,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', 'em', 'rem', '%' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-card-template, {{WRAPPER}} .directorist-elementor-card-template__preview-card, {{WRAPPER}} .directorist-elementor-card-template__branch' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-card-template__content' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -285,7 +285,59 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', '%' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-card-template, {{WRAPPER}} .directorist-elementor-card-template__preview-card, {{WRAPPER}} .directorist-elementor-card-template__branch' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-card-template__content' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'template_container_min_height',
+			[
+				'label'      => __( 'Min Height', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem', '%', 'vh' ],
+				'range'      => [
+					'px'  => [
+						'min' => 0,
+						'max' => 1000,
+					],
+					'em'  => [
+						'min' => 0,
+						'max' => 80,
+					],
+					'rem' => [
+						'min' => 0,
+						'max' => 80,
+					],
+					'%'   => [
+						'min' => 0,
+						'max' => 100,
+					],
+					'vh'  => [
+						'min' => 0,
+						'max' => 100,
+					],
+				],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-card-template__content' => 'min-height: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'template_container_overflow',
+			[
+				'label'     => __( 'Overflow', 'directorist-elementor' ),
+				'type'      => Controls_Manager::SELECT,
+				'default'   => '',
+				'options'   => [
+					''        => __( 'Default', 'directorist-elementor' ),
+					'visible' => __( 'Visible', 'directorist-elementor' ),
+					'hidden'  => __( 'Hidden', 'directorist-elementor' ),
+					'clip'    => __( 'Clip', 'directorist-elementor' ),
+				],
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-card-template__content' => 'overflow: {{VALUE}};',
 				],
 			]
 		);
