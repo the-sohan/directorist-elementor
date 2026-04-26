@@ -743,12 +743,14 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 			return '';
 		}
 
-		$mask_icon_markup = $this->build_mask_icon_markup( $icon_html, $color, $size );
+		if ( ! $safe_for_wp_kses ) {
+			$mask_icon_markup = $this->build_mask_icon_markup( $icon_html, $color, $size );
 
-		if ( '' !== $mask_icon_markup ) {
-			$icon_html = $mask_icon_markup;
-			$color     = '';
-			$size      = '';
+			if ( '' !== $mask_icon_markup ) {
+				$icon_html = $mask_icon_markup;
+				$color     = '';
+				$size      = '';
+			}
 		}
 
 		$style = [];
@@ -765,15 +767,6 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 			$wrapper_class .= ' is-spinning';
 		}
 
-		if ( $safe_for_wp_kses && '' === trim( $icon_html ) && '' !== $icon_value ) {
-			return sprintf(
-				'<span class="%1$s"%2$s><i class="%3$s" aria-hidden="true"></i></span>',
-				esc_attr( $wrapper_class ),
-				! empty( $style ) ? ' style="' . esc_attr( implode( ';', $style ) . ';' ) . '"' : '',
-				esc_attr( $icon_value )
-			);
-		}
-
 		return sprintf(
 			'<span class="%1$s"%2$s>%3$s</span>',
 			esc_attr( $wrapper_class ),
@@ -786,9 +779,10 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 	 * Convert Directorist mask icon markup into an inline-size/color-safe icon.
 	 *
 	 * Directorist core mask icons are painted through `.directorist-icon-mask:after`
-	 * with fixed core styles. Elementor icon controls for pagination need direct
+	 * with fixed core styles. Non-sanitized editor/loader output can use direct
 	 * inline width/height/background handling so the visible icon responds to the
-	 * selected color and size values.
+	 * selected color and size values. Frontend pagination keeps native Directorist
+	 * markup because Directorist sanitizes pagination with `wp_kses_post()`.
 	 *
 	 * @param string $icon_html Original icon markup.
 	 * @param string $color Optional icon color.

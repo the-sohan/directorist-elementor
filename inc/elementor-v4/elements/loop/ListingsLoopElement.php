@@ -77,6 +77,19 @@ class ListingsLoopElement extends Container {
 	}
 
 	/**
+	 * Keep Elementor's element cache from freezing loop output.
+	 *
+	 * Listings Loop depends on request/query state and nested Directorist render
+	 * context, so inherited Container static caching would stale pagination,
+	 * filters, cards, and listing data.
+	 *
+	 * @return bool
+	 */
+	protected function is_dynamic_content(): bool {
+		return true;
+	}
+
+	/**
 	 * Align the element with optimized markup behavior.
 	 *
 	 * @return bool
