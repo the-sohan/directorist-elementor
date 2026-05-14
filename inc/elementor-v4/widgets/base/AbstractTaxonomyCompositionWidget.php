@@ -1,0 +1,966 @@
+<?php
+/**
+ * Base nested widget for category/location archive composition.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\ElementorV4\Widgets\Base;
+
+use DirectoristElementor\ElementorV4\CategoryRegistrar;
+use DirectoristElementor\ElementorV4\Render\TaxonomyCompositionRenderService;
+use Elementor\Controls_Manager;
+use Elementor\Group_Control_Background;
+use Elementor\Group_Control_Border;
+use Elementor\Group_Control_Box_Shadow;
+use Elementor\Group_Control_Typography;
+
+abstract class AbstractTaxonomyCompositionWidget extends AbstractDirectoristNestedWidget {
+
+	/**
+	 * Cached raw child payloads.
+	 *
+	 * @var array<int,array<string,mixed>>|null
+	 */
+	protected $render_child_raw_elements = null;
+
+	protected function get_directorist_category_slug(): string {
+		return CategoryRegistrar::CATEGORY_ARCHIVE;
+	}
+
+	/**
+	 * Taxonomy scope: category or location.
+	 *
+	 * @return string
+	 */
+	abstract protected function get_taxonomy_scope(): string;
+
+	/**
+	 * Shortcode tag used for legacy fallback.
+	 *
+	 * @return string
+	 */
+	abstract protected function get_archive_shortcode(): string;
+
+	/**
+	 * Template title.
+	 *
+	 * @return string
+	 */
+	abstract protected function get_card_template_title(): string;
+
+	protected function get_default_children_elements() {
+		return [
+			[
+				'elType'   => 'container',
+				'isInner'  => true,
+				'settings' => [
+					'_title' => $this->get_card_template_title(),
+				],
+				'elements' => [],
+			],
+		];
+	}
+
+	protected function get_default_repeater_title_setting_key() {
+		return '_title';
+	}
+
+	protected function get_default_children_title() {
+		return $this->get_card_template_title();
+	}
+
+	protected function get_default_children_placeholder_selector() {
+		return '.directorist-elementor-taxonomy-composition__template-storage';
+	}
+
+	protected function get_default_children_container_placeholder_selector() {
+		return '.directorist-elementor-taxonomy-composition__template-canvas';
+	}
+
+	protected function get_initial_config(): array {
+		return array_merge(
+			parent::get_initial_config(),
+			[
+				'target_container' => [ '.directorist-elementor-taxonomy-composition__template-storage' ],
+				'node'             => 'div',
+				'is_interlaced'    => true,
+			]
+		);
+	}
+
+	/**
+	 * Register slider controls inline.
+	 *
+	 * @return void
+	 */
+	protected function register_slider_controls_inline(): void {
+		$this->add_control(
+			'display_mode',
+			[
+				'label'   => __( 'Display Mode', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'pagination',
+				'options' => [
+					'pagination' => __( 'Pagination', 'directorist-elementor' ),
+					'slider'     => __( 'Slider', 'directorist-elementor' ),
+				],
+				'separator' => 'before',
+			]
+		);
+
+		$this->add_responsive_control(
+			'slides_per_view',
+			[
+				'label'          => __( 'Slides Per View', 'directorist-elementor' ),
+				'type'           => Controls_Manager::SELECT,
+				'default'        => '3',
+				'tablet_default' => '2',
+				'mobile_default' => '1',
+				'options'        => [
+					'1' => '1',
+					'2' => '2',
+					'3' => '3',
+					'4' => '4',
+					'5' => '5',
+					'6' => '6',
+				],
+				'condition' => [
+					'display_mode' => 'slider',
+				],
+			]
+		);
+
+		foreach (
+			[
+				'show_arrow_navigation' => __( 'Arrow Navigation', 'directorist-elementor' ),
+				'show_dot_navigation'   => __( 'Dot Navigation', 'directorist-elementor' ),
+			] as $control_name => $label
+		) {
+			$this->add_control(
+				$control_name,
+				[
+					'label'        => $label,
+					'type'         => Controls_Manager::SWITCHER,
+					'label_on'     => __( 'Show', 'directorist-elementor' ),
+					'label_off'    => __( 'Hide', 'directorist-elementor' ),
+					'return_value' => 'yes',
+					'default'      => 'yes',
+					'condition'    => [
+						'display_mode' => 'slider',
+					],
+				]
+			);
+		}
+
+		$this->add_control(
+			'slider_autoplay',
+			[
+				'label'        => __( 'Autoplay', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => '',
+				'condition'    => [
+					'display_mode' => 'slider',
+				],
+			]
+		);
+
+		$this->add_control(
+			'slider_effect',
+			[
+				'label'   => __( 'Effect', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'slide',
+				'options' => [
+					'slide'     => __( 'Slide', 'directorist-elementor' ),
+					'fade'      => __( 'Fade', 'directorist-elementor' ),
+					'grid'      => __( 'Grid', 'directorist-elementor' ),
+					'thumb'     => __( 'Thumb', 'directorist-elementor' ),
+					'creative'  => __( 'Creative', 'directorist-elementor' ),
+					'cards'     => __( 'Cards', 'directorist-elementor' ),
+					'cube'      => __( 'Cube', 'directorist-elementor' ),
+					'flip'      => __( 'Flip', 'directorist-elementor' ),
+					'coverflow' => __( 'Coverflow', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'display_mode' => 'slider',
+				],
+			]
+		);
+
+		$this->add_control(
+			'slider_grid_rows',
+			[
+				'label'   => __( 'Grid Rows', 'directorist-elementor' ),
+				'type'    => Controls_Manager::NUMBER,
+				'default' => 2,
+				'min'     => 1,
+				'max'     => 6,
+				'condition' => [
+					'display_mode'  => 'slider',
+					'slider_effect' => 'grid',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pause_on_hover',
+			[
+				'label'        => __( 'Pause on Hover', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'condition'    => [
+					'display_mode'    => 'slider',
+					'slider_autoplay' => 'yes',
+				],
+			]
+		);
+
+		$this->add_control(
+			'autoplay_delay',
+			[
+				'label'   => __( 'Autoplay Delay (ms)', 'directorist-elementor' ),
+				'type'    => Controls_Manager::NUMBER,
+				'default' => 3000,
+				'min'     => 100,
+				'step'    => 50,
+				'condition' => [
+					'display_mode'    => 'slider',
+					'slider_autoplay' => 'yes',
+				],
+			]
+		);
+
+		$this->add_control(
+			'transition_speed',
+			[
+				'label'   => __( 'Transition Speed (ms)', 'directorist-elementor' ),
+				'type'    => Controls_Manager::NUMBER,
+				'default' => 500,
+				'min'     => 100,
+				'step'    => 50,
+				'condition' => [
+					'display_mode' => 'slider',
+				],
+			]
+		);
+	}
+
+	/**
+	 * Register taxonomy archive style sections.
+	 *
+	 * @param string $item_label Item label.
+	 * @param string $title_label Title label.
+	 * @param string $image_label Image label.
+	 * @param string $icon_label Icon label.
+	 * @return void
+	 */
+	protected function register_taxonomy_style_sections(
+		string $item_label,
+		string $title_label,
+		string $image_label,
+		string $icon_label
+	): void {
+		$this->start_controls_section(
+			'section_style_card_wrapper',
+			[
+				'label' => __( 'Card Wrapper', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'card_wrapper_background',
+				'selector' => '{{WRAPPER}} .directorist-elementor-taxonomy-card',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'card_wrapper_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-taxonomy-card',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'card_wrapper_box_shadow',
+				'selector' => '{{WRAPPER}} .directorist-elementor-taxonomy-card',
+			]
+		);
+
+		$this->add_responsive_control(
+			'card_wrapper_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-taxonomy-card__content' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'card_wrapper_margin',
+			[
+				'label'      => __( 'Margin', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-taxonomy-card' => 'margin: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'card_wrapper_border_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-taxonomy-card' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_style_item',
+			[
+				'label' => $item_label,
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$item_selector    = '{{WRAPPER}} .directorist-categories__single, {{WRAPPER}} .directorist-location__single, {{WRAPPER}} .directorist-taxonomy-list__card, {{WRAPPER}} .directorist-elementor-taxonomy-card';
+		$content_selector = '{{WRAPPER}} .directorist-categories__single__content, {{WRAPPER}} .directorist-location__content, {{WRAPPER}} .directorist-taxonomy-list__card, {{WRAPPER}} .directorist-elementor-taxonomy-card__content';
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'item_border',
+				'selector' => $item_selector,
+			]
+		);
+
+		$this->add_control(
+			'item_border_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					$item_selector => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'item_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', '%' ],
+				'selectors'  => [
+					$content_selector => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'item_background_color',
+			[
+				'label'     => __( 'Background Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$item_selector => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'item_box_shadow',
+				'selector' => $item_selector,
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_style_title',
+			[
+				'label' => $title_label,
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$title_selector = '{{WRAPPER}} .directorist-categories__single__name, {{WRAPPER}} .directorist-categories__single__name a, {{WRAPPER}} .directorist-location__content h3, {{WRAPPER}} .directorist-location__content h3 a, {{WRAPPER}} .directorist-taxonomy-list__name, {{WRAPPER}} .directorist-elementor-taxonomy-title__text, {{WRAPPER}} .directorist-elementor-taxonomy-title__link';
+
+		$this->add_control(
+			'title_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$title_selector => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'title_hover_color',
+			[
+				'label'     => __( 'Hover Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-categories__single__name a:hover, {{WRAPPER}} .directorist-location__content h3 a:hover, {{WRAPPER}} .directorist-taxonomy-list__card:hover .directorist-taxonomy-list__name, {{WRAPPER}} .directorist-elementor-taxonomy-title__link:hover' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'title_typography',
+				'selector' => $title_selector,
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_style_image',
+			[
+				'label' => $image_label,
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$image_selector = '{{WRAPPER}} .directorist-categories__single, {{WRAPPER}} .directorist-location__single__img img, {{WRAPPER}} .directorist-elementor-taxonomy-image__img';
+
+		$this->add_responsive_control(
+			'image_height',
+			[
+				'label'      => __( 'Height', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'vh' ],
+				'range'      => [
+					'px' => [ 'min' => 50, 'max' => 600, 'step' => 5 ],
+					'vh' => [ 'min' => 5, 'max' => 100 ],
+				],
+				'selectors'  => [
+					$image_selector => 'height: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'image_border_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					$image_selector => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_style_icon',
+			[
+				'label' => $icon_label,
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_control(
+			'icon_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-categories__single__icon i, {{WRAPPER}} .directorist-categories__single__icon svg, {{WRAPPER}} .directorist-taxonomy-list__icon i, {{WRAPPER}} .directorist-taxonomy-list__icon svg, {{WRAPPER}} .directorist-elementor-taxonomy-icon, {{WRAPPER}} .directorist-elementor-taxonomy-icon i, {{WRAPPER}} .directorist-elementor-taxonomy-icon svg' => 'color: {{VALUE}}; fill: {{VALUE}};',
+					'{{WRAPPER}} .directorist-categories__single__icon .directorist-icon-mask::after, {{WRAPPER}} .directorist-taxonomy-list__icon .directorist-icon-mask::after, {{WRAPPER}} .directorist-elementor-taxonomy-icon .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'icon_size',
+			[
+				'label'      => __( 'Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em' ],
+				'range'      => [
+					'px' => [ 'min' => 8, 'max' => 80 ],
+					'em' => [ 'min' => 0.5, 'max' => 5, 'step' => 0.1 ],
+				],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-categories__single__icon i, {{WRAPPER}} .directorist-categories__single__icon svg, {{WRAPPER}} .directorist-taxonomy-list__icon i, {{WRAPPER}} .directorist-taxonomy-list__icon svg, {{WRAPPER}} .directorist-elementor-taxonomy-icon, {{WRAPPER}} .directorist-elementor-taxonomy-icon i, {{WRAPPER}} .directorist-elementor-taxonomy-icon svg' => 'font-size: {{SIZE}}{{UNIT}}; width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_style_count',
+			[
+				'label' => __( 'Listing Count', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$count_selector = '{{WRAPPER}} .directorist-categories__single__total, {{WRAPPER}} .directorist-category-term, {{WRAPPER}} .directorist-location__count, {{WRAPPER}} .directorist-taxonomy-list__count, {{WRAPPER}} .directorist-elementor-taxonomy-count';
+
+		$this->add_control(
+			'count_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$count_selector => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'count_typography',
+				'selector' => $count_selector,
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_style_directory_tabs_wrapper',
+			[
+				'label' => __( 'Directory Tabs Wrapper', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'tabs_wrapper_background',
+				'selector' => '{{WRAPPER}} .directorist-type-nav, {{WRAPPER}} .directorist-type-nav__list',
+			]
+		);
+
+		$this->add_responsive_control(
+			'tabs_wrapper_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-type-nav, {{WRAPPER}} .directorist-type-nav__list' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'tabs_wrapper_margin',
+			[
+				'label'      => __( 'Margin', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-type-nav' => 'margin: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'tabs_wrapper_gap',
+			[
+				'label'      => __( 'Gap', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em' ],
+				'range'      => [
+					'px' => [ 'min' => 0, 'max' => 60 ],
+					'em' => [ 'min' => 0, 'max' => 5, 'step' => 0.1 ],
+				],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-type-nav__list' => 'gap: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_style_directory_tabs',
+			[
+				'label' => __( 'Directory Tabs', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_control(
+			'tab_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-type-nav__link' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-type-nav__link .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'tab_hover_color',
+			[
+				'label'     => __( 'Hover Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-type-nav__link:hover' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-type-nav__link:hover .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'tab_active_color',
+			[
+				'label'     => __( 'Active Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-type-nav__list__current .directorist-type-nav__link' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-type-nav__list__current .directorist-type-nav__link .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'tab_typography',
+				'selector' => '{{WRAPPER}} .directorist-type-nav__link',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'tab_border',
+				'selector' => '{{WRAPPER}} .directorist-type-nav__link',
+			]
+		);
+
+		$this->add_responsive_control(
+			'tab_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-type-nav__link' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_style_slider_arrows',
+			[
+				'label'     => __( 'Slider Arrows', 'directorist-elementor' ),
+				'tab'       => Controls_Manager::TAB_STYLE,
+				'condition' => [
+					'display_mode'          => 'slider',
+					'show_arrow_navigation' => 'yes',
+				],
+			]
+		);
+
+		$this->add_control(
+			'arrow_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-gbi-taxonomy-slider__arrow' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'arrow_background_color',
+			[
+				'label'     => __( 'Background Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-gbi-taxonomy-slider__arrow' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'arrow_size',
+			[
+				'label'      => __( 'Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px' ],
+				'range'      => [ 'px' => [ 'min' => 12, 'max' => 60 ] ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-gbi-taxonomy-slider__arrow' => 'font-size: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_style_slider_dots',
+			[
+				'label'     => __( 'Slider Dots', 'directorist-elementor' ),
+				'tab'       => Controls_Manager::TAB_STYLE,
+				'condition' => [
+					'display_mode'        => 'slider',
+					'show_dot_navigation' => 'yes',
+				],
+			]
+		);
+
+		$this->add_control(
+			'dot_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-gbi-taxonomy-slider__pagination .swiper-pagination-bullet' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'dot_active_color',
+			[
+				'label'     => __( 'Active Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-gbi-taxonomy-slider__pagination .swiper-pagination-bullet-active' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'dot_size',
+			[
+				'label'      => __( 'Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px' ],
+				'range'      => [ 'px' => [ 'min' => 4, 'max' => 24 ] ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-gbi-taxonomy-slider__pagination .swiper-pagination-bullet' => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+	}
+
+	/**
+	 * Render taxonomy archive widget.
+	 *
+	 * @param array<string,mixed> $attributes Shortcode attributes.
+	 * @return void
+	 */
+	protected function render_taxonomy_archive_widget( array $attributes ): void {
+		$settings            = $this->get_settings_for_display();
+		$slider_settings     = $this->resolve_slider_settings( $settings );
+		$visibility_settings = $this->resolve_visibility_settings( $settings );
+		$tab_settings        = $this->resolve_tab_settings( $settings );
+		$template_raw        = $this->get_template_raw_data();
+		$has_template        = is_array( $template_raw ) && $this->has_raw_composition_content( $template_raw );
+
+		if ( ! empty( $slider_settings ) && 'slider' === ( $slider_settings['display_mode'] ?? '' ) ) {
+			$attributes['view'] = 'grid';
+			foreach ( [ 'cat_per_page', 'loc_per_page' ] as $per_page_key ) {
+				if ( array_key_exists( $per_page_key, $attributes ) ) {
+					$attributes[ $per_page_key ] = 9999;
+				}
+			}
+		}
+
+		$service = TaxonomyCompositionRenderService::get_instance();
+		$content = $has_template
+			? $service->render_composed_content( $this->get_archive_shortcode(), $attributes, $slider_settings, $tab_settings, $template_raw, $this->get_taxonomy_scope() )
+			: $service->render_legacy_content( $this->get_archive_shortcode(), $attributes, $slider_settings, $tab_settings );
+		$attrs   = $service->build_wrapper_attributes(
+			$this->get_archive_shortcode(),
+			$attributes,
+			$slider_settings,
+			$visibility_settings,
+			$tab_settings,
+			$has_template ? $template_raw : [],
+			$this->get_taxonomy_scope()
+		);
+
+		echo '<div ' . $this->format_html_attributes( $attrs ) . '>';
+		echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '</div>';
+	}
+
+	protected function resolve_tab_settings( array $settings ): array {
+		return [
+			'show_all_directory_tab' => 'yes' === ( $settings['show_all_directory_tab'] ?? 'yes' ),
+			'all_tab_icon'           => $settings['all_tab_icon'] ?? [],
+		];
+	}
+
+	protected function resolve_slider_settings( array $settings ): array {
+		$display_mode = sanitize_key( (string) ( $settings['display_mode'] ?? 'pagination' ) );
+
+		if ( 'slider' !== $display_mode ) {
+			return [];
+		}
+
+		return [
+			'display_mode'           => 'slider',
+			'slides_per_view'        => max( 1, absint( $settings['slides_per_view'] ?? 3 ) ),
+			'slides_per_view_tablet' => max( 1, absint( $settings['slides_per_view_tablet'] ?? 2 ) ),
+			'slides_per_view_mobile' => max( 1, absint( $settings['slides_per_view_mobile'] ?? 1 ) ),
+			'slider_effect'          => sanitize_key( (string) ( $settings['slider_effect'] ?? 'slide' ) ),
+			'slider_grid_rows'       => max( 1, min( 6, absint( $settings['slider_grid_rows'] ?? 2 ) ) ),
+			'show_arrow_navigation'  => 'yes' === ( $settings['show_arrow_navigation'] ?? 'yes' ),
+			'show_dot_navigation'    => 'yes' === ( $settings['show_dot_navigation'] ?? 'yes' ),
+			'slider_autoplay'        => 'yes' === ( $settings['slider_autoplay'] ?? '' ),
+			'autoplay_delay'         => max( 100, absint( $settings['autoplay_delay'] ?? 3000 ) ),
+			'pause_on_hover'         => 'yes' === ( $settings['pause_on_hover'] ?? 'yes' ),
+			'transition_speed'       => max( 100, absint( $settings['transition_speed'] ?? 500 ) ),
+		];
+	}
+
+	protected function resolve_visibility_settings( array $settings ): array {
+		return [
+			'show_image'       => 'yes' === ( $settings['show_image'] ?? 'yes' ),
+			'show_icon'        => 'yes' === ( $settings['show_icon'] ?? 'yes' ),
+			'show_description' => 'yes' === ( $settings['show_description'] ?? '' ),
+		];
+	}
+
+	protected function get_template_raw_data(): ?array {
+		$raw_children = $this->get_render_child_raw_elements();
+		if ( empty( $raw_children[0] ) || ! is_array( $raw_children[0] ) ) {
+			return null;
+		}
+		return $raw_children[0];
+	}
+
+	protected function get_render_child_raw_elements(): array {
+		if ( is_array( $this->render_child_raw_elements ) ) {
+			return $this->render_child_raw_elements;
+		}
+
+		$raw_data = $this->get_current_widget_raw_data();
+		if ( null === $raw_data && method_exists( $this, 'get_raw_data' ) ) {
+			$raw_data = $this->get_raw_data();
+		}
+
+		$normalized = [];
+		foreach ( array_values( (array) ( $raw_data['elements'] ?? [] ) ) as $raw_child ) {
+			if ( is_array( $raw_child ) ) {
+				$normalized[] = $raw_child;
+			}
+		}
+
+		$this->render_child_raw_elements = $normalized;
+		return $this->render_child_raw_elements;
+	}
+
+	protected function get_current_widget_raw_data(): ?array {
+		if ( $this->is_editor_context() || ! class_exists( '\\Elementor\\Plugin' ) ) {
+			return null;
+		}
+
+		$current_document = \Elementor\Plugin::$instance->documents->get_current();
+		if ( ! $current_document || ! method_exists( $current_document, 'get_elements_data' ) ) {
+			return null;
+		}
+
+		$element_data = $this->find_raw_element_by_id(
+			(array) $current_document->get_elements_data(),
+			(string) $this->get_id()
+		);
+
+		return is_array( $element_data ) ? $element_data : null;
+	}
+
+	protected function find_raw_element_by_id( array $elements, string $target_id ): ?array {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+			if ( $target_id === (string) ( $element['id'] ?? '' ) ) {
+				return $element;
+			}
+			$children = (array) ( $element['elements'] ?? [] );
+			if ( ! empty( $children ) ) {
+				$found = $this->find_raw_element_by_id( $children, $target_id );
+				if ( is_array( $found ) ) {
+					return $found;
+				}
+			}
+		}
+		return null;
+	}
+
+	protected function has_raw_composition_content( array $element_data ): bool {
+		$el_type  = (string) ( $element_data['elType'] ?? '' );
+		$children = (array) ( $element_data['elements'] ?? [] );
+
+		if ( 'container' !== $el_type ) {
+			return true;
+		}
+
+		foreach ( $children as $child ) {
+			if ( is_array( $child ) && $this->has_raw_composition_content( $child ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	protected function content_template() {
+		?>
+		<div class="directorist-elementor-taxonomy-composition directorist-elementor-taxonomy-composition--editor">
+			<div class="directorist-elementor-taxonomy-composition__preview-surface">
+				<div class="directorist-elementor-placeholder directorist-elementor-taxonomy-composition__preview-loading">
+					<p class="directorist-elementor-placeholder__title"><?php echo esc_html__( 'Loading Preview', 'directorist-elementor' ); ?></p>
+					<p><?php echo esc_html__( 'Rendering the category/location preview from the current widget settings.', 'directorist-elementor' ); ?></p>
+				</div>
+			</div>
+			<div class="directorist-elementor-taxonomy-composition__template-storage" aria-hidden="true">
+				<div class="directorist-elementor-taxonomy-composition__template">
+					<div class="directorist-elementor-taxonomy-composition__template-canvas"></div>
+				</div>
+			</div>
+		</div>
+		<?php
+	}
+}

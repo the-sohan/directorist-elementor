@@ -77,6 +77,18 @@ use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReportWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingReviewWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingShareWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingTagWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\CategoryCardButtonWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\CategoryCardCountWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\CategoryCardDescriptionWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\CategoryCardIconWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\CategoryCardImageWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\CategoryCardTitleWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\LocationCardButtonWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\LocationCardCountWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\LocationCardDescriptionWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\LocationCardIconWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\LocationCardImageWidget;
+use DirectoristElementor\ElementorV4\Widgets\Taxonomy\LocationCardTitleWidget;
 use DirectoristElementor\Traits\Singleton;
 
 class WidgetRegistrar {
@@ -119,6 +131,18 @@ class WidgetRegistrar {
 			new ListingsFiltersWidget(),
 			new ListingsPaginationWidget(),
 			new ListingCardTemplateWidget(),
+			new CategoryCardImageWidget(),
+			new CategoryCardIconWidget(),
+			new CategoryCardTitleWidget(),
+			new CategoryCardCountWidget(),
+			new CategoryCardDescriptionWidget(),
+			new CategoryCardButtonWidget(),
+			new LocationCardImageWidget(),
+			new LocationCardIconWidget(),
+			new LocationCardTitleWidget(),
+			new LocationCardCountWidget(),
+			new LocationCardDescriptionWidget(),
+			new LocationCardButtonWidget(),
 			new ListingCardAddressWidget(),
 			new ListingCardCategoryWidget(),
 			new ListingCardPricingWidget(),

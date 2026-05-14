@@ -131,6 +131,7 @@ class EditorAssetManager {
 					'loopUtility'     => 'directorist_elementor_v4_preview_loop_utility',
 					'singleMap'       => 'directorist_elementor_v4_preview_single_map',
 					'relatedListings' => 'directorist_elementor_v4_preview_related_listings',
+					'taxonomyArchive' => 'directorist_elementor_v4_preview_taxonomy_archive',
 				],
 			],
 		];

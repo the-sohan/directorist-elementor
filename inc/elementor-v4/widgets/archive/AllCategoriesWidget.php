@@ -8,10 +8,10 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Archive;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
-use DirectoristElementor\ElementorV4\Widgets\Base\AbstractArchiveShortcodeWidget;
+use DirectoristElementor\ElementorV4\Widgets\Base\AbstractTaxonomyCompositionWidget;
 use Elementor\Controls_Manager;
 
-class AllCategoriesWidget extends AbstractArchiveShortcodeWidget {
+class AllCategoriesWidget extends AbstractTaxonomyCompositionWidget {
 
 	public function get_name(): string {
 		return 'directorist_all_categories';
@@ -25,8 +25,16 @@ class AllCategoriesWidget extends AbstractArchiveShortcodeWidget {
 		return 'eicon-folder-o';
 	}
 
-	protected function get_taxonomy_slider_type(): string {
-		return 'categories';
+	protected function get_taxonomy_scope(): string {
+		return 'category';
+	}
+
+	protected function get_archive_shortcode(): string {
+		return 'directorist_all_categories';
+	}
+
+	protected function get_card_template_title(): string {
+		return __( 'Category Card Template', 'directorist-elementor' );
 	}
 
 	protected function register_widget_controls(): void {
@@ -258,27 +266,22 @@ class AllCategoriesWidget extends AbstractArchiveShortcodeWidget {
 	}
 
 	protected function render(): void {
-		$settings            = $this->get_settings_for_display();
-		$slider_settings     = $this->resolve_slider_settings( $settings );
-		$visibility_settings = $this->resolve_visibility_settings( $settings );
-		$tab_settings        = $this->resolve_tab_settings( $settings );
+		$settings = $this->get_settings_for_display();
 
-		$this->render_archive_shortcode(
-			'directorist_all_categories',
+		$this->render_taxonomy_archive_widget(
 			[
-				'view'                  => sanitize_key( (string) ( $settings['view'] ?? 'grid' ) ),
-				'columns'               => absint( $settings['columns'] ?? 3 ),
-				'cat_per_page'          => absint( $settings['cat_per_page'] ?? 6 ),
-				'orderby'               => sanitize_key( (string) ( $settings['orderby'] ?? 'id' ) ),
-				'order'                 => sanitize_key( (string) ( $settings['order'] ?? 'desc' ) ),
-				'slug'                  => sanitize_text_field( (string) ( $settings['slug'] ?? '' ) ),
-				'directory_type'        => implode( ',', array_filter( (array) ( $settings['directory_type'] ?? [] ) ) ),
+				'view'                   => sanitize_key( (string) ( $settings['view'] ?? 'grid' ) ),
+				'columns'                => absint( $settings['columns'] ?? 3 ),
+				'columns_tablet'         => absint( $settings['columns_tablet'] ?? 2 ),
+				'columns_mobile'         => absint( $settings['columns_mobile'] ?? 1 ),
+				'cat_per_page'           => absint( $settings['cat_per_page'] ?? 6 ),
+				'orderby'                => sanitize_key( (string) ( $settings['orderby'] ?? 'id' ) ),
+				'order'                  => sanitize_key( (string) ( $settings['order'] ?? 'desc' ) ),
+				'slug'                   => sanitize_text_field( (string) ( $settings['slug'] ?? '' ) ),
+				'directory_type'         => implode( ',', array_filter( (array) ( $settings['directory_type'] ?? [] ) ) ),
 				'default_directory_type' => sanitize_text_field( (string) ( $settings['default_directory_type'] ?? '' ) ),
-				'logged_in_user_only'   => 'yes' === ( $settings['logged_in_user_only'] ?? '' ) ? 'yes' : 'no',
-			],
-			$slider_settings,
-			$visibility_settings,
-			$tab_settings
+				'logged_in_user_only'    => 'yes' === ( $settings['logged_in_user_only'] ?? '' ) ? 'yes' : 'no',
+			]
 		);
 	}
 }

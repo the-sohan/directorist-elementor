@@ -4,6 +4,8 @@
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
 	const SINGLE_MAP_WIDGET = 'directorist_single_listing_map';
+	const ALL_CATEGORIES_WIDGET = 'directorist_all_categories';
+	const ALL_LOCATIONS_WIDGET = 'directorist_all_locations';
 	const PAGINATION_WIDGET = 'directorist_listings_pagination';
 	const CATEGORY_OTHERS = 'directorist-others-fields';
 	const CATEGORY_PRESET = 'directorist-listing-card-preset-fields';
@@ -37,11 +39,59 @@
 		directorist_all_listings: {
 			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
 		},
-		directorist_all_categories: {
-			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		[ ALL_CATEGORIES_WIDGET ]: {
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ],
 		},
-		directorist_all_locations: {
-			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		[ ALL_LOCATIONS_WIDGET ]: {
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ],
+		},
+		directorist_category_card_image: {
+			ancestor: ALL_CATEGORIES_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_LOCATIONS_WIDGET ],
+		},
+		directorist_category_card_icon: {
+			ancestor: ALL_CATEGORIES_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_LOCATIONS_WIDGET ],
+		},
+		directorist_category_card_title: {
+			ancestor: ALL_CATEGORIES_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_LOCATIONS_WIDGET ],
+		},
+		directorist_category_card_count: {
+			ancestor: ALL_CATEGORIES_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_LOCATIONS_WIDGET ],
+		},
+		directorist_category_card_description: {
+			ancestor: ALL_CATEGORIES_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_LOCATIONS_WIDGET ],
+		},
+		directorist_category_card_button: {
+			ancestor: ALL_CATEGORIES_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_LOCATIONS_WIDGET ],
+		},
+		directorist_location_card_image: {
+			ancestor: ALL_LOCATIONS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET ],
+		},
+		directorist_location_card_icon: {
+			ancestor: ALL_LOCATIONS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET ],
+		},
+		directorist_location_card_title: {
+			ancestor: ALL_LOCATIONS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET ],
+		},
+		directorist_location_card_count: {
+			ancestor: ALL_LOCATIONS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET ],
+		},
+		directorist_location_card_description: {
+			ancestor: ALL_LOCATIONS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET ],
+		},
+		directorist_location_card_button: {
+			ancestor: ALL_LOCATIONS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET ],
 		},
 		directorist_listing_card_thumbnail: {
 			ancestor: CARD_TEMPLATE_WIDGET,
@@ -552,7 +602,10 @@
 		}
 
 		if ( CATEGORY_PRESET === categorySlug ) {
-			return isDirectoristAnySingleListingDocument() || matchesInsertionContext( selectedContainer, CARD_TEMPLATE_WIDGET );
+			return isDirectoristAnySingleListingDocument() ||
+				matchesInsertionContext( selectedContainer, CARD_TEMPLATE_WIDGET ) ||
+				matchesInsertionContext( selectedContainer, ALL_CATEGORIES_WIDGET ) ||
+				matchesInsertionContext( selectedContainer, ALL_LOCATIONS_WIDGET );
 		}
 
 		return true;

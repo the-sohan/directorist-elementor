@@ -457,12 +457,17 @@
     var allTabIcon = null;
     try { allTabIcon = JSON.parse(widget.getAttribute("data-all-tab-icon") || "null"); } catch (err) { allTabIcon = null; }
 
+    var template = null;
+    try { template = JSON.parse(widget.getAttribute("data-template") || "null"); } catch (err) { template = null; }
+
     return {
       shortcode: shortcode,
       atts: atts,
       showAllTab: widget.getAttribute("data-show-all-tab") === "true",
       allTabIcon: allTabIcon,
       slider: slider,
+      compositionScope: widget.getAttribute("data-composition-scope") || "",
+      template: template,
     };
   }
 

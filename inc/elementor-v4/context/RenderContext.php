@@ -27,6 +27,13 @@ class RenderContext {
 	protected array $listing_context_stack = [];
 
 	/**
+	 * Taxonomy card context stack.
+	 *
+	 * @var array<int,array<string,mixed>>
+	 */
+	protected array $taxonomy_context_stack = [];
+
+	/**
 	 * Push loop context.
 	 *
 	 * @param string $instance_id Instance id.
@@ -79,6 +86,36 @@ class RenderContext {
 	}
 
 	/**
+	 * Push taxonomy card context.
+	 *
+	 * @param string $scope Taxonomy card scope: category or location.
+	 * @param array  $item Taxonomy item payload from Directorist core.
+	 * @param int    $index Item index.
+	 * @param array  $extra_context Additional context.
+	 * @return array<string,mixed>
+	 */
+	public function push_taxonomy_context( string $scope, array $item = [], int $index = 0, array $extra_context = [] ): array {
+		$scope = sanitize_key( $scope );
+
+		if ( ! in_array( $scope, [ 'category', 'location' ], true ) ) {
+			$scope = 'category';
+		}
+
+		$context = array_merge(
+			[
+				'scope' => $scope,
+				'item'  => $item,
+				'index' => max( 0, $index ),
+			],
+			$extra_context
+		);
+
+		$this->taxonomy_context_stack[] = $context;
+
+		return $context;
+	}
+
+	/**
 	 * Get current loop context.
 	 *
 	 * @return array<string,mixed>
@@ -101,12 +138,34 @@ class RenderContext {
 	}
 
 	/**
+	 * Get current taxonomy card context.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function current_taxonomy_context(): array {
+		$context = end( $this->taxonomy_context_stack );
+
+		return is_array( $context ) ? $context : [];
+	}
+
+	/**
 	 * Pop listing context.
 	 *
 	 * @return array<string,mixed>
 	 */
 	public function pop_listing_context(): array {
 		$context = array_pop( $this->listing_context_stack );
+
+		return is_array( $context ) ? $context : [];
+	}
+
+	/**
+	 * Pop taxonomy card context.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function pop_taxonomy_context(): array {
+		$context = array_pop( $this->taxonomy_context_stack );
 
 		return is_array( $context ) ? $context : [];
 	}

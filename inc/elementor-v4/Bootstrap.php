@@ -23,6 +23,7 @@ use DirectoristElementor\ElementorV4\Query\QueryArgsBuilder;
 use DirectoristElementor\ElementorV4\Query\QueryModeResolver;
 use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
 use DirectoristElementor\ElementorV4\Render\LoopRenderService;
+use DirectoristElementor\ElementorV4\Render\TaxonomyCompositionRenderService;
 use DirectoristElementor\ElementorV4\ThemeBuilder\ThemeBuilderSupport;
 use DirectoristElementor\Services\DirectoristDependencyService;
 use DirectoristElementor\Services\ExtensionStatusService;
@@ -79,6 +80,7 @@ class Bootstrap {
 		BranchResolver::get_instance();
 		LoopRenderService::get_instance();
 		ElementTreeRenderService::get_instance();
+		TaxonomyCompositionRenderService::get_instance();
 		EditorPreviewController::get_instance();
 		FrontendLoopController::get_instance();
 		FrontendTaxonomyController::get_instance();
