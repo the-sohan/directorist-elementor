@@ -34,7 +34,13 @@ class TaxonomyCompositionRenderService {
 		array $template_raw = [],
 		string $scope = ''
 	): array {
-		$classes = [ 'directorist-elementor-taxonomy-widget' ];
+		$view         = $this->sanitize_taxonomy_view( $attributes['view'] ?? 'grid' );
+		$display_mode = ! empty( $slider_settings ) && 'slider' === ( $slider_settings['display_mode'] ?? '' ) ? 'slider' : 'pagination';
+		$classes      = [
+			'directorist-elementor-taxonomy-widget',
+			'directorist-elementor-taxonomy-view-' . $view,
+			'directorist-elementor-taxonomy-mode-' . $display_mode,
+		];
 		$style   = $this->build_taxonomy_responsive_style( $attributes );
 
 		if ( ! empty( $visibility_settings ) ) {
@@ -57,7 +63,7 @@ class TaxonomyCompositionRenderService {
 			'class'          => implode( ' ', $classes ),
 			'style'          => $style,
 			'data-shortcode' => sanitize_key( $shortcode ),
-			'data-atts'      => wp_json_encode( $attributes ),
+			'data-atts'      => wp_json_encode( $this->filter_shortcode_attributes( $attributes ) ),
 		];
 
 		if ( ! empty( $tab_settings ) ) {
@@ -100,6 +106,8 @@ class TaxonomyCompositionRenderService {
 				}
 			}
 		}
+
+		$attributes = $this->filter_shortcode_attributes( $attributes );
 
 		$pairs = [];
 		foreach ( $attributes as $attribute_name => $attribute_value ) {
@@ -187,7 +195,8 @@ class TaxonomyCompositionRenderService {
 			}
 		}
 
-		$taxonomy = new \Directorist\Directorist_Listing_Taxonomy( $attributes, $scope );
+		$taxonomy_attributes = $this->filter_shortcode_attributes( $attributes );
+		$taxonomy            = new \Directorist\Directorist_Listing_Taxonomy( $taxonomy_attributes, $scope );
 		$items    = array_values( (array) $taxonomy->tax_data() );
 
 		ob_start();
@@ -246,7 +255,14 @@ class TaxonomyCompositionRenderService {
 		printf( '<div class="%s">', esc_attr( apply_filters( $filter_name, $wrapper_class ) ) );
 
 		foreach ( $items as $index => $item ) {
-			printf( '<div class="%s">', esc_attr( $this->get_column_class( (int) $taxonomy->columns ) ) );
+			$item_classes = [
+				$this->get_column_class( (int) $taxonomy->columns ),
+				'directorist-elementor-taxonomy-grid-item',
+				'directorist-elementor-taxonomy-grid-item--' . ( $index + 1 ),
+				0 === $index ? 'directorist-elementor-taxonomy-grid-item--first' : '',
+				$index + 1 === count( $items ) ? 'directorist-elementor-taxonomy-grid-item--last' : '',
+			];
+			printf( '<div class="%s">', esc_attr( implode( ' ', array_filter( $item_classes ) ) ) );
 			$this->render_taxonomy_card( $item, $taxonomy, $template_raw, $scope, $index );
 			echo '</div>';
 		}
@@ -707,17 +723,65 @@ class TaxonomyCompositionRenderService {
 		$columns_desktop = $this->normalize_taxonomy_columns( $attributes['columns'] ?? 3 );
 		$columns_tablet  = $this->resolve_responsive_taxonomy_columns( $attributes, 'columns_tablet', $columns_desktop );
 		$columns_mobile  = $this->resolve_responsive_taxonomy_columns( $attributes, 'columns_mobile', $columns_tablet );
+		$layout_style    = is_string( $attributes['_direl_layout_style'] ?? null ) ? (string) $attributes['_direl_layout_style'] : '';
 
 		return sprintf(
-			'--direl-taxonomy-columns:%1$d;--direl-taxonomy-columns-tablet:%2$d;--direl-taxonomy-columns-mobile:%3$d;',
+			'--direl-taxonomy-columns:%1$d;--direl-taxonomy-columns-tablet:%2$d;--direl-taxonomy-columns-mobile:%3$d;%4$s',
 			$columns_desktop,
 			$columns_tablet,
-			$columns_mobile
+			$columns_mobile,
+			$layout_style
 		);
 	}
 
+	/**
+	 * Build a scoped placement style tag.
+	 *
+	 * @param array<string,mixed> $attributes Widget attributes.
+	 * @return string
+	 */
+	public function build_taxonomy_placement_style_tag( array $attributes ): string {
+		$css = is_string( $attributes['_direl_placement_style'] ?? null ) ? trim( (string) $attributes['_direl_placement_style'] ) : '';
+
+		return '' === $css ? '' : '<style>' . $css . '</style>';
+	}
+
+	/**
+	 * Filter Elementor-only attributes before Directorist shortcode/model usage.
+	 *
+	 * @param array<string,mixed> $attributes Attributes.
+	 * @return array<string,mixed>
+	 */
+	protected function filter_shortcode_attributes( array $attributes ): array {
+		$filtered = [];
+
+		foreach ( $attributes as $key => $value ) {
+			if ( $this->is_private_attribute( (string) $key ) ) {
+				continue;
+			}
+
+			$filtered[ $key ] = $value;
+		}
+
+		if ( 'flex' === ( $filtered['view'] ?? '' ) ) {
+			$filtered['view'] = 'grid';
+		}
+
+		return $filtered;
+	}
+
+	protected function is_private_attribute( string $attribute_name ): bool {
+		return 0 === strpos( $attribute_name, '_' ) || 0 === strpos( $attribute_name, 'direl_' );
+	}
+
+	protected function sanitize_taxonomy_view( $value ): string {
+		$value = sanitize_key( (string) $value );
+
+		return in_array( $value, [ 'grid', 'flex', 'list' ], true ) ? $value : 'grid';
+	}
+
 	protected function normalize_taxonomy_columns( $value ): int {
-		return max( 1, min( 6, absint( $value ) ) );
+		return max( 1, min( 12, absint( $value ) ) );
 	}
 
 	protected function resolve_responsive_taxonomy_columns( array $attributes, string $attribute_key, int $fallback ): int {

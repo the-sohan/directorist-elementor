@@ -6,6 +6,7 @@
 	const SINGLE_MAP_WIDGET = 'directorist_single_listing_map';
 	const ALL_CATEGORIES_WIDGET = 'directorist_all_categories';
 	const ALL_LOCATIONS_WIDGET = 'directorist_all_locations';
+	const LISTING_IMAGE_SLIDER_WIDGET = 'directorist_listing_card_images_slider';
 	const PAGINATION_WIDGET = 'directorist_listings_pagination';
 	const CATEGORY_OTHERS = 'directorist-others-fields';
 	const CATEGORY_PRESET = 'directorist-listing-card-preset-fields';
@@ -343,6 +344,14 @@
 			'section_pagination_style_loading',
 		],
 	};
+	const LISTING_IMAGE_SINGLE_TEMPLATE_CONTROLS = [
+		'preview_listing_id',
+		'view_mode',
+		'items_to_show',
+		'section_images_slider_grid',
+		'section_images_slider_flex',
+		'section_images_slider_masonry',
+	];
 
 	let rafId = null;
 	let didInit = false;
@@ -669,6 +678,19 @@
 		} );
 	}
 
+	function applyListingImagePanelVisibility( selectedContainer ) {
+		const isListingImageWidget =
+			selectedContainer && LISTING_IMAGE_SLIDER_WIDGET === getContainerType( selectedContainer );
+		const isSingleTemplateContext =
+			isListingImageWidget &&
+			isDirectoristAnySingleListingDocument() &&
+			! hasAncestorWidget( selectedContainer, CARD_TEMPLATE_WIDGET );
+
+		LISTING_IMAGE_SINGLE_TEMPLATE_CONTROLS.forEach( ( controlName ) => {
+			setPanelControlVisibility( controlName, ! isListingImageWidget || isSingleTemplateContext );
+		} );
+	}
+
 	function applyContextRules() {
 		try {
 			const selectedContainer = getSelectedContainer();
@@ -694,6 +716,7 @@
 			} );
 			syncDirectoristCategoryVisibility( selectedContainer );
 			applyPaginationPanelVisibility( selectedContainer );
+			applyListingImagePanelVisibility( selectedContainer );
 			suppressDirectorySingleConditionsUi();
 		} catch ( error ) {
 			if ( window.console && 'function' === typeof window.console.warn ) {

@@ -103,42 +103,21 @@ class AllCategoriesWidget extends AbstractTaxonomyCompositionWidget {
 		$this->register_slider_controls_inline();
 
 		$this->add_control(
-			'view',
+			'show_all_items',
 			[
-				'label'     => __( 'View Type', 'directorist-elementor' ),
-				'type'      => Controls_Manager::SELECT,
-				'default'   => 'grid',
-				'options'   => [
-					'grid' => __( 'Grid', 'directorist-elementor' ),
-					'list' => __( 'List', 'directorist-elementor' ),
+				'label'        => __( 'Show All Categories', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => '',
+				'condition'    => [
+					'display_mode' => 'pagination',
 				],
-				'condition' => [
-					'display_mode!' => 'slider',
-				],
-				'separator' => 'before',
 			]
 		);
 
-		$this->add_responsive_control(
-			'columns',
-			[
-				'label'          => __( 'Columns', 'directorist-elementor' ),
-				'type'           => Controls_Manager::SELECT,
-				'default'        => '3',
-				'tablet_default' => '2',
-				'mobile_default' => '1',
-				'options'        => [
-					'1' => '1',
-					'2' => '2',
-					'3' => '3',
-					'4' => '4',
-					'6' => '6',
-				],
-				'condition' => [
-					'display_mode!' => 'slider',
-				],
-			]
-		);
+		$this->register_taxonomy_layout_controls( __( 'Category', 'directorist-elementor' ) );
 
 		$this->add_control(
 			'cat_per_page',
@@ -148,7 +127,8 @@ class AllCategoriesWidget extends AbstractTaxonomyCompositionWidget {
 				'default'   => 6,
 				'min'       => 1,
 				'condition' => [
-					'display_mode!' => 'slider',
+					'display_mode'    => 'pagination',
+					'show_all_items!' => 'yes',
 				],
 			]
 		);
@@ -274,7 +254,7 @@ class AllCategoriesWidget extends AbstractTaxonomyCompositionWidget {
 				'columns'                => absint( $settings['columns'] ?? 3 ),
 				'columns_tablet'         => absint( $settings['columns_tablet'] ?? 2 ),
 				'columns_mobile'         => absint( $settings['columns_mobile'] ?? 1 ),
-				'cat_per_page'           => absint( $settings['cat_per_page'] ?? 6 ),
+				'cat_per_page'           => 'yes' === ( $settings['show_all_items'] ?? '' ) ? 9999 : absint( $settings['cat_per_page'] ?? 6 ),
 				'orderby'                => sanitize_key( (string) ( $settings['orderby'] ?? 'id' ) ),
 				'order'                  => sanitize_key( (string) ( $settings['order'] ?? 'desc' ) ),
 				'slug'                   => sanitize_text_field( (string) ( $settings['slug'] ?? '' ) ),

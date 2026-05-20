@@ -10,7 +10,29 @@
 (function () {
   "use strict";
 
-  var SLIDER_SELECTOR = ".directorist-gbi-taxonomy-slider";
+  var TAXONOMY_SLIDER_SELECTOR = ".directorist-gbi-taxonomy-slider";
+  var IMAGE_SLIDER_SELECTOR = ".directorist-elementor-listing-card-images-slider__swiper";
+  var SLIDER_SELECTOR = TAXONOMY_SLIDER_SELECTOR + "," + IMAGE_SLIDER_SELECTOR;
+  var IMAGE_SLIDER_ROOT_SELECTOR = ".directorist-elementor-listing-card-images-slider";
+  var IMAGE_SELECTOR = ".directorist-elementor-listing-card-images-slider__image";
+  var MASONRY_SELECTOR = ".directorist-elementor-listing-card-images-slider__masonry";
+  var MASONRY_ITEM_SELECTOR = ".directorist-elementor-listing-card-images-slider__masonry-item";
+  var LIGHTBOX_TRIGGER_SELECTOR = "[data-directorist-gbi-lightbox-trigger]";
+  var LIGHTBOX_SOURCE_SELECTOR = "[data-directorist-gbi-lightbox-source]";
+  var LIGHTBOX_ANIMATION_CLASSES = [
+    "directorist-gbi-listing-slider-lightbox--animation-elastic",
+    "directorist-gbi-listing-slider-lightbox--animation-zoom",
+    "directorist-gbi-listing-slider-lightbox--animation-fade",
+    "directorist-gbi-listing-slider-lightbox--animation-none",
+  ];
+  var DEFAULT_LIGHTBOX_SETTINGS = {
+    animation: "elastic",
+    closeOnOverlay: true,
+    loop: true,
+    showCounter: true,
+    showNavigation: true,
+    showThumbnails: true,
+  };
   var RETRY_DELAY = 160;
   var MAX_RETRIES = 40;
 
@@ -31,6 +53,10 @@
   var pendingStyleLoads = {};
   var bootstrapStates = [];
   var bootstrapStateElements = [];
+  var masonryObservers = typeof WeakMap === "function" ? new WeakMap() : null;
+  var initializedLightboxTriggers = typeof WeakSet === "function" ? new WeakSet() : null;
+  var fallbackLightboxTriggers = [];
+  var lightboxState = null;
 
   function getBootstrapState(element) {
     var idx = bootstrapStateElements.indexOf(element);
@@ -197,6 +223,7 @@
       destroyInstance(el);
       return;
     }
+    el.classList.toggle("slider-has-one-item", slides.length === 1);
 
     var ds = el.dataset || {};
     var baseSPV = parseIntAttr(ds.swItems || ds.gbiSlidesPerView, 3);
@@ -229,7 +256,9 @@
 
     var nextEl = el.querySelector(".directorist-swiper__nav--next-listing");
     var prevEl = el.querySelector(".directorist-swiper__nav--prev-listing");
-    var paginationEl = el.querySelector(".directorist-gbi-taxonomy-slider__pagination");
+    var paginationEl = el.querySelector(".directorist-gbi-taxonomy-slider__pagination") ||
+      el.querySelector(".directorist-elementor-listing-card-images-slider__pagination") ||
+      el.querySelector(".directorist-swiper__pagination--listing");
 
     var spaceBetween = parseIntAttr(ds.swMargin || ds.gbiSpaceBetween, 16);
 
@@ -422,6 +451,378 @@
     }
   }
 
+  function parsePixelValue(value, fallback) {
+    var parsed = parseFloat(value);
+    return isFinite(parsed) ? parsed : (fallback || 0);
+  }
+
+  function getVisibleMasonryItems(masonryEl) {
+    var nodes = masonryEl ? masonryEl.querySelectorAll(MASONRY_ITEM_SELECTOR) : [];
+    var result = [];
+    for (var i = 0; i < nodes.length; i++) {
+      if (window.getComputedStyle(nodes[i]).display !== "none") {
+        result.push(nodes[i]);
+      }
+    }
+    return result;
+  }
+
+  function layoutMasonry(masonryEl) {
+    if (!masonryEl || !masonryEl.isConnected) return;
+
+    var computed = window.getComputedStyle(masonryEl);
+    var rowHeight = Math.max(1, parsePixelValue(computed.gridAutoRows, 8));
+    var rowGap = Math.max(0, parsePixelValue(computed.rowGap, 0));
+    var spanUnit = rowHeight + rowGap;
+    var items = getVisibleMasonryItems(masonryEl);
+
+    for (var i = 0; i < items.length; i++) {
+      items[i].style.gridRowEnd = "auto";
+      var itemHeight = items[i].getBoundingClientRect().height;
+      var itemSpan = Math.max(1, Math.ceil((itemHeight + rowGap) / spanUnit));
+      items[i].style.gridRowEnd = "span " + itemSpan;
+    }
+  }
+
+  function scheduleMasonryLayout(masonryEl) {
+    if (!masonryEl || !masonryEl.isConnected) return;
+    var masonryWindow = (masonryEl.ownerDocument && masonryEl.ownerDocument.defaultView) || window;
+
+    if (masonryEl.__directoristElementorMasonryFrame) {
+      masonryWindow.cancelAnimationFrame(masonryEl.__directoristElementorMasonryFrame);
+    }
+
+    masonryEl.__directoristElementorMasonryFrame = masonryWindow.requestAnimationFrame(function () {
+      masonryEl.__directoristElementorMasonryFrame = 0;
+      layoutMasonry(masonryEl);
+    });
+  }
+
+  function initializeMasonry(masonryEl) {
+    if (!masonryEl) return;
+
+    scheduleMasonryLayout(masonryEl);
+
+    if (masonryObservers) {
+      var existingObserver = masonryObservers.get(masonryEl);
+      if (!existingObserver && typeof ResizeObserver === "function") {
+        existingObserver = new ResizeObserver(function () {
+          scheduleMasonryLayout(masonryEl);
+        });
+        existingObserver.observe(masonryEl);
+        masonryObservers.set(masonryEl, existingObserver);
+      }
+
+      if (existingObserver) {
+        var items = getVisibleMasonryItems(masonryEl);
+        for (var i = 0; i < items.length; i++) {
+          existingObserver.observe(items[i]);
+        }
+      }
+    }
+
+    var images = masonryEl.querySelectorAll("img");
+    for (var j = 0; j < images.length; j++) {
+      if (images[j].complete) continue;
+      images[j].addEventListener("load", function () { scheduleMasonryLayout(masonryEl); }, { once: true });
+      images[j].addEventListener("error", function () { scheduleMasonryLayout(masonryEl); }, { once: true });
+    }
+  }
+
+  function initializeMasonryLayouts(root) {
+    var ctx = root || document;
+    if (!ctx || typeof ctx.querySelectorAll !== "function") return;
+
+    var masonryElements = [];
+    if (ctx.matches && ctx.matches(MASONRY_SELECTOR)) masonryElements.push(ctx);
+
+    var found = ctx.querySelectorAll(MASONRY_SELECTOR);
+    for (var i = 0; i < found.length; i++) {
+      masonryElements.push(found[i]);
+    }
+
+    for (var j = 0; j < masonryElements.length; j++) {
+      initializeMasonry(masonryElements[j]);
+    }
+  }
+
+  function hasInitializedLightboxTrigger(triggerEl) {
+    if (initializedLightboxTriggers) {
+      return initializedLightboxTriggers.has(triggerEl);
+    }
+    return fallbackLightboxTriggers.indexOf(triggerEl) !== -1;
+  }
+
+  function markInitializedLightboxTrigger(triggerEl) {
+    if (initializedLightboxTriggers) {
+      initializedLightboxTriggers.add(triggerEl);
+      return;
+    }
+    fallbackLightboxTriggers.push(triggerEl);
+  }
+
+  function getLightboxItems(triggerEl) {
+    var root = triggerEl && triggerEl.closest ? triggerEl.closest(IMAGE_SLIDER_ROOT_SELECTOR) : null;
+    if (!root) return [];
+
+    var result = [];
+    var sources = root.querySelectorAll(LIGHTBOX_SOURCE_SELECTOR);
+    for (var i = 0; i < sources.length; i++) {
+      var src = (sources[i].dataset && (sources[i].dataset.fullSrc || sources[i].dataset.src)) || "";
+      if (src) {
+        result.push({
+          src: src,
+          alt: (sources[i].dataset && sources[i].dataset.alt) || "",
+        });
+      }
+    }
+
+    if (result.length > 0) return result;
+
+    var images = root.querySelectorAll(IMAGE_SELECTOR);
+    for (var j = 0; j < images.length; j++) {
+      var imageSrc = images[j].currentSrc || images[j].src || "";
+      if (imageSrc) {
+        result.push({ src: imageSrc, alt: images[j].alt || "" });
+      }
+    }
+
+    return result;
+  }
+
+  function normalizeLightboxAnimation(value) {
+    var animation = String(value || DEFAULT_LIGHTBOX_SETTINGS.animation).trim().toLowerCase();
+    return ["elastic", "zoom", "fade", "none"].indexOf(animation) !== -1
+      ? animation
+      : DEFAULT_LIGHTBOX_SETTINGS.animation;
+  }
+
+  function getLightboxSettings(triggerEl) {
+    var ds = (triggerEl && triggerEl.dataset) || {};
+    return {
+      animation: normalizeLightboxAnimation(ds.directoristGbiLightboxAnimation),
+      closeOnOverlay: parseBoolAttr(ds.directoristGbiLightboxCloseOnOverlay, DEFAULT_LIGHTBOX_SETTINGS.closeOnOverlay),
+      loop: parseBoolAttr(ds.directoristGbiLightboxLoop, DEFAULT_LIGHTBOX_SETTINGS.loop),
+      showCounter: parseBoolAttr(ds.directoristGbiLightboxShowCounter, DEFAULT_LIGHTBOX_SETTINGS.showCounter),
+      showNavigation: parseBoolAttr(ds.directoristGbiLightboxShowNavigation, DEFAULT_LIGHTBOX_SETTINGS.showNavigation),
+      showThumbnails: parseBoolAttr(ds.directoristGbiLightboxShowThumbnails, DEFAULT_LIGHTBOX_SETTINGS.showThumbnails),
+    };
+  }
+
+  function renderLightboxThumbnails() {
+    if (!lightboxState || !lightboxState.thumbnails) return;
+
+    var itemCount = lightboxState.items.length;
+    var showThumbnails = lightboxState.settings.showThumbnails !== false && itemCount > 1;
+    lightboxState.thumbnails.hidden = !showThumbnails;
+    lightboxState.thumbnails.innerHTML = "";
+    if (!showThumbnails) return;
+
+    for (var i = 0; i < lightboxState.items.length; i++) {
+      (function (item, index) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "directorist-gbi-listing-slider-lightbox__thumbnail";
+        button.setAttribute("aria-label", "View photo " + (index + 1));
+        button.classList.toggle("is-active", index === lightboxState.activeIndex);
+
+        var image = document.createElement("img");
+        image.src = item.src;
+        image.alt = item.alt || "";
+        button.appendChild(image);
+        button.addEventListener("click", function () { updateLightbox(index); });
+
+        lightboxState.thumbnails.appendChild(button);
+      })(lightboxState.items[i], i);
+    }
+  }
+
+  function restartLightboxImageAnimation() {
+    if (!lightboxState || !lightboxState.image) return;
+
+    lightboxState.image.classList.remove("directorist-gbi-listing-slider-lightbox__image--animating");
+    if (lightboxState.settings.animation === "none") return;
+
+    // Force a reflow so the same keyframe restarts on every image swap.
+    void lightboxState.image.offsetWidth;
+    lightboxState.image.classList.add("directorist-gbi-listing-slider-lightbox__image--animating");
+  }
+
+  function updateLightbox(nextIndex) {
+    if (!lightboxState || lightboxState.items.length <= 0) return;
+
+    var itemCount = lightboxState.items.length;
+    var loopEnabled = lightboxState.settings.loop !== false;
+    if (loopEnabled) {
+      lightboxState.activeIndex = ((nextIndex % itemCount) + itemCount) % itemCount;
+    } else {
+      lightboxState.activeIndex = Math.max(0, Math.min(nextIndex, itemCount - 1));
+    }
+
+    var activeItem = lightboxState.items[lightboxState.activeIndex];
+    lightboxState.image.src = activeItem.src;
+    lightboxState.image.alt = activeItem.alt || "";
+    lightboxState.counter.textContent = (lightboxState.activeIndex + 1) + " / " + itemCount;
+    lightboxState.counter.hidden = lightboxState.settings.showCounter === false;
+
+    var showNavigation = lightboxState.settings.showNavigation !== false && itemCount > 1;
+    lightboxState.previousButton.hidden = !showNavigation;
+    lightboxState.nextButton.hidden = !showNavigation;
+    lightboxState.previousButton.disabled = showNavigation && !loopEnabled && lightboxState.activeIndex <= 0;
+    lightboxState.nextButton.disabled = showNavigation && !loopEnabled && lightboxState.activeIndex >= itemCount - 1;
+
+    renderLightboxThumbnails();
+    restartLightboxImageAnimation();
+  }
+
+  function closeLightbox() {
+    if (!lightboxState) return;
+
+    lightboxState.overlay.classList.remove("is-open");
+    lightboxState.overlay.setAttribute("aria-hidden", "true");
+    if (document.body) document.body.classList.remove("directorist-gbi-listing-slider-lightbox-open");
+    document.removeEventListener("keydown", handleLightboxKeydown);
+  }
+
+  function handleLightboxKeydown(event) {
+    if (!lightboxState || !lightboxState.overlay.classList.contains("is-open")) return;
+
+    if (event.key === "Escape") closeLightbox();
+    if (event.key === "ArrowLeft") updateLightbox(lightboxState.activeIndex - 1);
+    if (event.key === "ArrowRight") updateLightbox(lightboxState.activeIndex + 1);
+  }
+
+  function ensureLightbox() {
+    if (lightboxState) return lightboxState;
+
+    var overlay = document.createElement("div");
+    overlay.className = "directorist-gbi-listing-slider-lightbox";
+    overlay.setAttribute("aria-hidden", "true");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("role", "dialog");
+
+    var dialog = document.createElement("div");
+    dialog.className = "directorist-gbi-listing-slider-lightbox__dialog";
+
+    var image = document.createElement("img");
+    image.className = "directorist-gbi-listing-slider-lightbox__image";
+    image.alt = "";
+    image.addEventListener("animationend", function () {
+      image.classList.remove("directorist-gbi-listing-slider-lightbox__image--animating");
+    });
+
+    var closeButton = document.createElement("button");
+    closeButton.type = "button";
+    closeButton.className = "directorist-gbi-listing-slider-lightbox__close";
+    closeButton.setAttribute("aria-label", "Close gallery");
+    closeButton.innerHTML = "&times;";
+
+    var previousButton = document.createElement("button");
+    previousButton.type = "button";
+    previousButton.className = "directorist-gbi-listing-slider-lightbox__nav directorist-gbi-listing-slider-lightbox__nav--prev";
+    previousButton.setAttribute("aria-label", "Previous photo");
+    previousButton.innerHTML = "&lsaquo;";
+
+    var nextButton = document.createElement("button");
+    nextButton.type = "button";
+    nextButton.className = "directorist-gbi-listing-slider-lightbox__nav directorist-gbi-listing-slider-lightbox__nav--next";
+    nextButton.setAttribute("aria-label", "Next photo");
+    nextButton.innerHTML = "&rsaquo;";
+
+    var counter = document.createElement("div");
+    counter.className = "directorist-gbi-listing-slider-lightbox__counter";
+
+    var thumbnails = document.createElement("div");
+    thumbnails.className = "directorist-gbi-listing-slider-lightbox__thumbnails";
+    thumbnails.hidden = true;
+
+    dialog.appendChild(image);
+    overlay.appendChild(dialog);
+    overlay.appendChild(closeButton);
+    overlay.appendChild(previousButton);
+    overlay.appendChild(nextButton);
+    overlay.appendChild(counter);
+    overlay.appendChild(thumbnails);
+    document.body.appendChild(overlay);
+
+    lightboxState = {
+      activeIndex: 0,
+      counter: counter,
+      image: image,
+      items: [],
+      nextButton: nextButton,
+      overlay: overlay,
+      previousButton: previousButton,
+      settings: DEFAULT_LIGHTBOX_SETTINGS,
+      thumbnails: thumbnails,
+    };
+
+    closeButton.addEventListener("click", closeLightbox);
+    previousButton.addEventListener("click", function () { updateLightbox(lightboxState.activeIndex - 1); });
+    nextButton.addEventListener("click", function () { updateLightbox(lightboxState.activeIndex + 1); });
+    overlay.addEventListener("click", function (event) {
+      if (event.target === overlay && lightboxState.settings.closeOnOverlay !== false) {
+        closeLightbox();
+      }
+    });
+
+    return lightboxState;
+  }
+
+  function openLightbox(items, startIndex, settings) {
+    if (!items || items.length <= 0) return;
+
+    settings = settings || {};
+    var state = ensureLightbox();
+    var animation = normalizeLightboxAnimation(settings && settings.animation);
+    var nextSettings = {};
+    for (var key in DEFAULT_LIGHTBOX_SETTINGS) {
+      if (DEFAULT_LIGHTBOX_SETTINGS.hasOwnProperty(key)) nextSettings[key] = DEFAULT_LIGHTBOX_SETTINGS[key];
+    }
+    for (var settingKey in settings) {
+      if (settings.hasOwnProperty(settingKey)) nextSettings[settingKey] = settings[settingKey];
+    }
+    nextSettings.animation = animation;
+
+    state.settings = nextSettings;
+    state.items = items;
+    for (var i = 0; i < LIGHTBOX_ANIMATION_CLASSES.length; i++) {
+      state.overlay.classList.remove(LIGHTBOX_ANIMATION_CLASSES[i]);
+    }
+    state.overlay.classList.add("directorist-gbi-listing-slider-lightbox--animation-" + animation);
+    state.overlay.classList.add("is-open");
+    state.overlay.setAttribute("aria-hidden", "false");
+    if (document.body) document.body.classList.add("directorist-gbi-listing-slider-lightbox-open");
+    updateLightbox(startIndex || 0);
+    document.addEventListener("keydown", handleLightboxKeydown);
+    var close = state.overlay.querySelector(".directorist-gbi-listing-slider-lightbox__close");
+    if (close && typeof close.focus === "function") close.focus();
+  }
+
+  function initializeLightboxTriggers(root) {
+    var ctx = root || document;
+    if (!ctx || typeof ctx.querySelectorAll !== "function") return;
+
+    var triggers = [];
+    if (ctx.matches && ctx.matches(LIGHTBOX_TRIGGER_SELECTOR)) triggers.push(ctx);
+
+    var found = ctx.querySelectorAll(LIGHTBOX_TRIGGER_SELECTOR);
+    for (var i = 0; i < found.length; i++) {
+      triggers.push(found[i]);
+    }
+
+    for (var j = 0; j < triggers.length; j++) {
+      if (hasInitializedLightboxTrigger(triggers[j])) continue;
+
+      markInitializedLightboxTrigger(triggers[j]);
+      triggers[j].addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        openLightbox(getLightboxItems(this), 0, getLightboxSettings(this));
+      });
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // AJAX directory-type tab switching
   // ---------------------------------------------------------------------------
@@ -498,6 +899,8 @@
         if (data && data.success && data.data && data.data.html) {
           widget.innerHTML = data.data.html;
           initAll(widget);
+          initializeMasonryLayouts(widget);
+          initializeLightboxTriggers(widget);
         }
       })
       .catch(function () {})
@@ -589,6 +992,8 @@
 
   function bootAll() {
     initAll();
+    initializeMasonryLayouts();
+    initializeLightboxTriggers();
     bindWidgetListeners();
   }
 
@@ -604,14 +1009,53 @@
       if (window.elementorFrontend && typeof window.elementorFrontend.hooks !== "undefined") {
         window.elementorFrontend.hooks.addAction("frontend/element_ready/directorist_all_categories.default", function ($el) {
           initAll($el[0]);
+          initializeMasonryLayouts($el[0]);
+          initializeLightboxTriggers($el[0]);
           bindWidgetListeners($el[0]);
         });
         window.elementorFrontend.hooks.addAction("frontend/element_ready/directorist_all_locations.default", function ($el) {
           initAll($el[0]);
+          initializeMasonryLayouts($el[0]);
+          initializeLightboxTriggers($el[0]);
           bindWidgetListeners($el[0]);
+        });
+        window.elementorFrontend.hooks.addAction("frontend/element_ready/directorist_listing_card_images_slider.default", function ($el) {
+          initAll($el[0]);
+          initializeMasonryLayouts($el[0]);
+          initializeLightboxTriggers($el[0]);
         });
       }
     });
+  }
+
+  window.addEventListener("load", bootAll);
+  window.addEventListener("resize", function () {
+    initializeMasonryLayouts();
+  });
+
+  if (typeof MutationObserver === "function" && document.documentElement) {
+    new MutationObserver(function (mutations) {
+      var shouldBoot = false;
+      for (var i = 0; i < mutations.length; i++) {
+        var nodes = mutations[i].addedNodes || [];
+        for (var j = 0; j < nodes.length; j++) {
+          var node = nodes[j];
+          if (
+            node &&
+            node.nodeType === 1 &&
+            (
+              (node.matches && (node.matches(SLIDER_SELECTOR) || node.matches(MASONRY_SELECTOR) || node.matches(LIGHTBOX_TRIGGER_SELECTOR))) ||
+              (node.querySelector && (node.querySelector(SLIDER_SELECTOR) || node.querySelector(MASONRY_SELECTOR) || node.querySelector(LIGHTBOX_TRIGGER_SELECTOR)))
+            )
+          ) {
+            shouldBoot = true;
+            break;
+          }
+        }
+        if (shouldBoot) break;
+      }
+      if (shouldBoot) bootAll();
+    }).observe(document.documentElement, { childList: true, subtree: true });
   }
 
   // Expose for external use.
@@ -619,5 +1063,8 @@
     init: initAll,
     destroy: destroyAll,
     bindWidgets: bindWidgetListeners,
+    initializeMasonry: initializeMasonryLayouts,
+    initializeLightbox: initializeLightboxTriggers,
+    openLightbox: openLightbox,
   };
 })();
