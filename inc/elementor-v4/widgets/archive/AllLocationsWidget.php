@@ -238,10 +238,7 @@ class AllLocationsWidget extends AbstractTaxonomyCompositionWidget {
 
 		// --- Style tab sections ---
 		$this->register_taxonomy_style_sections(
-			__( 'Location Item', 'directorist-elementor' ),
-			__( 'Location Title', 'directorist-elementor' ),
-			__( 'Location Image', 'directorist-elementor' ),
-			__( 'Location Icon', 'directorist-elementor' )
+			__( 'Location Item', 'directorist-elementor' )
 		);
 	}
 

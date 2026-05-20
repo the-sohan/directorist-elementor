@@ -238,10 +238,7 @@ class AllCategoriesWidget extends AbstractTaxonomyCompositionWidget {
 
 		// --- Style tab sections ---
 		$this->register_taxonomy_style_sections(
-			__( 'Category Item', 'directorist-elementor' ),
-			__( 'Category Title', 'directorist-elementor' ),
-			__( 'Category Image', 'directorist-elementor' ),
-			__( 'Category Icon', 'directorist-elementor' )
+			__( 'Category Item', 'directorist-elementor' )
 		);
 	}
 
