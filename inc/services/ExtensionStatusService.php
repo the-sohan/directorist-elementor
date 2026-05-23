@@ -75,6 +75,11 @@ class ExtensionStatusService {
 			'classes'   => [ 'ATBDP_Formgent', 'FormGent\\App\\Models\\Post' ],
 			'functions' => [ 'formgent_get_form_by_id', 'formgent_response_repository' ],
 		],
+		'pricing_plans' => [
+			'constants' => [ 'DIRECTORIST_PRICING_PLANS_FILE' ],
+			'classes'   => [ 'DirectoristPricingPlan\\App\\App' ],
+			'functions' => [ 'directorist_pricing_plan_repository', 'directorist_get_pricing_plan_by_id' ],
+		],
 	];
 
 	/**

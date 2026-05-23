@@ -1027,7 +1027,8 @@
         node.matches(SLIDER_SELECTOR) ||
         node.matches(MASONRY_SELECTOR) ||
         node.matches(LIGHTBOX_TRIGGER_SELECTOR) ||
-        node.matches(PAGINATION_SELECTOR)
+        node.matches(PAGINATION_SELECTOR) ||
+        node.matches(".directorist-elementor-pricing-plans")
       )
     ) {
       return true;
@@ -1039,9 +1040,73 @@
         node.querySelector(SLIDER_SELECTOR) ||
         node.querySelector(MASONRY_SELECTOR) ||
         node.querySelector(LIGHTBOX_TRIGGER_SELECTOR) ||
-        node.querySelector(PAGINATION_SELECTOR)
+        node.querySelector(PAGINATION_SELECTOR) ||
+        node.querySelector(".directorist-elementor-pricing-plans")
       )
     );
+  }
+
+  function activatePricingDuration(root, durationKey) {
+    if (!root || !durationKey) return;
+
+    var tabs = root.querySelectorAll(".directorist-elementor-pricing-plans__duration-tab");
+    for (var i = 0; i < tabs.length; i++) {
+      var active = tabs[i].getAttribute("data-duration-key") === durationKey;
+      tabs[i].classList.toggle("is-active", active);
+      tabs[i].setAttribute("aria-selected", active ? "true" : "false");
+      tabs[i].setAttribute("tabindex", active ? "0" : "-1");
+    }
+
+    var cards = root.querySelectorAll(".directorist-elementor-pricing-plans__card");
+    for (var j = 0; j < cards.length; j++) {
+      var cardActive = cards[j].getAttribute("data-duration-key") === durationKey;
+      cards[j].hidden = !cardActive;
+      cards[j].classList.toggle("is-active", cardActive);
+    }
+  }
+
+  function initPricingPlans(root) {
+    var ctx = root || document;
+    var plans = [];
+
+    if (ctx.matches && ctx.matches(".directorist-elementor-pricing-plans")) {
+      plans.push(ctx);
+    }
+
+    if (typeof ctx.querySelectorAll === "function") {
+      var found = ctx.querySelectorAll(".directorist-elementor-pricing-plans");
+      for (var i = 0; i < found.length; i++) plans.push(found[i]);
+    }
+
+    for (var j = 0; j < plans.length; j++) {
+      var planRoot = plans[j];
+      if (planRoot.__directoristPricingPlansBound) continue;
+      planRoot.__directoristPricingPlansBound = true;
+
+      if (planRoot.getAttribute("data-duration-tabs") === "enabled") {
+        var requested = planRoot.getAttribute("data-default-duration-key") || "";
+        var escapedRequested = window.CSS && typeof window.CSS.escape === "function"
+          ? window.CSS.escape(requested)
+          : requested.replace(/"/g, '\\"');
+        var activeTab = requested
+          ? planRoot.querySelector('.directorist-elementor-pricing-plans__duration-tab[data-duration-key="' + escapedRequested + '"]')
+          : null;
+
+        activeTab = activeTab || planRoot.querySelector(".directorist-elementor-pricing-plans__duration-tab.is-active") || planRoot.querySelector(".directorist-elementor-pricing-plans__duration-tab");
+
+        if (activeTab) {
+          activatePricingDuration(planRoot, activeTab.getAttribute("data-duration-key"));
+        }
+      }
+
+      planRoot.addEventListener("click", function (event) {
+        var tab = event.target.closest(".directorist-elementor-pricing-plans__duration-tab");
+        if (!tab || !this.contains(tab)) return;
+
+        event.preventDefault();
+        activatePricingDuration(this, tab.getAttribute("data-duration-key"));
+      });
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1053,6 +1118,7 @@
     initializeMasonryLayouts();
     initializeLightboxTriggers();
     bindWidgetListeners();
+    initPricingPlans();
   }
 
   if (document.readyState === "loading") {
@@ -1081,6 +1147,9 @@
           initAll($el[0]);
           initializeMasonryLayouts($el[0]);
           initializeLightboxTriggers($el[0]);
+        });
+        window.elementorFrontend.hooks.addAction("frontend/element_ready/directorist_pricing_plans.default", function ($el) {
+          initPricingPlans($el[0]);
         });
       }
     });

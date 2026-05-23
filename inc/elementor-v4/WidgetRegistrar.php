@@ -51,6 +51,17 @@ use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsFiltersWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsHeaderWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsPaginationWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsSearchWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanActionButtonWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanActiveBadgeWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanDescriptionWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanDurationWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanFeaturesWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanPriceWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanRecommendedBadgeWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlansWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTitleWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTrialNoteWidget;
+use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTypeBadgeWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingAuthorInfoWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBackWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBookmarkWidget;
@@ -130,6 +141,17 @@ class WidgetRegistrar {
 			new ListingsHeaderWidget(),
 			new ListingsFiltersWidget(),
 			new ListingsPaginationWidget(),
+			new PricingPlansWidget(),
+			new PricingPlanTitleWidget(),
+			new PricingPlanDescriptionWidget(),
+			new PricingPlanPriceWidget(),
+			new PricingPlanDurationWidget(),
+			new PricingPlanTrialNoteWidget(),
+			new PricingPlanTypeBadgeWidget(),
+			new PricingPlanRecommendedBadgeWidget(),
+			new PricingPlanActiveBadgeWidget(),
+			new PricingPlanFeaturesWidget(),
+			new PricingPlanActionButtonWidget(),
 			new ListingCardTemplateWidget(),
 			new CategoryCardImageWidget(),
 			new CategoryCardIconWidget(),

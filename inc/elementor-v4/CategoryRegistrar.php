@@ -33,6 +33,11 @@ class CategoryRegistrar {
 	public const CATEGORY_CUSTOM = 'directorist-listing-card-custom-fields';
 
 	/**
+	 * Directorist pricing plan widget category slug.
+	 */
+	public const CATEGORY_PRICING_PLAN = 'directorist-pricing-plan-fields';
+
+	/**
 	 * Ordered category definitions matching Gutenberg.
 	 *
 	 * @var array<int,array{slug:string,title:string,icon:string}>
@@ -57,6 +62,11 @@ class CategoryRegistrar {
 			'slug'  => self::CATEGORY_CUSTOM,
 			'title' => 'Directorist Custom Fields',
 			'icon'  => 'fa fa-sliders',
+		],
+		[
+			'slug'  => self::CATEGORY_PRICING_PLAN,
+			'title' => 'Directorist Pricing Plan Fields',
+			'icon'  => 'fa fa-dollar-sign',
 		],
 	];
 

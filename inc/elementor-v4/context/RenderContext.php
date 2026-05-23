@@ -34,6 +34,13 @@ class RenderContext {
 	protected array $taxonomy_context_stack = [];
 
 	/**
+	 * Pricing plan context stack.
+	 *
+	 * @var array<int,array<string,mixed>>
+	 */
+	protected array $pricing_plan_context_stack = [];
+
+	/**
 	 * Push loop context.
 	 *
 	 * @param string $instance_id Instance id.
@@ -116,6 +123,28 @@ class RenderContext {
 	}
 
 	/**
+	 * Push pricing plan context.
+	 *
+	 * @param int   $plan_id Plan id.
+	 * @param int   $index Plan index.
+	 * @param array $extra_context Additional context.
+	 * @return array<string,mixed>
+	 */
+	public function push_pricing_plan_context( int $plan_id, int $index = 0, array $extra_context = [] ): array {
+		$context = array_merge(
+			[
+				'plan_id' => max( 0, $plan_id ),
+				'index'   => max( 0, $index ),
+			],
+			$extra_context
+		);
+
+		$this->pricing_plan_context_stack[] = $context;
+
+		return $context;
+	}
+
+	/**
 	 * Get current loop context.
 	 *
 	 * @return array<string,mixed>
@@ -149,6 +178,17 @@ class RenderContext {
 	}
 
 	/**
+	 * Get current pricing plan context.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function current_pricing_plan_context(): array {
+		$context = end( $this->pricing_plan_context_stack );
+
+		return is_array( $context ) ? $context : [];
+	}
+
+	/**
 	 * Pop listing context.
 	 *
 	 * @return array<string,mixed>
@@ -166,6 +206,17 @@ class RenderContext {
 	 */
 	public function pop_taxonomy_context(): array {
 		$context = array_pop( $this->taxonomy_context_stack );
+
+		return is_array( $context ) ? $context : [];
+	}
+
+	/**
+	 * Pop pricing plan context.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function pop_pricing_plan_context(): array {
+		$context = array_pop( $this->pricing_plan_context_stack );
 
 		return is_array( $context ) ? $context : [];
 	}

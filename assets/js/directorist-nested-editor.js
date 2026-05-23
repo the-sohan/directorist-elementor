@@ -1,6 +1,7 @@
 ( function( $, window ) {
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
+	const PRICING_PLANS_WIDGET = 'directorist_pricing_plans';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
 	const SINGLE_MAP_WIDGET = 'directorist_single_listing_map';
 	const ALL_CATEGORIES_WIDGET = 'directorist_all_categories';
@@ -12,7 +13,7 @@
 		'directorist_listings_filters',
 		'directorist_listings_pagination',
 	];
-	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ];
+	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET, PRICING_PLANS_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ];
 
 	let elementTypesRegistered = false;
 	let panelPatchApplied = false;
@@ -127,6 +128,16 @@
 		return cloneDefaultChildren(
 			config.directorist_default_branch_elements ||
 			config.default_branch_elements ||
+			[]
+		);
+	}
+
+	function getPricingPlanDefaultElements() {
+		const config = getElementTypeConfig( PRICING_PLANS_WIDGET );
+
+		return cloneDefaultChildren(
+			config.directorist_default_plan_elements ||
+			config.default_plan_elements ||
 			[]
 		);
 	}
@@ -489,9 +500,9 @@
 			return;
 		}
 
-		let $targets = view.$el.find( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget' );
+		let $targets = view.$el.find( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget, .directorist-elementor-pricing-plans' );
 
-		if ( view.$el.is( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget' ) ) {
+		if ( view.$el.is( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget, .directorist-elementor-pricing-plans' ) ) {
 			$targets = $targets.add( view.$el );
 		}
 
@@ -504,7 +515,7 @@
 		}
 
 		applyEditorDeviceModeClasses(
-			window.elementor.$previewContents.find( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget' )
+			window.elementor.$previewContents.find( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget, .directorist-elementor-pricing-plans' )
 		);
 	}
 
@@ -1499,6 +1510,203 @@
 		);
 	}
 
+	function seedPricingPlanDefaultsWhenReady( container, planIndex, attemptsLeft ) {
+		if (
+			PRICING_PLANS_WIDGET !== getContainerType( container ) ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return;
+		}
+
+		const remainingAttempts = Number.isInteger( attemptsLeft ) ? attemptsLeft : 8;
+		const planContainer = getChildContainerAtIndex( container, planIndex );
+
+		if ( ! planContainer || ! planContainer.model ) {
+			if ( remainingAttempts > 0 ) {
+				window.setTimeout( function() {
+					seedPricingPlanDefaultsWhenReady( container, planIndex, remainingAttempts - 1 );
+				}, 40 );
+			}
+
+			return;
+		}
+
+		if ( hasChildElements( planContainer ) ) {
+			return;
+		}
+
+		const defaultElements = getPricingPlanDefaultElements();
+
+		if ( ! defaultElements.length ) {
+			return;
+		}
+
+		defaultElements.forEach( function( element, index ) {
+			window.$e.run( 'document/elements/create', {
+				container: planContainer,
+				model: element,
+				options: {
+					edit: false,
+					at: index,
+				},
+			} );
+		} );
+
+		syncPricingPlanChildPreviewSettingsForIndex( container, planIndex );
+	}
+
+	function isPricingPlanFieldWidget( widgetType ) {
+		return 'string' === typeof widgetType && 0 === widgetType.indexOf( 'directorist_pricing_plan_' );
+	}
+
+	function syncPricingPlanChildPreviewSettingsForIndex( container, planIndex, attemptsLeft ) {
+		if ( PRICING_PLANS_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const settings = getContainerSettings( container );
+		const plans = normalizeRepeaterItems( getSettingValue( settings, 'plans', [] ) );
+		const plan = plans[ planIndex ] || null;
+		const planId = plan ? String( plan.plan_id || '0' ) : '0';
+
+		if ( '0' === planId ) {
+			return;
+		}
+
+		const remainingAttempts = Number.isInteger( attemptsLeft ) ? attemptsLeft : 8;
+		const planContainer = getChildContainerAtIndex( container, planIndex );
+
+		if ( ! planContainer ) {
+			if ( remainingAttempts > 0 ) {
+				window.setTimeout( function() {
+					syncPricingPlanChildPreviewSettingsForIndex( container, planIndex, remainingAttempts - 1 );
+				}, 40 );
+			}
+
+			return;
+		}
+
+		let matchedField = false;
+
+		walkDescendantContainers( planContainer, function( childContainer ) {
+			const widgetType = getContainerType( childContainer );
+
+			if ( ! isPricingPlanFieldWidget( widgetType ) ) {
+				return;
+			}
+
+			const childSettings = getContainerSettings( childContainer );
+
+			if ( ! childSettings || 'function' !== typeof childSettings.setExternalChange ) {
+				return;
+			}
+
+			matchedField = true;
+
+			if ( String( getSettingValue( childSettings, 'preview_plan_id', '' ) || '' ) !== planId ) {
+				if (
+					window.$e &&
+					'function' === typeof window.$e.run
+				) {
+					window.$e.run( 'document/elements/settings', {
+						container: childContainer,
+						settings: {
+							preview_plan_id: planId,
+						},
+					} );
+					return;
+				}
+
+				childSettings.setExternalChange( 'preview_plan_id', planId );
+
+				const childView = getContainerView( childContainer );
+
+				if ( childView && 'function' === typeof childView.render ) {
+					window.requestAnimationFrame( function() {
+						childView.render();
+					} );
+				}
+			}
+		} );
+
+		if ( ! matchedField && remainingAttempts > 0 ) {
+			window.setTimeout( function() {
+				syncPricingPlanChildPreviewSettingsForIndex( container, planIndex, remainingAttempts - 1 );
+			}, 40 );
+		}
+	}
+
+	function syncPricingPlanChildPreviewSettings( container ) {
+		if ( PRICING_PLANS_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const settings = getContainerSettings( container );
+		const plans = normalizeRepeaterItems( getSettingValue( settings, 'plans', [] ) );
+
+		plans.forEach( function( _plan, index ) {
+			syncPricingPlanChildPreviewSettingsForIndex( container, index );
+		} );
+	}
+
+	function seedPricingPlanDefaultsForContainer( container ) {
+		if ( PRICING_PLANS_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const settings = getContainerSettings( container );
+		const plans = normalizeRepeaterItems( getSettingValue( settings, 'plans', [] ) );
+
+		plans.forEach( function( _plan, index ) {
+			seedPricingPlanDefaultsWhenReady( container, index );
+		} );
+
+		syncPricingPlanChildPreviewSettings( container );
+	}
+
+	function syncPricingPlanEditorLayout( container ) {
+		if ( PRICING_PLANS_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const root = view && view.$el
+			? view.$el.find( '.directorist-elementor-pricing-plans' ).get( 0 )
+			: null;
+		const grid = root ? root.querySelector( '.directorist-elementor-pricing-plans__grid' ) : null;
+
+		if ( ! grid ) {
+			return;
+		}
+
+		const directChildren = Array.prototype.slice.call( grid.children || [] );
+		const cards = directChildren.filter( function( element ) {
+			return element.classList && element.classList.contains( 'directorist-elementor-pricing-plans__card' );
+		} );
+		const canvases = directChildren.filter( function( element ) {
+			return element.classList && element.classList.contains( 'directorist-elementor-pricing-plans__card-canvas' );
+		} );
+
+		canvases.forEach( function( canvas, index ) {
+			const card = cards[ index ] || null;
+			const target = card ? card.querySelector( '.directorist-elementor-pricing-plans__card-inner' ) : null;
+
+			if ( target && canvas.parentNode !== target ) {
+				target.appendChild( canvas );
+			}
+		} );
+	}
+
+	function refreshPricingPlanEditorState( container ) {
+		seedPricingPlanDefaultsForContainer( container );
+		syncPricingPlanChildPreviewSettings( container );
+
+		window.requestAnimationFrame( function() {
+			syncPricingPlanEditorLayout( container );
+		} );
+	}
+
 	function syncCardTemplateBranches( container ) {
 		if (
 			CARD_TEMPLATE_WIDGET !== getContainerType( container ) ||
@@ -1692,6 +1900,13 @@
 			);
 		}
 
+		const pricingPlansAncestor = getClosestAncestorWidget( container, PRICING_PLANS_WIDGET );
+		if ( pricingPlansAncestor ) {
+			seedPricingPlanDefaultsForContainer( pricingPlansAncestor );
+
+			return getFirstChildContainer( pricingPlansAncestor ) || null;
+		}
+
 		for ( let i = 0; i < TAXONOMY_COMPOSITION_WIDGETS.length; i++ ) {
 			const taxonomyAncestor = getClosestAncestorWidget( container, TAXONOMY_COMPOSITION_WIDGETS[ i ] );
 			if ( taxonomyAncestor ) {
@@ -1720,6 +1935,12 @@
 
 		if ( RELATED_LISTINGS_WIDGET === getContainerType( container ) ) {
 			return getRelatedListingsTemplateContainer( container ) || getFirstChildContainer( container );
+		}
+
+		if ( PRICING_PLANS_WIDGET === getContainerType( container ) ) {
+			seedPricingPlanDefaultsForContainer( container );
+
+			return getFirstChildContainer( container );
 		}
 
 		if ( isTaxonomyCompositionWidget( getContainerType( container ) ) ) {
@@ -2937,6 +3158,10 @@
 	}
 
 	function getProxySelector( widgetType ) {
+		if ( PRICING_PLANS_WIDGET === widgetType ) {
+			return '.directorist-elementor-pricing-plans, .directorist-elementor-pricing-plans__tabs-wrap, .directorist-elementor-pricing-plans__grid, .directorist-elementor-pricing-plans__card, .directorist-elementor-pricing-plans__card-inner';
+		}
+
 		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
 			return '.directorist-elementor-related-listings, .directorist-elementor-related-listings__state, .directorist-elementor-related-listings__preview-surface, .directorist-elementor-related-listings__preview-items, .directorist-elementor-related-listings__preview-item';
 		}
@@ -3292,6 +3517,102 @@
 				if ( 'function' === typeof BaseView.prototype.onBeforeDestroy ) {
 					BaseView.prototype.onBeforeDestroy.apply( this, arguments );
 				}
+			},
+		} );
+	}
+
+	function createPricingPlansViewClass( BaseView ) {
+		const selector = getProxySelector( PRICING_PLANS_WIDGET );
+
+		return BaseView.extend( {
+			initialize: function() {
+				if ( 'function' === typeof BaseView.prototype.initialize ) {
+					BaseView.prototype.initialize.apply( this, arguments );
+				}
+
+				const settings = this.model.get( 'settings' );
+				const elements = this.model.get( 'elements' );
+
+				if ( settings ) {
+					this.listenTo(
+						settings,
+						'change:plans change:columns change:columns_tablet change:columns_mobile change:gap change:gap_tablet change:gap_mobile change:enable_duration_tabs change:default_duration_key',
+						this.onDirectoristPricingPlansStateChange
+					);
+				}
+
+				if ( elements ) {
+					this.listenTo(
+						elements,
+						'add remove sort reset update',
+						this.onDirectoristPricingPlansStateChange
+					);
+				}
+			},
+
+			getTemplateType: function() {
+				return 'js';
+			},
+
+			events: function() {
+				const parentEvents =
+					'function' === typeof BaseView.prototype.events
+						? BaseView.prototype.events.apply( this, arguments )
+						: ( BaseView.prototype.events || {} );
+
+				return $.extend( {}, parentEvents, {
+					[ `click ${ selector }` ]: 'onDirectoristPricingPlansClick',
+				} );
+			},
+
+			onDirectoristPricingPlansClick: function( event ) {
+				const container = this.getContainer();
+				const view = getContainerView( container );
+				const root = view && view.$el
+					? view.$el.find( '.directorist-elementor-pricing-plans' ).get( 0 )
+					: null;
+				const card = event.target.closest( '.directorist-elementor-pricing-plans__card' );
+
+				if ( root && card && root.contains( card ) ) {
+					const cards = Array.prototype.slice.call( root.querySelectorAll( '.directorist-elementor-pricing-plans__card' ) );
+					const index = cards.indexOf( card );
+					const childContainer = -1 !== index ? getChildContainerAtIndex( container, index ) : null;
+
+					if ( childContainer ) {
+						event.preventDefault();
+						event.stopPropagation();
+						selectContainer( childContainer );
+						return;
+					}
+				}
+
+				event.preventDefault();
+				event.stopPropagation();
+				selectContainer( container );
+			},
+
+			onDirectoristPricingPlansStateChange: function() {
+				refreshPricingPlanEditorState( this.getContainer() );
+			},
+
+			renderHTML: function() {
+				const templateType = this.getTemplateType();
+				const editModel = this.getEditModel();
+
+				if ( 'js' === templateType ) {
+					editModel.setHtmlCache();
+					this.render();
+					refreshPricingPlanEditorState( this.getContainer() );
+					return;
+				}
+			},
+
+			onRender: function() {
+				if ( 'function' === typeof BaseView.prototype.onRender ) {
+					BaseView.prototype.onRender.apply( this, arguments );
+				}
+
+				refreshPricingPlanEditorState( this.getContainer() );
 			},
 		} );
 	}
@@ -3856,7 +4177,9 @@
 		const SafeModel = getSafeNestedModelClass( nestedRepeater, widgetType );
 		let NestedView = createNestedViewClass( nestedRepeater.NestedViewBase );
 
-		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
+		if ( PRICING_PLANS_WIDGET === widgetType ) {
+			NestedView = createPricingPlansViewClass( nestedRepeater.NestedViewBase );
+		} else if ( RELATED_LISTINGS_WIDGET === widgetType ) {
 			NestedView = createRelatedListingsViewClass( nestedRepeater.NestedViewBase );
 		} else if ( isTaxonomyCompositionWidget( widgetType ) ) {
 			NestedView = createTaxonomyCompositionViewClass( nestedRepeater.NestedViewBase, widgetType );
