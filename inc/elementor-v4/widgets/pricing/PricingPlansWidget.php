@@ -174,7 +174,7 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 		$this->add_control(
 			'enable_duration_tabs',
 			[
-				'label'        => __( 'Enable Duration Tabs', 'directorist-elementor' ),
+				'label'        => __( 'Enable Tabs', 'directorist-elementor' ),
 				'type'         => Controls_Manager::SWITCHER,
 				'label_on'     => __( 'Yes', 'directorist-elementor' ),
 				'label_off'    => __( 'No', 'directorist-elementor' ),
@@ -185,15 +185,47 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 		);
 
 		$this->add_control(
+			'tab_type',
+			[
+				'label'     => __( 'Group By', 'directorist-elementor' ),
+				'type'      => Controls_Manager::SELECT,
+				'default'   => 'duration',
+				'options'   => [
+					'duration'     => __( 'Duration', 'directorist-elementor' ),
+					'package_type' => __( 'Package Type', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'enable_duration_tabs' => 'yes',
+				],
+			]
+		);
+
+		$this->add_control(
 			'default_duration_key',
 			[
 				'label'       => __( 'Default Duration', 'directorist-elementor' ),
 				'type'        => Controls_Manager::SELECT,
 				'default'     => '',
-				'options'     => [ '' => __( 'First Matching Duration', 'directorist-elementor' ) ] + $this->get_duration_options_from_plan_options( $plan_options ),
-				'description' => __( 'Used when duration tabs are enabled.', 'directorist-elementor' ),
+				'options'     => [ '' => __( 'First Matching Duration', 'directorist-elementor' ) ] + $this->get_tab_options_from_plan_options( $plan_options, 'duration' ),
+				'description' => __( 'Used when tabs are grouped by duration.', 'directorist-elementor' ),
 				'condition'   => [
 					'enable_duration_tabs' => 'yes',
+					'tab_type'             => 'duration',
+				],
+			]
+		);
+
+		$this->add_control(
+			'default_package_type_key',
+			[
+				'label'       => __( 'Default Package Type', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT,
+				'default'     => '',
+				'options'     => [ '' => __( 'First Matching Package Type', 'directorist-elementor' ) ] + $this->get_tab_options_from_plan_options( $plan_options, 'package_type' ),
+				'description' => __( 'Used when tabs are grouped by package type.', 'directorist-elementor' ),
+				'condition'   => [
+					'enable_duration_tabs' => 'yes',
+					'tab_type'             => 'package_type',
 				],
 			]
 		);
@@ -435,7 +467,7 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 	}
 
 	/**
-	 * Register duration tab style controls.
+	 * Register plan tab style controls.
 	 *
 	 * @return void
 	 */
@@ -443,7 +475,7 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 		$this->start_controls_section(
 			'section_pricing_plan_tabs_style',
 			[
-				'label'     => __( 'Duration Tabs', 'directorist-elementor' ),
+				'label'     => __( 'Plan Tabs', 'directorist-elementor' ),
 				'tab'       => Controls_Manager::TAB_STYLE,
 				'condition' => [
 					'enable_duration_tabs' => 'yes',
@@ -600,14 +632,19 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 			return;
 		}
 
-		$duration_options      = $this->get_duration_options_from_prepared_rows( $prepared_rows );
-		$enable_duration_tabs = 'yes' === (string) ( $settings['enable_duration_tabs'] ?? '' ) && count( $duration_options ) > 1;
-		$default_duration_key = sanitize_key( (string) ( $settings['default_duration_key'] ?? '' ) );
+		$tab_type        = PricingPlanRenderService::get_instance()->normalize_tab_type( (string) ( $settings['tab_type'] ?? 'duration' ) );
+		$tab_options     = $this->get_tab_options_from_prepared_rows( $prepared_rows, $tab_type );
+		$enable_tabs     = 'yes' === (string) ( $settings['enable_duration_tabs'] ?? '' ) && count( $tab_options ) > 1;
+		$default_tab_key = 'package_type' === $tab_type
+			? sanitize_key( (string) ( $settings['default_package_type_key'] ?? ( $settings['default_tab_key'] ?? '' ) ) )
+			: sanitize_key( (string) ( $settings['default_duration_key'] ?? ( $settings['default_tab_key'] ?? '' ) ) );
 
-		if ( $enable_duration_tabs && ( '' === $default_duration_key || ! isset( $duration_options[ $default_duration_key ] ) ) ) {
-			$duration_keys         = array_keys( $duration_options );
-			$default_duration_key = (string) ( $duration_keys[0] ?? '' );
+		if ( $enable_tabs && ( '' === $default_tab_key || ! isset( $tab_options[ $default_tab_key ] ) ) ) {
+			$tab_keys        = array_keys( $tab_options );
+			$default_tab_key = (string) ( $tab_keys[0] ?? '' );
 		}
+
+		$default_duration_key = 'duration' === $tab_type ? $default_tab_key : '';
 
 		$instance_id = InstanceState::get_instance()->normalize_instance_id( 'direl-pricing-plans-' . $this->get_id() );
 		$attributes  = InstanceState::get_instance()->build_widget_root_attributes(
@@ -616,23 +653,26 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 			[
 				'class'                     => [
 					'directorist-elementor-pricing-plans',
-					$enable_duration_tabs ? 'directorist-elementor-pricing-plans--tabs-enabled' : '',
+					$enable_tabs ? 'directorist-elementor-pricing-plans--tabs-enabled' : '',
 				],
-				'data-duration-tabs'        => $enable_duration_tabs ? 'enabled' : 'disabled',
+				'data-plan-tabs'            => $enable_tabs ? 'enabled' : 'disabled',
+				'data-tab-type'             => $tab_type,
+				'data-default-tab-key'      => $default_tab_key,
+				'data-duration-tabs'        => $enable_tabs ? 'enabled' : 'disabled',
 				'data-default-duration-key' => $default_duration_key,
 			]
 		);
 
 		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
 
-		if ( $enable_duration_tabs ) {
-			$this->render_duration_tabs( $duration_options, $default_duration_key );
+		if ( $enable_tabs ) {
+			$this->render_plan_tabs( $tab_options, $default_tab_key, $tab_type );
 		}
 
 		echo '<div class="directorist-elementor-pricing-plans__grid">';
 
 		foreach ( $prepared_rows as $index => $row ) {
-			$this->render_plan_card( $children, $index, $row, $enable_duration_tabs, $default_duration_key );
+			$this->render_plan_card( $children, $index, $row, $enable_tabs, $default_tab_key, $tab_type );
 		}
 
 		echo '</div>';
@@ -645,26 +685,28 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 	}
 
 	/**
-	 * Render duration tabs.
+	 * Render plan tabs.
 	 *
-	 * @param array<string,string> $duration_options Duration options.
-	 * @param string               $default_duration_key Default duration key.
+	 * @param array<string,string> $tab_options Tab options.
+	 * @param string               $default_tab_key Default tab key.
+	 * @param string               $tab_type Tab grouping type.
 	 * @return void
 	 */
-	protected function render_duration_tabs( array $duration_options, string $default_duration_key ): void {
+	protected function render_plan_tabs( array $tab_options, string $default_tab_key, string $tab_type = 'duration' ): void {
 		echo '<div class="directorist-elementor-pricing-plans__tabs-wrap">';
 		echo '<div class="directorist-elementor-pricing-plans__duration-tabs" role="tablist">';
 
-		foreach ( $duration_options as $duration_key => $duration_label ) {
-			$is_active = $duration_key === $default_duration_key;
+		foreach ( $tab_options as $tab_key => $tab_label ) {
+			$is_active = $tab_key === $default_tab_key;
 
 			printf(
-				'<button type="button" class="directorist-elementor-pricing-plans__duration-tab%1$s" data-duration-key="%2$s" role="tab" aria-selected="%3$s" tabindex="%4$s">%5$s</button>',
+				'<button type="button" class="directorist-elementor-pricing-plans__duration-tab%1$s" data-tab-key="%2$s" data-duration-key="%3$s" role="tab" aria-selected="%4$s" tabindex="%5$s">%6$s</button>',
 				$is_active ? ' is-active' : '',
-				esc_attr( $duration_key ),
+				esc_attr( $tab_key ),
+				esc_attr( 'duration' === $tab_type ? $tab_key : '' ),
 				$is_active ? 'true' : 'false',
 				$is_active ? '0' : '-1',
-				esc_html( $duration_label )
+				esc_html( $tab_label )
 			);
 		}
 
@@ -689,7 +731,9 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 		view.addRenderAttribute( planKey, {
 			'class': [ 'directorist-elementor-pricing-plans__card', 'directorist-pricing', 'directorist-pricing--1' ],
 			'data-plan-id': planId,
+			'data-tab-key': '',
 			'data-duration-key': '',
+			'data-package-type-key': '',
 			'data-direl-plan-index': planIndex,
 			'data-direl-plan-title': planLabel,
 		}, null, true );
@@ -725,48 +769,65 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 				label: label,
 				durationKey: meta.duration_key || '',
 				durationLabel: meta.duration_label || label,
+				packageTypeKey: meta.package_type_key || 'package',
+				packageTypeLabel: meta.package_type_label || meta.type_label || '<?php echo esc_js( __( 'Package', 'directorist-elementor' ) ); ?>',
 				recommended: !! meta.is_marked_recommended,
 			};
 		} ).filter( function( item ) {
 			return '0' !== item.planId;
 		} );
-		const durationOptions = [];
-		const durationKeys = {};
+		const tabType = 'package_type' === settings.tab_type ? 'package_type' : 'duration';
+		const tabOptions = [];
+		const tabKeys = {};
+		const getItemTabKey = function( item ) {
+			return 'package_type' === tabType ? item.packageTypeKey : item.durationKey;
+		};
+		const getItemTabLabel = function( item ) {
+			return 'package_type' === tabType ? item.packageTypeLabel : item.durationLabel;
+		};
 
 		preparedPlans.forEach( function( item ) {
-			if ( ! item.durationKey || durationKeys[ item.durationKey ] ) {
+			const tabKey = getItemTabKey( item );
+			if ( ! tabKey || tabKeys[ tabKey ] ) {
 				return;
 			}
 
-			durationKeys[ item.durationKey ] = true;
-			durationOptions.push( {
-				key: item.durationKey,
-				label: item.durationLabel,
+			tabKeys[ tabKey ] = true;
+			tabOptions.push( {
+				key: tabKey,
+				label: getItemTabLabel( item ),
 			} );
 		} );
 
-		const tabsEnabled = 'yes' === settings.enable_duration_tabs && durationOptions.length > 1;
-		let defaultDurationKey = settings.default_duration_key || '';
+		const tabsEnabled = 'yes' === settings.enable_duration_tabs && tabOptions.length > 1;
+		let defaultTabKey = 'package_type' === tabType
+			? ( settings.default_package_type_key || settings.default_tab_key || '' )
+			: ( settings.default_duration_key || settings.default_tab_key || '' );
 
-		if ( tabsEnabled && ( ! defaultDurationKey || ! durationKeys[ defaultDurationKey ] ) ) {
-			defaultDurationKey = durationOptions[0] ? durationOptions[0].key : '';
+		if ( tabsEnabled && ( ! defaultTabKey || ! tabKeys[ defaultTabKey ] ) ) {
+			defaultTabKey = tabOptions[0] ? tabOptions[0].key : '';
 		}
+		const defaultDurationKey = 'duration' === tabType ? defaultTabKey : '';
 		#>
 		<div
 			class="directorist-elementor-pricing-plans directorist-elementor-pricing-plans--editor<# if ( tabsEnabled ) { #> directorist-elementor-pricing-plans--tabs-enabled<# } #>"
+			data-plan-tabs="{{ tabsEnabled ? 'enabled' : 'disabled' }}"
+			data-tab-type="{{ tabType }}"
+			data-default-tab-key="{{ defaultTabKey }}"
 			data-duration-tabs="{{ tabsEnabled ? 'enabled' : 'disabled' }}"
 			data-default-duration-key="{{ defaultDurationKey }}"
 		>
 			<# if ( tabsEnabled ) { #>
 				<div class="directorist-elementor-pricing-plans__tabs-wrap">
 					<div class="directorist-elementor-pricing-plans__duration-tabs" role="tablist">
-						<# _.each( durationOptions, function( option ) {
-							const isActive = option.key === defaultDurationKey;
+						<# _.each( tabOptions, function( option ) {
+							const isActive = option.key === defaultTabKey;
 						#>
 							<button
 								type="button"
 								class="directorist-elementor-pricing-plans__duration-tab<# if ( isActive ) { #> is-active<# } #>"
-								data-duration-key="{{ option.key }}"
+								data-tab-key="{{ option.key }}"
+								data-duration-key="{{ 'duration' === tabType ? option.key : '' }}"
 								role="tab"
 								aria-selected="{{ isActive ? 'true' : 'false' }}"
 								tabindex="{{ isActive ? '0' : '-1' }}"
@@ -779,7 +840,8 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 			<div class="directorist-elementor-pricing-plans__grid directorist-elementor-pricing-plans__storage">
 				<# if ( preparedPlans.length ) { #>
 					<# _.each( preparedPlans, function( item ) {
-						const isHidden = tabsEnabled && defaultDurationKey && item.durationKey !== defaultDurationKey;
+						const itemTabKey = getItemTabKey( item );
+						const isHidden = tabsEnabled && defaultTabKey && itemTabKey !== defaultTabKey;
 						const planKey = 'directorist-pricing-plan-row-' + item.index;
 						const planAttributes = {
 							'class': [
@@ -790,7 +852,9 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 								tabsEnabled && ! isHidden ? 'is-active' : '',
 							],
 							'data-plan-id': item.planId,
+							'data-tab-key': itemTabKey,
 							'data-duration-key': item.durationKey,
+							'data-package-type-key': item.packageTypeKey,
 							'data-direl-plan-index': item.index,
 							'data-direl-plan-title': item.label,
 						};
@@ -825,15 +889,19 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 	 * @param int                 $index Plan index.
 	 * @param array<string,mixed> $row Prepared row.
 	 * @param bool                $tabs_enabled Whether tabs are enabled.
-	 * @param string              $default_duration_key Default duration key.
+	 * @param string              $default_tab_key Default tab key.
+	 * @param string              $tab_type Tab grouping type.
 	 * @return void
 	 */
-	protected function render_plan_card( array $children, int $index, array $row, bool $tabs_enabled, string $default_duration_key ): void {
-		$plan_id      = absint( $row['plan_id'] ?? 0 );
-		$data         = is_array( $row['data'] ?? null ) ? (array) $row['data'] : [];
-		$duration_key = sanitize_key( (string) ( $data['duration_key'] ?? '' ) );
-		$is_hidden    = $tabs_enabled && '' !== $default_duration_key && $duration_key !== $default_duration_key;
-		$classes      = [
+	protected function render_plan_card( array $children, int $index, array $row, bool $tabs_enabled, string $default_tab_key, string $tab_type = 'duration' ): void {
+		$plan_id          = absint( $row['plan_id'] ?? 0 );
+		$data             = is_array( $row['data'] ?? null ) ? (array) $row['data'] : [];
+		$duration_key     = sanitize_key( (string) ( $data['duration_key'] ?? '' ) );
+		$package_type_key = sanitize_key( (string) ( $data['package_type_key'] ?? '' ) );
+		$tab_type         = PricingPlanRenderService::get_instance()->normalize_tab_type( $tab_type );
+		$tab_key          = PricingPlanRenderService::get_instance()->tab_key( $data, $tab_type );
+		$is_hidden        = $tabs_enabled && '' !== $default_tab_key && $tab_key !== $default_tab_key;
+		$classes          = [
 			'directorist-elementor-pricing-plans__card',
 			'directorist-pricing',
 			'directorist-pricing--1',
@@ -848,10 +916,12 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 		}
 
 		printf(
-			'<div class="%1$s" data-plan-id="%2$d" data-duration-key="%3$s"%4$s>',
+			'<div class="%1$s" data-plan-id="%2$d" data-tab-key="%3$s" data-duration-key="%4$s" data-package-type-key="%5$s"%6$s>',
 			esc_attr( implode( ' ', $classes ) ),
 			$plan_id,
+			esc_attr( $tab_key ),
 			esc_attr( $duration_key ),
+			esc_attr( $package_type_key ),
 			$is_hidden ? ' hidden' : ''
 		);
 
@@ -861,8 +931,11 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 			$plan_id,
 			$index,
 			[
-				'data'         => $data,
-				'duration_key' => $duration_key,
+				'data'             => $data,
+				'duration_key'     => $duration_key,
+				'package_type_key' => $package_type_key,
+				'tab_key'          => $tab_key,
+				'tab_type'         => $tab_type,
 			]
 		);
 
@@ -1173,6 +1246,9 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 				'label'                 => (string) $label,
 				'duration_key'          => $data ? sanitize_key( (string) ( $data['duration_key'] ?? '' ) ) : '',
 				'duration_label'        => $data ? (string) ( $data['duration_label'] ?? '' ) : '',
+				'package_type_key'      => $data ? sanitize_key( (string) ( $data['package_type_key'] ?? '' ) ) : '',
+				'package_type_label'    => $data ? (string) ( $data['package_type_label'] ?? $data['type_label'] ?? '' ) : '',
+				'type_label'            => $data ? (string) ( $data['type_label'] ?? '' ) : '',
 				'is_marked_recommended' => $data ? ! empty( $data['is_marked_recommended'] ) : false,
 			];
 		}
@@ -1181,13 +1257,15 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 	}
 
 	/**
-	 * Get duration options from all plan options.
+	 * Get tab options from all plan options.
 	 *
 	 * @param array<int|string,string> $plan_options Plan options.
+	 * @param string                   $tab_type Tab grouping type.
 	 * @return array<string,string>
 	 */
-	protected function get_duration_options_from_plan_options( array $plan_options ): array {
-		$rows = [];
+	protected function get_tab_options_from_plan_options( array $plan_options, string $tab_type = 'duration' ): array {
+		$rows     = [];
+		$tab_type = PricingPlanRenderService::get_instance()->normalize_tab_type( $tab_type );
 
 		foreach ( array_keys( $plan_options ) as $plan_id ) {
 			$data = PricingPlanRenderService::get_instance()->prepare( absint( $plan_id ) );
@@ -1196,9 +1274,9 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 				continue;
 			}
 
-			$duration_key = sanitize_key( (string) ( $data['duration_key'] ?? '' ) );
-			if ( '' !== $duration_key ) {
-				$rows[ $duration_key ] = (string) ( $data['duration_label'] ?? $duration_key );
+			$tab_key = PricingPlanRenderService::get_instance()->tab_key( $data, $tab_type );
+			if ( '' !== $tab_key ) {
+				$rows[ $tab_key ] = PricingPlanRenderService::get_instance()->tab_label( $data, $tab_type );
 			}
 		}
 
@@ -1206,23 +1284,25 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 	}
 
 	/**
-	 * Get duration options from prepared rows.
+	 * Get tab options from prepared rows.
 	 *
 	 * @param array<int,array<string,mixed>> $prepared_rows Prepared rows.
+	 * @param string                         $tab_type Tab grouping type.
 	 * @return array<string,string>
 	 */
-	protected function get_duration_options_from_prepared_rows( array $prepared_rows ): array {
-		$options = [];
+	protected function get_tab_options_from_prepared_rows( array $prepared_rows, string $tab_type = 'duration' ): array {
+		$options  = [];
+		$tab_type = PricingPlanRenderService::get_instance()->normalize_tab_type( $tab_type );
 
 		foreach ( $prepared_rows as $row ) {
 			$data = is_array( $row['data'] ?? null ) ? (array) $row['data'] : [];
-			$key  = sanitize_key( (string) ( $data['duration_key'] ?? '' ) );
+			$key  = PricingPlanRenderService::get_instance()->tab_key( $data, $tab_type );
 
 			if ( '' === $key || isset( $options[ $key ] ) ) {
 				continue;
 			}
 
-			$options[ $key ] = (string) ( $data['duration_label'] ?? $key );
+			$options[ $key ] = PricingPlanRenderService::get_instance()->tab_label( $data, $tab_type );
 		}
 
 		return $options;

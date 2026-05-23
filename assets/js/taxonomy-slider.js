@@ -1046,12 +1046,17 @@
     );
   }
 
-  function activatePricingDuration(root, durationKey) {
-    if (!root || !durationKey) return;
+  function getPricingTabKey(node) {
+    if (!node || typeof node.getAttribute !== "function") return "";
+    return node.getAttribute("data-tab-key") || node.getAttribute("data-duration-key") || "";
+  }
+
+  function activatePricingTab(root, tabKey) {
+    if (!root || !tabKey) return;
 
     var tabs = root.querySelectorAll(".directorist-elementor-pricing-plans__duration-tab");
     for (var i = 0; i < tabs.length; i++) {
-      var active = tabs[i].getAttribute("data-duration-key") === durationKey;
+      var active = getPricingTabKey(tabs[i]) === tabKey;
       tabs[i].classList.toggle("is-active", active);
       tabs[i].setAttribute("aria-selected", active ? "true" : "false");
       tabs[i].setAttribute("tabindex", active ? "0" : "-1");
@@ -1059,7 +1064,7 @@
 
     var cards = root.querySelectorAll(".directorist-elementor-pricing-plans__card");
     for (var j = 0; j < cards.length; j++) {
-      var cardActive = cards[j].getAttribute("data-duration-key") === durationKey;
+      var cardActive = getPricingTabKey(cards[j]) === tabKey;
       cards[j].hidden = !cardActive;
       cards[j].classList.toggle("is-active", cardActive);
     }
@@ -1083,19 +1088,19 @@
       if (planRoot.__directoristPricingPlansBound) continue;
       planRoot.__directoristPricingPlansBound = true;
 
-      if (planRoot.getAttribute("data-duration-tabs") === "enabled") {
-        var requested = planRoot.getAttribute("data-default-duration-key") || "";
+      if (planRoot.getAttribute("data-plan-tabs") === "enabled" || planRoot.getAttribute("data-duration-tabs") === "enabled") {
+        var requested = planRoot.getAttribute("data-default-tab-key") || planRoot.getAttribute("data-default-duration-key") || "";
         var escapedRequested = window.CSS && typeof window.CSS.escape === "function"
           ? window.CSS.escape(requested)
           : requested.replace(/"/g, '\\"');
         var activeTab = requested
-          ? planRoot.querySelector('.directorist-elementor-pricing-plans__duration-tab[data-duration-key="' + escapedRequested + '"]')
+          ? planRoot.querySelector('.directorist-elementor-pricing-plans__duration-tab[data-tab-key="' + escapedRequested + '"]') || planRoot.querySelector('.directorist-elementor-pricing-plans__duration-tab[data-duration-key="' + escapedRequested + '"]')
           : null;
 
         activeTab = activeTab || planRoot.querySelector(".directorist-elementor-pricing-plans__duration-tab.is-active") || planRoot.querySelector(".directorist-elementor-pricing-plans__duration-tab");
 
         if (activeTab) {
-          activatePricingDuration(planRoot, activeTab.getAttribute("data-duration-key"));
+          activatePricingTab(planRoot, getPricingTabKey(activeTab));
         }
       }
 
@@ -1104,7 +1109,7 @@
         if (!tab || !this.contains(tab)) return;
 
         event.preventDefault();
-        activatePricingDuration(this, tab.getAttribute("data-duration-key"));
+        activatePricingTab(this, getPricingTabKey(tab));
       });
     }
   }

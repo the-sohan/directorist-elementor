@@ -3536,7 +3536,7 @@
 				if ( settings ) {
 					this.listenTo(
 						settings,
-						'change:plans change:columns change:columns_tablet change:columns_mobile change:gap change:gap_tablet change:gap_mobile change:enable_duration_tabs change:default_duration_key',
+						'change:plans change:columns change:columns_tablet change:columns_mobile change:gap change:gap_tablet change:gap_mobile change:enable_duration_tabs change:tab_type change:default_duration_key change:default_package_type_key change:default_tab_key',
 						this.onDirectoristPricingPlansStateChange
 					);
 				}

@@ -66,7 +66,7 @@ class PricingPlanRenderService {
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is fixed by the Pricing Plans extension.
 		$plans = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, title, interval_count, interval_type FROM {$table_name} WHERE is_published = 1 AND is_hidden_from_plans_list = 0 ORDER BY sort_order ASC, id ASC LIMIT %d",
+				"SELECT id, title, interval_count, interval_type, type FROM {$table_name} WHERE is_published = 1 AND is_hidden_from_plans_list = 0 ORDER BY sort_order ASC, id ASC LIMIT %d",
 				$limit
 			)
 		);
@@ -101,6 +101,11 @@ class PricingPlanRenderService {
 
 			if ( '' !== $duration ) {
 				$label .= ' - ' . $duration;
+			}
+
+			$package_type = $this->package_type_label( $plan );
+			if ( '' !== $package_type ) {
+				$label .= ' - ' . $package_type;
 			}
 
 			$options[ $plan_id ] = $label;
@@ -246,6 +251,8 @@ class PricingPlanRenderService {
 			'tax_label'             => $tax_label,
 			'duration_key'          => $this->duration_key( $plan ),
 			'duration_label'        => $this->duration_label( $plan ),
+			'package_type_key'      => $this->package_type_key( $plan ),
+			'package_type_label'    => $this->package_type_label( $plan ),
 			'type_label'            => $is_pay_per ? __( 'Pay Per Listing', 'directorist-elementor' ) : __( 'Package', 'directorist-elementor' ),
 			'listing_limit_text'    => $listing_limit_text,
 			'active_packages'       => $active_packages,
@@ -699,6 +706,82 @@ class PricingPlanRenderService {
 			sanitize_key( (string) ( $plan->interval_type ?? '' ) ),
 			absint( $plan->interval_count ?? 1 )
 		);
+	}
+
+	/**
+	 * Build package type key.
+	 *
+	 * @param \stdClass $plan Plan object.
+	 * @return string
+	 */
+	public function package_type_key( \stdClass $plan ): string {
+		$type = sanitize_key( (string) ( $plan->type ?? '' ) );
+
+		return '' !== $type ? $type : 'package';
+	}
+
+	/**
+	 * Build package type label.
+	 *
+	 * @param \stdClass $plan Plan object.
+	 * @return string
+	 */
+	public function package_type_label( \stdClass $plan ): string {
+		$type = $this->package_type_key( $plan );
+
+		if ( 'pay_per_listing' === $type ) {
+			return __( 'Pay Per Listing', 'directorist-elementor' );
+		}
+
+		if ( 'package' === $type ) {
+			return __( 'Package', 'directorist-elementor' );
+		}
+
+		return ucwords( str_replace( [ '_', '-' ], ' ', $type ) );
+	}
+
+	/**
+	 * Normalize tab grouping type.
+	 *
+	 * @param string $tab_type Raw tab type.
+	 * @return string
+	 */
+	public function normalize_tab_type( string $tab_type ): string {
+		return in_array(
+			$tab_type,
+			[ 'duration', 'package_type' ],
+			true
+		) ? $tab_type : 'duration';
+	}
+
+	/**
+	 * Get tab key for prepared plan data.
+	 *
+	 * @param array<string,mixed> $data Prepared plan data.
+	 * @param string              $tab_type Tab grouping type.
+	 * @return string
+	 */
+	public function tab_key( array $data, string $tab_type ): string {
+		$tab_type = $this->normalize_tab_type( $tab_type );
+
+		return 'package_type' === $tab_type
+			? sanitize_key( (string) ( $data['package_type_key'] ?? '' ) )
+			: sanitize_key( (string) ( $data['duration_key'] ?? '' ) );
+	}
+
+	/**
+	 * Get tab label for prepared plan data.
+	 *
+	 * @param array<string,mixed> $data Prepared plan data.
+	 * @param string              $tab_type Tab grouping type.
+	 * @return string
+	 */
+	public function tab_label( array $data, string $tab_type ): string {
+		$tab_type = $this->normalize_tab_type( $tab_type );
+
+		return 'package_type' === $tab_type
+			? (string) ( $data['package_type_label'] ?? $data['type_label'] ?? __( 'Package', 'directorist-elementor' ) )
+			: (string) ( $data['duration_label'] ?? '' );
 	}
 
 	/**
