@@ -46,4 +46,13 @@ class SingleListingCompareWidget extends AbstractSingleExtensionFieldTemplateWid
 	protected function get_field_icon_selector(): string {
 		return '.directorist-compare-btn .atdlc-compare-icon, .directorist-compare-btn .directorist-icon-mask';
 	}
+
+	protected function register_additional_extension_field_style_controls(): void {
+		$this->register_extension_button_style_section(
+			'section_compare_button_style',
+			__( 'Compare Button', 'directorist-elementor' ),
+			'.directorist-compare-btn',
+			'compare_button'
+		);
+	}
 }

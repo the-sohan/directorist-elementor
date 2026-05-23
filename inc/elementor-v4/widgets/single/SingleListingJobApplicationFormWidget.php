@@ -50,4 +50,13 @@ class SingleListingJobApplicationFormWidget extends AbstractSingleExtensionField
 	protected function get_field_icon_selector(): string {
 		return '';
 	}
+
+	protected function register_additional_extension_field_style_controls(): void {
+		$this->register_extension_button_style_section(
+			'section_job_application_button_style',
+			__( 'Application Button', 'directorist-elementor' ),
+			'.directorist-info-item-dirjob_apply_form .directorist-btn, .directorist-info-item-dirjob_apply_form a',
+			'job_application_button'
+		);
+	}
 }

@@ -1300,12 +1300,13 @@ class DirectoristBridge {
 	 * Get recent listing options for editor preview selectors.
 	 *
 	 * @param int $limit Max number of listings.
+	 * @param int $directory_type_id Optional directory filter.
 	 * @return array<int,string>
 	 */
-	public function get_recent_listing_options( int $limit = 20 ): array {
+	public function get_recent_listing_options( int $limit = 20, int $directory_type_id = 0 ): array {
 		$options = [];
 
-		foreach ( $this->get_recent_listing_ids( $limit ) as $listing_id ) {
+		foreach ( $this->get_recent_listing_ids( $limit, $directory_type_id ) as $listing_id ) {
 			$options[ $listing_id ] = $this->get_listing_title( $listing_id );
 		}
 
@@ -1517,10 +1518,11 @@ class DirectoristBridge {
 	/**
 	 * Resolve a single preview listing id for editor rendering.
 	 *
+	 * @param int $directory_type_id Optional directory filter.
 	 * @return int
 	 */
-	public function get_default_preview_listing_id(): int {
-		$ids = $this->get_recent_listing_ids( 1 );
+	public function get_default_preview_listing_id( int $directory_type_id = 0 ): int {
+		$ids = $this->get_recent_listing_ids( 1, $directory_type_id );
 
 		return ! empty( $ids[0] ) ? absint( $ids[0] ) : 0;
 	}

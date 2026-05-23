@@ -9,11 +9,6 @@ namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\CategoryRegistrar;
-use Elementor\Controls_Manager;
-use Elementor\Group_Control_Background;
-use Elementor\Group_Control_Border;
-use Elementor\Group_Control_Box_Shadow;
-use Elementor\Group_Control_Typography;
 
 abstract class AbstractSingleExtensionFieldTemplateWidget extends AbstractExtensionWidget {
 
@@ -57,7 +52,7 @@ abstract class AbstractSingleExtensionFieldTemplateWidget extends AbstractExtens
 	 * @return string
 	 */
 	protected function get_field_title_selector(): string {
-		return '';
+		return '.directorist-info-item__label, .directorist-info-item__label span';
 	}
 
 	/**
@@ -119,7 +114,18 @@ abstract class AbstractSingleExtensionFieldTemplateWidget extends AbstractExtens
 	 * @return void
 	 */
 	protected function register_widget_controls(): void {
+		$this->start_controls_section(
+			'section_extension_field_content',
+			[
+				'label' => $this->get_title(),
+			]
+		);
+
+		$this->register_editor_preview_listing_control();
 		$this->register_extension_field_controls();
+
+		$this->end_controls_section();
+
 		$this->register_extension_field_style_controls();
 	}
 
@@ -134,122 +140,48 @@ abstract class AbstractSingleExtensionFieldTemplateWidget extends AbstractExtens
 		$body_selector    = $this->get_field_body_selector();
 		$icon_selector    = $this->get_field_icon_selector();
 
-		$this->start_controls_section(
-			'section_extension_field_style',
-			[
-				'label' => __( 'Style', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
-			]
+		$this->register_extension_box_style_section(
+			'section_extension_field_wrapper_style',
+			__( 'Field Wrapper', 'directorist-elementor' ),
+			$wrapper_selector,
+			'field'
 		);
 
-		if ( '' !== $wrapper_selector ) {
-			$this->add_group_control(
-				Group_Control_Background::get_type(),
-				[
-					'name'     => 'field_background',
-					'selector' => '{{WRAPPER}} ' . $wrapper_selector,
-				]
-			);
+		$this->register_extension_text_style_section(
+			'section_extension_field_title_style',
+			__( 'Field Title', 'directorist-elementor' ),
+			$title_selector,
+			'field_title',
+			'field_title_color',
+			'field_title_typography'
+		);
 
-			$this->add_group_control(
-				Group_Control_Border::get_type(),
-				[
-					'name'     => 'field_border',
-					'selector' => '{{WRAPPER}} ' . $wrapper_selector,
-				]
-			);
+		$this->register_extension_text_style_section(
+			'section_extension_field_value_style',
+			__( 'Field Value', 'directorist-elementor' ),
+			$body_selector,
+			'field_text',
+			'field_text_color',
+			'field_text_typography'
+		);
 
-			$this->add_group_control(
-				Group_Control_Box_Shadow::get_type(),
-				[
-					'name'     => 'field_shadow',
-					'selector' => '{{WRAPPER}} ' . $wrapper_selector,
-				]
-			);
+		$this->register_extension_icon_style_section(
+			'section_extension_field_icon_style',
+			__( 'Field Icon', 'directorist-elementor' ),
+			$icon_selector,
+			'field_icon',
+			'field_icon_color'
+		);
 
-			$this->add_responsive_control(
-				'field_padding',
-				[
-					'label'      => __( 'Padding', 'directorist-elementor' ),
-					'type'       => Controls_Manager::DIMENSIONS,
-					'size_units' => [ 'px', '%', 'em', 'rem' ],
-					'selectors'  => [
-						'{{WRAPPER}} ' . $wrapper_selector => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-					],
-				]
-			);
+		$this->register_additional_extension_field_style_controls();
+	}
 
-			$this->add_responsive_control(
-				'field_border_radius',
-				[
-					'label'      => __( 'Border Radius', 'directorist-elementor' ),
-					'type'       => Controls_Manager::DIMENSIONS,
-					'size_units' => [ 'px', '%' ],
-					'selectors'  => [
-						'{{WRAPPER}} ' . $wrapper_selector => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-					],
-				]
-			);
-		}
-
-		if ( '' !== $title_selector ) {
-			$this->add_control(
-				'field_title_color',
-				[
-					'label'     => __( 'Title Color', 'directorist-elementor' ),
-					'type'      => Controls_Manager::COLOR,
-					'selectors' => [
-						'{{WRAPPER}} ' . $title_selector => 'color: {{VALUE}};',
-					],
-				]
-			);
-
-			$this->add_group_control(
-				Group_Control_Typography::get_type(),
-				[
-					'name'     => 'field_title_typography',
-					'selector' => '{{WRAPPER}} ' . $title_selector,
-				]
-			);
-		}
-
-		if ( '' !== $body_selector ) {
-			$this->add_control(
-				'field_text_color',
-				[
-					'label'     => __( 'Text Color', 'directorist-elementor' ),
-					'type'      => Controls_Manager::COLOR,
-					'selectors' => [
-						'{{WRAPPER}} ' . $body_selector => 'color: {{VALUE}};',
-					],
-				]
-			);
-
-			$this->add_group_control(
-				Group_Control_Typography::get_type(),
-				[
-					'name'     => 'field_text_typography',
-					'selector' => '{{WRAPPER}} ' . $body_selector,
-				]
-			);
-		}
-
-		if ( '' !== $icon_selector ) {
-			$this->add_control(
-				'field_icon_color',
-				[
-					'label'     => __( 'Icon Color', 'directorist-elementor' ),
-					'type'      => Controls_Manager::COLOR,
-					'selectors' => [
-						'{{WRAPPER}} ' . $icon_selector => 'color: {{VALUE}};',
-						'{{WRAPPER}} ' . $icon_selector . ' svg' => 'fill: {{VALUE}};',
-						'{{WRAPPER}} ' . $icon_selector . ' .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
-					],
-				]
-			);
-		}
-
-		$this->end_controls_section();
+	/**
+	 * Register extension-specific field style controls.
+	 *
+	 * @return void
+	 */
+	protected function register_additional_extension_field_style_controls(): void {
 	}
 
 	/**

@@ -76,6 +76,8 @@ class SocialFieldsWidget extends AbstractSingleListingWidget {
 			]
 		);
 
+		$this->register_editor_preview_listing_control();
+
 		$this->add_control(
 			'section_title',
 			[
@@ -83,6 +85,16 @@ class SocialFieldsWidget extends AbstractSingleListingWidget {
 				'type'        => Controls_Manager::TEXT,
 				'default'     => __( 'Social Info', 'directorist-elementor' ),
 				'placeholder' => __( 'Social Info', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'section_icon',
+			[
+				'label'       => __( 'Section Icon', 'directorist-elementor' ),
+				'type'        => Controls_Manager::TEXT,
+				'default'     => 'las la-share-alt',
+				'placeholder' => 'las la-share-alt',
 			]
 		);
 
@@ -227,6 +239,53 @@ class SocialFieldsWidget extends AbstractSingleListingWidget {
 		$this->end_controls_section();
 
 		$this->start_controls_section(
+			'section_social_style_header_icon',
+			[
+				'label' => __( 'Header Icon', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$header_icon_selector = '{{WRAPPER}} .directorist-elementor-extension--social .directorist-elementor-extension__icon';
+
+		$this->add_control(
+			'social_header_icon_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$header_icon_selector                                      => 'color: {{VALUE}};',
+					$header_icon_selector . ' svg'                             => 'fill: {{VALUE}};',
+					$header_icon_selector . ' .directorist-icon-mask::after'   => 'background-color: {{VALUE}};',
+					$header_icon_selector . '.directorist-icon-mask::after'    => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'social_header_icon_size',
+			[
+				'label'      => __( 'Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'range'      => [
+					'px' => [
+						'min' => 8,
+						'max' => 96,
+					],
+				],
+				'selectors'  => [
+					$header_icon_selector                                      => 'font-size: {{SIZE}}{{UNIT}};',
+					$header_icon_selector . ' svg'                             => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+					$header_icon_selector . ' .directorist-icon-mask::after'   => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+					$header_icon_selector . '.directorist-icon-mask::after'    => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
 			'section_social_style_content',
 			[
 				'label' => __( 'Content', 'directorist-elementor' ),
@@ -303,6 +362,56 @@ class SocialFieldsWidget extends AbstractSingleListingWidget {
 
 		$this->end_controls_section();
 
+		$this->start_controls_section(
+			'section_social_style_links_wrapper',
+			[
+				'label' => __( 'Social Links Wrapper', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'social_links_wrapper_background',
+				'selector' => '{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'social_links_wrapper_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links',
+			]
+		);
+
+		$this->add_responsive_control(
+			'social_links_wrapper_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', 'rem', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'social_links_wrapper_border_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
 		$action_selector = implode(
 			', ',
 			[
@@ -323,6 +432,7 @@ class SocialFieldsWidget extends AbstractSingleListingWidget {
 			[
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a svg',
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a i',
+				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a .directorist-icon-mask::after',
 			]
 		);
 
@@ -333,6 +443,8 @@ class SocialFieldsWidget extends AbstractSingleListingWidget {
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:focus svg',
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:hover i',
 				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:focus i',
+				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:hover .directorist-icon-mask::after',
+				'{{WRAPPER}} .directorist-elementor-extension--social .directorist-social-links a:focus .directorist-icon-mask::after',
 			]
 		);
 
@@ -466,6 +578,45 @@ class SocialFieldsWidget extends AbstractSingleListingWidget {
 		);
 
 		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_social_style_icon',
+			[
+				'label' => __( 'Social Icon', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_control(
+			'social_icon_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$action_icon_selector => 'color: {{VALUE}}; fill: {{VALUE}}; background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'social_icon_size',
+			[
+				'label'      => __( 'Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'range'      => [
+					'px' => [
+						'min' => 8,
+						'max' => 96,
+					],
+				],
+				'selectors'  => [
+					$action_icon_selector => 'font-size: {{SIZE}}{{UNIT}}; width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
 	}
 
 	/**
@@ -487,7 +638,8 @@ class SocialFieldsWidget extends AbstractSingleListingWidget {
 			return;
 		}
 
-		$listing_id = $this->resolve_listing_id();
+		$editor_preview_listing_id = $this->resolve_editor_selected_listing_id();
+		$listing_id                 = $editor_preview_listing_id > 0 ? $editor_preview_listing_id : $this->resolve_listing_id();
 
 		if ( $listing_id <= 0 ) {
 			if ( $this->is_editor_context() ) {
@@ -567,15 +719,27 @@ class SocialFieldsWidget extends AbstractSingleListingWidget {
 			return;
 		}
 
-		$section_title = sanitize_text_field( (string) ( $this->get_settings_for_display()['section_title'] ?? '' ) );
+		$settings      = $this->get_settings_for_display();
+		$section_title = sanitize_text_field( (string) ( $settings['section_title'] ?? '' ) );
+		$section_icon  = sanitize_text_field( (string) ( $settings['section_icon'] ?? '' ) );
 
 		echo '<div class="directorist-elementor-extension directorist-elementor-extension--social">';
 
-		if ( '' !== $section_title ) {
-			printf(
-				'<header class="directorist-elementor-extension__header"><h3 class="directorist-elementor-extension__title">%s</h3></header>',
-				esc_html( $section_title )
-			);
+		if ( '' !== $section_title || '' !== $section_icon ) {
+			echo '<header class="directorist-elementor-extension__header"><h3 class="directorist-elementor-extension__title">';
+
+			if ( '' !== $section_icon ) {
+				printf(
+					'<span class="directorist-elementor-extension__icon"><i class="%s" aria-hidden="true"></i></span>',
+					esc_attr( $section_icon )
+				);
+			}
+
+			if ( '' !== $section_title ) {
+				printf( '<span class="directorist-elementor-extension__title-text">%s</span>', esc_html( $section_title ) );
+			}
+
+			echo '</h3></header>';
 		}
 
 		echo '<div class="directorist-elementor-extension__content">';

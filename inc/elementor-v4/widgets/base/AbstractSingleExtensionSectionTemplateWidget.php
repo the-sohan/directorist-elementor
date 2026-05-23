@@ -9,10 +9,6 @@ namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use Elementor\Controls_Manager;
-use Elementor\Group_Control_Background;
-use Elementor\Group_Control_Border;
-use Elementor\Group_Control_Box_Shadow;
-use Elementor\Group_Control_Typography;
 
 abstract class AbstractSingleExtensionSectionTemplateWidget extends AbstractExtensionWidget {
 
@@ -75,6 +71,24 @@ abstract class AbstractSingleExtensionSectionTemplateWidget extends AbstractExte
 	 */
 	protected function get_section_body_selector(): string {
 		return '.directorist-card__body';
+	}
+
+	/**
+	 * Get section header selector.
+	 *
+	 * @return string
+	 */
+	protected function get_section_header_selector(): string {
+		return '.directorist-card__header, .directorist-card-header, .directorist-elementor-extension__header';
+	}
+
+	/**
+	 * Get section icon selector.
+	 *
+	 * @return string
+	 */
+	protected function get_section_icon_selector(): string {
+		return '.directorist-card__header i, .directorist-card__header .directorist-icon-mask, .directorist-elementor-extension__icon, .directorist-elementor-extension__icon i';
 	}
 
 	/**
@@ -142,103 +156,63 @@ abstract class AbstractSingleExtensionSectionTemplateWidget extends AbstractExte
 		string $title_selector,
 		string $body_selector = ''
 	): void {
-		$this->start_controls_section(
-			$section_id,
-			[
-				'label' => $label,
-				'tab'   => Controls_Manager::TAB_STYLE,
-			]
+		$this->register_extension_box_style_section(
+			$section_id . '_container',
+			__( 'Block Container', 'directorist-elementor' ),
+			$wrapper_selector,
+			'section'
 		);
 
-		$this->add_group_control(
-			Group_Control_Background::get_type(),
-			[
-				'name'     => 'section_background',
-				'selector' => '{{WRAPPER}} ' . $wrapper_selector,
-			]
+		$this->register_extension_box_style_section(
+			$section_id . '_header',
+			__( 'Block Header', 'directorist-elementor' ),
+			$this->get_section_header_selector(),
+			'section_header'
 		);
 
-		$this->add_group_control(
-			Group_Control_Border::get_type(),
-			[
-				'name'     => 'section_border',
-				'selector' => '{{WRAPPER}} ' . $wrapper_selector,
-			]
-		);
-
-		$this->add_group_control(
-			Group_Control_Box_Shadow::get_type(),
-			[
-				'name'     => 'section_box_shadow',
-				'selector' => '{{WRAPPER}} ' . $wrapper_selector,
-			]
-		);
-
-		$this->add_responsive_control(
-			'section_padding',
-			[
-				'label'      => __( 'Padding', 'directorist-elementor' ),
-				'type'       => Controls_Manager::DIMENSIONS,
-				'size_units' => [ 'px', '%' ],
-				'selectors'  => [
-					'{{WRAPPER}} ' . $wrapper_selector => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-				],
-			]
-		);
-
-		$this->add_responsive_control(
-			'section_border_radius',
-			[
-				'label'      => __( 'Border Radius', 'directorist-elementor' ),
-				'type'       => Controls_Manager::DIMENSIONS,
-				'size_units' => [ 'px', '%' ],
-				'selectors'  => [
-					'{{WRAPPER}} ' . $wrapper_selector => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-				],
-			]
-		);
-
-		$this->add_control(
+		$this->register_extension_text_style_section(
+			$section_id . '_title',
+			__( 'Header Title', 'directorist-elementor' ),
+			$title_selector,
+			'section_title',
 			'section_title_color',
-			[
-				'label'     => __( 'Title Color', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} ' . $title_selector => 'color: {{VALUE}};',
-				],
-			]
+			'section_title_typography'
 		);
 
-		$this->add_group_control(
-			Group_Control_Typography::get_type(),
-			[
-				'name'     => 'section_title_typography',
-				'selector' => '{{WRAPPER}} ' . $title_selector,
-			]
+		$this->register_extension_icon_style_section(
+			$section_id . '_icon',
+			__( 'Header Icon', 'directorist-elementor' ),
+			$this->get_section_icon_selector(),
+			'section_icon',
+			'section_icon_color'
 		);
 
-		if ( '' !== $body_selector ) {
-			$this->add_control(
-				'section_body_color',
-				[
-					'label'     => __( 'Body Text Color', 'directorist-elementor' ),
-					'type'      => Controls_Manager::COLOR,
-					'selectors' => [
-						'{{WRAPPER}} ' . $body_selector => 'color: {{VALUE}};',
-					],
-				]
-			);
+		$this->register_extension_box_style_section(
+			$section_id . '_body_box',
+			__( 'Block Content', 'directorist-elementor' ),
+			$body_selector,
+			'section_body'
+		);
 
-			$this->add_group_control(
-				Group_Control_Typography::get_type(),
-				[
-					'name'     => 'section_body_typography',
-					'selector' => '{{WRAPPER}} ' . $body_selector,
-				]
-			);
-		}
+		$this->register_extension_text_style_section(
+			$section_id . '_body_text',
+			__( 'Content Text', 'directorist-elementor' ),
+			$body_selector,
+			'section_body_text',
+			'section_body_color',
+			'section_body_typography'
+		);
 
-		$this->end_controls_section();
+		$this->register_additional_extension_section_style_controls( $section_id );
+	}
+
+	/**
+	 * Register extension-specific section style controls.
+	 *
+	 * @param string $section_id Base section id.
+	 * @return void
+	 */
+	protected function register_additional_extension_section_style_controls( string $section_id ): void {
 	}
 
 	/**
@@ -253,6 +227,8 @@ abstract class AbstractSingleExtensionSectionTemplateWidget extends AbstractExte
 				'label' => $this->get_title(),
 			]
 		);
+
+		$this->register_editor_preview_listing_control();
 
 		$this->add_control(
 			'section_title',

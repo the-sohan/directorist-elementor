@@ -9,6 +9,7 @@ namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\CategoryRegistrar;
+use Elementor\Controls_Manager;
 
 abstract class AbstractSingleListingWidget extends AbstractLoopAwareWidget {
 
@@ -46,6 +47,53 @@ abstract class AbstractSingleListingWidget extends AbstractLoopAwareWidget {
 		}
 
 		return 0;
+	}
+
+	/**
+	 * Register the editor-only preview listing selector used by single-template widgets.
+	 *
+	 * @param string $control_id Elementor control id.
+	 * @return void
+	 */
+	protected function register_editor_preview_listing_control( string $control_id = 'preview_listing_id' ): void {
+		$directory_type_id = $this->resolve_document_directory_type_id();
+
+		$this->add_control(
+			$control_id,
+			[
+				'label'       => __( 'Preview Listing', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT2,
+				'label_block' => true,
+				'default'     => '',
+				'options'     => [ '' => __( 'Document Preview Listing', 'directorist-elementor' ) ] + DirectoristBridge::get_instance()->get_recent_listing_options( 100, $directory_type_id ),
+				'description' => __( 'Editor-only preview listing for single listing templates.', 'directorist-elementor' ),
+			]
+		);
+	}
+
+	/**
+	 * Resolve a manually selected editor preview listing.
+	 *
+	 * @param string $control_id Elementor control id.
+	 * @return int
+	 */
+	protected function resolve_editor_selected_listing_id( string $control_id = 'preview_listing_id' ): int {
+		if ( ! $this->is_editor_context() || ! empty( $this->get_loop_context() ) ) {
+			return 0;
+		}
+
+		$settings = $this->get_settings_for_display();
+		$listing_id = absint( $settings[ $control_id ] ?? 0 );
+
+		if ( $listing_id <= 0 ) {
+			return 0;
+		}
+
+		if ( ! $this->is_listing_in_document_directory_type( $listing_id ) ) {
+			return 0;
+		}
+
+		return $listing_id;
 	}
 
 	/**
@@ -113,31 +161,4 @@ abstract class AbstractSingleListingWidget extends AbstractLoopAwareWidget {
 		return $fallback_id;
 	}
 
-	/**
-	 * Resolve directory type ID from the current Elementor document type.
-	 *
-	 * Directory-specific templates use document types like
-	 * 'directorist-single-listing-directory-{term_id}'.
-	 *
-	 * @return int
-	 */
-	protected function resolve_document_directory_type_id(): int {
-		if ( ! class_exists( '\\Elementor\\Plugin' ) ) {
-			return 0;
-		}
-
-		$current_document = \Elementor\Plugin::$instance->documents->get_current();
-		if ( ! $current_document || ! method_exists( $current_document, 'get_name' ) ) {
-			return 0;
-		}
-
-		$doc_type = $current_document->get_name();
-		$prefix   = 'directorist-single-listing-directory-';
-
-		if ( 0 !== strpos( $doc_type, $prefix ) ) {
-			return 0;
-		}
-
-		return absint( substr( $doc_type, strlen( $prefix ) ) );
-	}
 }

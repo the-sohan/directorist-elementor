@@ -44,10 +44,41 @@ class SingleListingClaimListingWidget extends AbstractSingleExtensionSectionTemp
 	}
 
 	protected function get_section_title_selector(): string {
-		return '.directorist-claim-listing .directorist-card__header__title, .directorist-claim-listing .directorist-card__header--title';
+		return '.directorist-claim-listing__title, .directorist-claim-listing .directorist-card__header__title, .directorist-claim-listing .directorist-card__header--title';
 	}
 
 	protected function get_section_body_selector(): string {
-		return '.directorist-claim-listing .directorist-card__body';
+		return '.directorist-claim-listing .directorist-card__body, .directorist-claim-listing__description';
+	}
+
+	protected function get_section_header_selector(): string {
+		return '.directorist-claim-listing .directorist-card__header, .directorist-claim-listing__header';
+	}
+
+	protected function get_section_icon_selector(): string {
+		return '.directorist-claim-listing .directorist-card__header i, .directorist-claim-listing .directorist-card__header .directorist-icon-mask';
+	}
+
+	protected function register_additional_extension_section_style_controls( string $section_id ): void {
+		$this->register_extension_text_style_section(
+			$section_id . '_claim_description',
+			__( 'Description', 'directorist-elementor' ),
+			'.directorist-claim-listing__description',
+			'claim_description'
+		);
+
+		$this->register_extension_box_style_section(
+			$section_id . '_claim_notice',
+			__( 'Notice', 'directorist-elementor' ),
+			'.directorist-claim-listing__notice, .directorist-claim-listing__login-notice',
+			'claim_notice'
+		);
+
+		$this->register_extension_button_style_section(
+			$section_id . '_claim_button',
+			__( 'Claim Button', 'directorist-elementor' ),
+			'.directorist-claim-listing .directorist-btn, .directorist-claim-listing-widget .directorist-btn',
+			'claim_button'
+		);
 	}
 }

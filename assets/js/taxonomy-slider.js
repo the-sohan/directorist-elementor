@@ -13,6 +13,7 @@
   var TAXONOMY_SLIDER_SELECTOR = ".directorist-gbi-taxonomy-slider";
   var IMAGE_SLIDER_SELECTOR = ".directorist-elementor-listing-card-images-slider__swiper";
   var SLIDER_SELECTOR = TAXONOMY_SLIDER_SELECTOR + "," + IMAGE_SLIDER_SELECTOR;
+  var PAGINATION_SELECTOR = ".directorist-gbi-taxonomy-slider__pagination,.directorist-elementor-listing-card-images-slider__pagination,.directorist-swiper__pagination--listing";
   var IMAGE_SLIDER_ROOT_SELECTOR = ".directorist-elementor-listing-card-images-slider";
   var IMAGE_SELECTOR = ".directorist-elementor-listing-card-images-slider__image";
   var MASONRY_SELECTOR = ".directorist-elementor-listing-card-images-slider__masonry";
@@ -35,6 +36,27 @@
   };
   var RETRY_DELAY = 160;
   var MAX_RETRIES = 40;
+  var SLIDER_MUTATION_ATTRIBUTES = [
+    "data-sw-items",
+    "data-sw-responsive",
+    "data-sw-margin",
+    "data-sw-loop",
+    "data-sw-perslide",
+    "data-sw-speed",
+    "data-sw-autoplay",
+    "data-sw-effect",
+    "data-gbi-slides-per-view",
+    "data-gbi-breakpoints",
+    "data-gbi-space-between",
+    "data-gbi-show-arrows",
+    "data-gbi-show-dots",
+    "data-gbi-effect",
+    "data-gbi-autoplay",
+    "data-gbi-transition-speed",
+    "data-gbi-delay",
+    "data-gbi-pause-on-hover",
+    "data-gbi-grid-rows",
+  ];
 
   var SUPPORTED_EFFECTS = [
     "slide", "fade", "grid", "thumb", "creative",
@@ -288,6 +310,17 @@
         return;
       }
       prev.destroy(true, true);
+    }
+
+    if (paginationEl) {
+      paginationEl.hidden = !showDots;
+      paginationEl.innerHTML = "";
+      paginationEl.classList.remove(
+        "swiper-pagination-clickable",
+        "swiper-pagination-bullets",
+        "swiper-pagination-horizontal",
+        "swiper-pagination-lock"
+      );
     }
 
     var config = {
@@ -986,6 +1019,31 @@
     }
   }
 
+  function nodeHasInitializableSliderUi(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (
+      node.matches &&
+      (
+        node.matches(SLIDER_SELECTOR) ||
+        node.matches(MASONRY_SELECTOR) ||
+        node.matches(LIGHTBOX_TRIGGER_SELECTOR) ||
+        node.matches(PAGINATION_SELECTOR)
+      )
+    ) {
+      return true;
+    }
+
+    return !!(
+      node.querySelector &&
+      (
+        node.querySelector(SLIDER_SELECTOR) ||
+        node.querySelector(MASONRY_SELECTOR) ||
+        node.querySelector(LIGHTBOX_TRIGGER_SELECTOR) ||
+        node.querySelector(PAGINATION_SELECTOR)
+      )
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Auto-initialize
   // ---------------------------------------------------------------------------
@@ -1037,17 +1095,23 @@
     new MutationObserver(function (mutations) {
       var shouldBoot = false;
       for (var i = 0; i < mutations.length; i++) {
-        var nodes = mutations[i].addedNodes || [];
-        for (var j = 0; j < nodes.length; j++) {
-          var node = nodes[j];
-          if (
-            node &&
-            node.nodeType === 1 &&
-            (
-              (node.matches && (node.matches(SLIDER_SELECTOR) || node.matches(MASONRY_SELECTOR) || node.matches(LIGHTBOX_TRIGGER_SELECTOR))) ||
-              (node.querySelector && (node.querySelector(SLIDER_SELECTOR) || node.querySelector(MASONRY_SELECTOR) || node.querySelector(LIGHTBOX_TRIGGER_SELECTOR)))
-            )
-          ) {
+        if (mutations[i].type === "attributes" && nodeHasInitializableSliderUi(mutations[i].target)) {
+          shouldBoot = true;
+          break;
+        }
+
+        var addedNodes = mutations[i].addedNodes || [];
+        for (var j = 0; j < addedNodes.length; j++) {
+          if (nodeHasInitializableSliderUi(addedNodes[j])) {
+            shouldBoot = true;
+            break;
+          }
+        }
+        if (shouldBoot) break;
+
+        var removedNodes = mutations[i].removedNodes || [];
+        for (var k = 0; k < removedNodes.length; k++) {
+          if (nodeHasInitializableSliderUi(removedNodes[k])) {
             shouldBoot = true;
             break;
           }
@@ -1055,7 +1119,12 @@
         if (shouldBoot) break;
       }
       if (shouldBoot) bootAll();
-    }).observe(document.documentElement, { childList: true, subtree: true });
+    }).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: SLIDER_MUTATION_ATTRIBUTES,
+      childList: true,
+      subtree: true,
+    });
   }
 
   // Expose for external use.

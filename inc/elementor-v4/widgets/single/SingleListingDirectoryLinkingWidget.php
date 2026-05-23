@@ -113,6 +113,14 @@ class SingleListingDirectoryLinkingWidget extends AbstractSingleExtensionSection
 		return '.directorist-elementor-extension__content';
 	}
 
+	protected function get_section_header_selector(): string {
+		return '.directorist-elementor-extension--directory-linking .directorist-elementor-extension__header';
+	}
+
+	protected function get_section_icon_selector(): string {
+		return '.directorist-elementor-extension--directory-linking .directorist-elementor-extension__icon, .directorist-elementor-extension--directory-linking .directorist-elementor-extension__icon i';
+	}
+
 	/**
 	 * Register extra controls.
 	 *
@@ -230,6 +238,64 @@ class SingleListingDirectoryLinkingWidget extends AbstractSingleExtensionSection
 	 */
 	protected function get_section_placeholder_message(): string {
 		return __( 'No linked listings were found for the current preview listing.', 'directorist-elementor' );
+	}
+
+	protected function register_additional_extension_section_style_controls( string $section_id ): void {
+		$this->register_extension_box_style_section(
+			$section_id . '_linking_cards',
+			__( 'Cards Wrapper', 'directorist-elementor' ),
+			'.directorist-linking-content__cards',
+			'linking_cards'
+		);
+
+		$this->register_extension_box_style_section(
+			$section_id . '_linking_card',
+			__( 'Linked Listing Card', 'directorist-elementor' ),
+			'.directorist-linking-card',
+			'linking_card'
+		);
+
+		$this->register_extension_box_style_section(
+			$section_id . '_linking_image',
+			__( 'Card Image', 'directorist-elementor' ),
+			'.directorist-linking-card__img, .directorist-linking-card__img img',
+			'linking_image'
+		);
+
+		$this->register_extension_text_style_section(
+			$section_id . '_linking_card_title',
+			__( 'Card Title', 'directorist-elementor' ),
+			'.directorist-linking-card__title, .directorist-linking-card__title a',
+			'linking_card_title'
+		);
+
+		$this->register_extension_text_style_section(
+			$section_id . '_linking_category',
+			__( 'Card Category', 'directorist-elementor' ),
+			'.directorist-linking-card__category, .directorist-linking-card__category a',
+			'linking_category'
+		);
+
+		$this->register_extension_text_style_section(
+			$section_id . '_linking_rating',
+			__( 'Card Rating', 'directorist-elementor' ),
+			'.directorist-linking-card__reviews, .directorist-linking-card__reviews span',
+			'linking_rating'
+		);
+
+		$this->register_extension_button_style_section(
+			$section_id . '_linking_view_all',
+			__( 'View All Link', 'directorist-elementor' ),
+			'.directorist-linking-content__all-link',
+			'linking_view_all'
+		);
+
+		$this->register_extension_button_style_section(
+			$section_id . '_linking_nav',
+			__( 'Slider Navigation', 'directorist-elementor' ),
+			'.directorist-linking-content__slider-nav',
+			'linking_nav'
+		);
 	}
 
 	/**

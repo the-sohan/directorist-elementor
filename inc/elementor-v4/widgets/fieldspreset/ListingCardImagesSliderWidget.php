@@ -47,6 +47,8 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 	}
 
 	protected function register_content_controls(): void {
+		$directory_type_id = $this->resolve_document_directory_type_id();
+
 		$this->start_controls_section(
 			'section_images_slider_content',
 			[
@@ -89,7 +91,7 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 				'type'        => Controls_Manager::SELECT2,
 				'label_block' => true,
 				'default'     => '',
-				'options'     => [ '' => __( 'Document Preview Listing', 'directorist-elementor' ) ] + DirectoristBridge::get_instance()->get_recent_listing_options( 100 ),
+				'options'     => [ '' => __( 'Document Preview Listing', 'directorist-elementor' ) ] + DirectoristBridge::get_instance()->get_recent_listing_options( 100, $directory_type_id ),
 				'description' => __( 'Editor-only preview listing for single listing templates.', 'directorist-elementor' ),
 			]
 		);
@@ -128,8 +130,8 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 			[
 				'label'          => __( 'Number of Slides', 'directorist-elementor' ),
 				'type'           => Controls_Manager::SELECT,
-				'default'        => '1',
-				'tablet_default' => '1',
+				'default'        => '3',
+				'tablet_default' => '2',
 				'mobile_default' => '1',
 				'options'        => [
 					'1' => '1',
@@ -1397,6 +1399,10 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 		$preview_listing_id = absint( $settings['preview_listing_id'] ?? 0 );
 
 		if ( $preview_listing_id > 0 && $this->is_editor_context() && empty( $this->get_loop_context() ) ) {
+			if ( ! $this->is_listing_in_document_directory_type( $preview_listing_id ) ) {
+				return $this->get_current_listing_id();
+			}
+
 			return $preview_listing_id;
 		}
 
@@ -1417,9 +1423,9 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 		$show_navigation  = 'yes' === ( $settings['show_navigation'] ?? 'yes' );
 		$show_pagination  = 'yes' === ( $settings['show_pagination'] ?? 'yes' );
 		$slider_effect    = $this->sanitize_choice( $settings['slider_effect'] ?? 'slide', [ 'slide', 'fade', 'cube', 'coverflow', 'flip', 'cards' ], 'slide' );
-		$slides_desktop   = $this->normalize_int( $settings['slides_per_view'] ?? 1, 1, 6 );
-		$slides_tablet    = $this->normalize_int( $settings['slides_per_view_tablet'] ?? $slides_desktop, 1, 6 );
-		$slides_mobile    = $this->normalize_int( $settings['slides_per_view_mobile'] ?? $slides_tablet, 1, 6 );
+		$slides_desktop   = $this->normalize_int( $settings['slides_per_view'] ?? 3, 1, 6 );
+		$slides_tablet    = $this->normalize_int( $settings['slides_per_view_tablet'] ?? 2, 1, 6 );
+		$slides_mobile    = $this->normalize_int( $settings['slides_per_view_mobile'] ?? 1, 1, 6 );
 		$single_effect    = in_array( $slider_effect, [ 'fade', 'cube', 'flip', 'cards' ], true );
 
 		if ( $single_effect ) {

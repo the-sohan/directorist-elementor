@@ -47,6 +47,8 @@ class SingleListingFormgentFormWidget extends AbstractExtensionWidget {
 			]
 		);
 
+		$this->register_editor_preview_listing_control();
+
 		if ( empty( $form_options ) ) {
 			$this->add_control(
 				'formgent_forms_notice',

@@ -69,6 +69,90 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 	}
 
 	/**
+	 * Resolve directory type ID from the current Elementor document type.
+	 *
+	 * Directory-specific templates use document types like
+	 * 'directorist-single-listing-directory-{term_id}'.
+	 *
+	 * @return int
+	 */
+	protected function resolve_document_directory_type_id(): int {
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$current_document = \Elementor\Plugin::$instance->documents->get_current();
+			if ( $current_document && method_exists( $current_document, 'get_name' ) ) {
+				$directory_type_id = $this->parse_directory_type_id_from_document_type( (string) $current_document->get_name() );
+				if ( $directory_type_id > 0 ) {
+					return $directory_type_id;
+				}
+			}
+		}
+
+		$editor_post_id = $this->resolve_editor_document_post_id_from_request();
+		if ( $editor_post_id <= 0 ) {
+			return 0;
+		}
+
+		return $this->parse_directory_type_id_from_document_type(
+			(string) get_post_meta( $editor_post_id, '_elementor_template_type', true )
+		);
+	}
+
+	/**
+	 * Parse a Directorist directory id from an Elementor document type.
+	 *
+	 * @param string $document_type Elementor document type.
+	 * @return int
+	 */
+	protected function parse_directory_type_id_from_document_type( string $document_type ): int {
+		$prefix   = 'directorist-single-listing-directory-';
+
+		if ( 0 !== strpos( $document_type, $prefix ) ) {
+			return 0;
+		}
+
+		return absint( substr( $document_type, strlen( $prefix ) ) );
+	}
+
+	/**
+	 * Resolve the edited Elementor document post id from editor/AJAX requests.
+	 *
+	 * @return int
+	 */
+	protected function resolve_editor_document_post_id_from_request(): int {
+		foreach ( [ 'editor_post_id', 'post_id', 'post' ] as $request_key ) {
+			if ( empty( $_REQUEST[ $request_key ] ) ) {
+				continue;
+			}
+
+			$post_id = absint( wp_unslash( $_REQUEST[ $request_key ] ) );
+			if ( $post_id > 0 ) {
+				return $post_id;
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Check whether a listing belongs to the current directory-specific document.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return bool
+	 */
+	protected function is_listing_in_document_directory_type( int $listing_id ): bool {
+		if ( $listing_id <= 0 ) {
+			return false;
+		}
+
+		$directory_type_id = $this->resolve_document_directory_type_id();
+		if ( $directory_type_id <= 0 ) {
+			return true;
+		}
+
+		return DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id ) === $directory_type_id;
+	}
+
+	/**
 	 * Resolve the current single-listing fallback id outside loop context.
 	 *
 	 * This lets listing field widgets work inside Theme Builder single listing
@@ -100,7 +184,9 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 			return 0;
 		}
 
-		return absint( $current_document->get_settings( 'preview_id' ) );
+		$preview_id = absint( $current_document->get_settings( 'preview_id' ) );
+
+		return $this->is_listing_in_document_directory_type( $preview_id ) ? $preview_id : 0;
 	}
 
 	/**

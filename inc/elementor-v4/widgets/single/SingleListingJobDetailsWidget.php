@@ -54,4 +54,20 @@ class SingleListingJobDetailsWidget extends AbstractSingleExtensionSectionTempla
 	protected function get_section_body_selector(): string {
 		return '.directorist-card-listing-description .directorist-card__body';
 	}
+
+	protected function register_additional_extension_section_style_controls( string $section_id ): void {
+		$this->register_extension_box_style_section(
+			$section_id . '_job_item',
+			__( 'Job Detail Item', 'directorist-elementor' ),
+			'.directorist-card-listing-description .directorist-info-item, .directorist-card-listing-description li',
+			'job_detail_item'
+		);
+
+		$this->register_extension_text_style_section(
+			$section_id . '_job_label',
+			__( 'Job Detail Label', 'directorist-elementor' ),
+			'.directorist-card-listing-description .directorist-info-item__label, .directorist-card-listing-description strong',
+			'job_detail_label'
+		);
+	}
 }

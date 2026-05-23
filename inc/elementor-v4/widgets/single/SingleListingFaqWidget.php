@@ -58,4 +58,34 @@ class SingleListingFaqWidget extends AbstractSingleExtensionFieldTemplateWidget 
 			'value'        => get_post_meta( $listing_id, '_faqs', true ),
 		];
 	}
+
+	protected function register_additional_extension_field_style_controls(): void {
+		$this->register_extension_box_style_section(
+			'section_faq_item_style',
+			__( 'FAQ Item', 'directorist-elementor' ),
+			'.directorist-faq-accordion__single',
+			'faq_item'
+		);
+
+		$this->register_extension_box_style_section(
+			'section_faq_question_style',
+			__( 'Question Row', 'directorist-elementor' ),
+			'.directorist-faq-accordion__title',
+			'faq_question'
+		);
+
+		$this->register_extension_icon_style_section(
+			'section_faq_toggle_icon_style',
+			__( 'Toggle Icon', 'directorist-elementor' ),
+			'.directorist-faq-accordion__title i, .directorist-faq-accordion__title .directorist-icon-mask',
+			'faq_toggle_icon'
+		);
+
+		$this->register_extension_box_style_section(
+			'section_faq_answer_style',
+			__( 'Answer Panel', 'directorist-elementor' ),
+			'.directorist-faq-accordion__content',
+			'faq_answer'
+		);
+	}
 }
