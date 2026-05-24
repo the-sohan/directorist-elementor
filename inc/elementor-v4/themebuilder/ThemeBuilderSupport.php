@@ -24,6 +24,13 @@ class ThemeBuilderSupport {
 	use Singleton;
 
 	/**
+	 * Track whether legacy directory-template conditions have been normalized.
+	 *
+	 * @var bool
+	 */
+	protected bool $normalized_directory_single_conditions = false;
+
+	/**
 	 * Constructor.
 	 *
 	 * @return void
@@ -120,6 +127,8 @@ class ThemeBuilderSupport {
 		if ( ! $conditions_manager->get_condition( DirectoristListingTagArchivesCondition::NAME ) ) {
 			$conditions_manager->register_condition_instance( new DirectoristListingTagArchivesCondition() );
 		}
+
+		$this->normalize_directory_single_template_conditions( $conditions_manager );
 	}
 
 	/**
@@ -528,6 +537,103 @@ class ThemeBuilderSupport {
 		);
 
 		return $data;
+	}
+
+	/**
+	 * Repair directory-scoped single templates created before their implicit
+	 * directory condition was persisted.
+	 *
+	 * @param object $conditions_manager Elementor conditions manager.
+	 * @return void
+	 */
+	protected function normalize_directory_single_template_conditions( $conditions_manager ): void {
+		if ( $this->normalized_directory_single_conditions ) {
+			return;
+		}
+
+		$this->normalized_directory_single_conditions = true;
+
+		$template_ids = get_posts(
+			[
+				'post_type'      => 'elementor_library',
+				'post_status'    => 'any',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'meta_query'     => [
+					[
+						'key'     => '_elementor_template_type',
+						'value'   => 'directorist-single-listing-directory-',
+						'compare' => 'LIKE',
+					],
+				],
+			]
+		);
+
+		if ( empty( $template_ids ) ) {
+			return;
+		}
+
+		$changed = false;
+
+		foreach ( $template_ids as $template_id ) {
+			$template_id = absint( $template_id );
+			$template_type = (string) get_post_meta( $template_id, '_elementor_template_type', true );
+
+			if ( ! preg_match( '/^directorist-single-listing-directory-(\d+)$/', $template_type, $matches ) ) {
+				continue;
+			}
+
+			$conditions = get_post_meta( $template_id, '_elementor_conditions', true );
+
+			if ( ! $this->should_normalize_directory_single_conditions( $conditions ) ) {
+				continue;
+			}
+
+			update_post_meta(
+				$template_id,
+				'_elementor_conditions',
+				[
+					'include/directorist_listing/directorist_listing_directory/' . absint( $matches[1] ),
+				]
+			);
+			delete_post_meta( $template_id, '_elementor_element_cache' );
+
+			$changed = true;
+		}
+
+		if ( ! $changed || ! is_object( $conditions_manager ) ) {
+			return;
+		}
+
+		if ( method_exists( $conditions_manager, 'get_cache' ) ) {
+			$cache = $conditions_manager->get_cache();
+
+			if ( is_object( $cache ) && method_exists( $cache, 'regenerate' ) ) {
+				$cache->regenerate();
+			}
+		}
+
+		if ( method_exists( $conditions_manager, 'clear_location_cache' ) ) {
+			$conditions_manager->clear_location_cache();
+		}
+	}
+
+	/**
+	 * Check whether saved conditions are the legacy generic single-listing set.
+	 *
+	 * @param mixed $conditions Raw _elementor_conditions meta value.
+	 * @return bool
+	 */
+	protected function should_normalize_directory_single_conditions( $conditions ): bool {
+		if ( empty( $conditions ) ) {
+			return true;
+		}
+
+		if ( ! is_array( $conditions ) || 1 !== count( $conditions ) ) {
+			return false;
+		}
+
+		return 'include/directorist_listing' === rtrim( (string) reset( $conditions ), '/' );
 	}
 
 	/**

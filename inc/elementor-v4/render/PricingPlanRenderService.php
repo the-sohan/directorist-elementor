@@ -581,7 +581,7 @@ class PricingPlanRenderService {
 			<ul>
 				<?php foreach ( $items as $item ) : ?>
 					<li class="<?php echo ! empty( $item['enabled'] ) ? 'is-available' : 'is-unavailable'; ?>">
-						<?php echo wp_kses_post( $this->feature_icon( (bool) $item['enabled'], ! empty( $item['enabled'] ) ? $available_icon : $unavailable_icon ) ); ?>
+						<?php echo $this->feature_icon( (bool) $item['enabled'], ! empty( $item['enabled'] ) ? $available_icon : $unavailable_icon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted Elementor icon output with internal SVG fallback. ?>
 						<span class="directorist-elementor-pricing-plan-features__text"><?php echo esc_html( (string) $item['label'] ); ?></span>
 					</li>
 				<?php endforeach; ?>
@@ -652,8 +652,11 @@ class PricingPlanRenderService {
 			echo '<span class="' . esc_attr( $wrapper_class ) . '" aria-hidden="true">';
 			\Elementor\Icons_Manager::render_icon( $icon, [ 'aria-hidden' => 'true' ] );
 			echo '</span>';
+			$html = (string) ob_get_clean();
 
-			return (string) ob_get_clean();
+			if ( '' !== trim( wp_strip_all_tags( $html ) ) || false !== strpos( $html, '<svg' ) || false !== strpos( $html, '<i ' ) ) {
+				return $html;
+			}
 		}
 
 		if ( function_exists( 'directorist_icon' ) ) {
@@ -666,8 +669,22 @@ class PricingPlanRenderService {
 		return sprintf(
 			'<span class="%1$s" aria-hidden="true">%2$s</span>',
 			esc_attr( $wrapper_class ),
-			$enabled ? '+' : '-'
+			$this->default_feature_icon_svg( $enabled )
 		);
+	}
+
+	/**
+	 * Build the internal fallback feature icon.
+	 *
+	 * @param bool $enabled Whether feature is enabled.
+	 * @return string
+	 */
+	protected function default_feature_icon_svg( bool $enabled ): string {
+		if ( $enabled ) {
+			return '<svg viewBox="0 0 16 16" focusable="false" aria-hidden="true"><path d="M6.2 11.3 2.9 8l1.1-1.1 2.2 2.2 5.8-5.8 1.1 1.1-6.9 6.9Z"/></svg>';
+		}
+
+		return '<svg viewBox="0 0 16 16" focusable="false" aria-hidden="true"><path d="m4.1 3 3.9 3.9L11.9 3 13 4.1 9.1 8l3.9 3.9-1.1 1.1L8 9.1 4.1 13 3 11.9 6.9 8 3 4.1 4.1 3Z"/></svg>';
 	}
 
 	/**

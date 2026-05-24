@@ -1,6 +1,6 @@
 <?php
 /**
- * Pricing plans composer widget.
+ * Pricing plans composer element.
  *
  * @package DirectoristElementor
  */
@@ -8,20 +8,21 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Pricing;
 
 use DirectoristElementor\ElementorV4\CategoryRegistrar;
+use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
 use DirectoristElementor\ElementorV4\Render\PricingPlanRenderService;
-use DirectoristElementor\ElementorV4\Widgets\Base\AbstractDirectoristNestedWidget;
 use Elementor\Controls_Manager;
 use Elementor\Group_Control_Background;
 use Elementor\Group_Control_Border;
 use Elementor\Group_Control_Box_Shadow;
 use Elementor\Group_Control_Typography;
+use Elementor\Includes\Elements\Container;
 use Elementor\Modules\NestedElements\Controls\Control_Nested_Repeater;
 use Elementor\Repeater;
 
-class PricingPlansWidget extends AbstractDirectoristNestedWidget {
+class PricingPlansWidget extends Container {
 
 	/**
 	 * Cached raw child payloads.
@@ -30,24 +31,36 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 	 */
 	protected $render_child_raw_elements = null;
 
-	public function get_name(): string {
+	public static function get_type() {
 		return 'directorist_pricing_plans';
 	}
 
-	public function get_title(): string {
+	public function get_name() {
+		return static::get_type();
+	}
+
+	public function get_title() {
 		return __( 'Pricing Plans', 'directorist-elementor' );
 	}
 
-	public function get_icon(): string {
+	public function get_icon() {
 		return 'directorist-eicon directorist-eicon--pricing';
 	}
 
 	public function get_keywords(): array {
-		return array_merge( parent::get_keywords(), [ 'pricing', 'plans', 'package', 'membership' ] );
+		return [ 'directorist', 'directory', 'listing', 'pricing', 'plans', 'package', 'membership' ];
 	}
 
-	protected function get_directorist_category_slug(): string {
-		return CategoryRegistrar::CATEGORY_PRICING_PLAN;
+	public function get_panel_presets() {
+		return [];
+	}
+
+	protected function is_dynamic_content(): bool {
+		return true;
+	}
+
+	public function has_widget_inner_wrapper(): bool {
+		return false;
 	}
 
 	protected function get_default_children_elements() {
@@ -93,18 +106,35 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 		return '.directorist-elementor-pricing-plans__card-canvas';
 	}
 
-	protected function get_initial_config(): array {
-		return array_merge(
-			parent::get_initial_config(),
+	protected function get_initial_config() {
+		$config           = parent::get_initial_config();
+		$default_children = $this->get_default_children_elements();
+
+		$config['show_in_panel'] = true;
+		$config['categories'] = [ CategoryRegistrar::CATEGORY_ARCHIVE ];
+		$config['title'] = $this->get_title();
+		$config['icon'] = 'directorist-eicon directorist-eicon--pricing';
+		$config['include_in_widgets_config'] = true;
+		$config['default_children'] = $default_children;
+		$config['defaults'] = array_merge(
+			is_array( $config['defaults'] ?? null ) ? $config['defaults'] : [],
 			[
-				'support_improved_repeaters'          => true,
-				'target_container'                    => [ '.directorist-elementor-pricing-plans__storage' ],
-				'node'                                => 'div',
-				'is_interlaced'                       => true,
-				'directorist_default_plan_elements'   => $this->get_default_pricing_field_elements(),
-				'directorist_pricing_plan_meta'       => $this->get_editor_plan_meta(),
+				'elements' => $default_children,
 			]
 		);
+		$config['support_improved_repeaters'] = true;
+		$config['target_container'] = [ '.directorist-elementor-pricing-plans__storage' ];
+		$config['node'] = 'div';
+		$config['is_interlaced'] = true;
+		$config['directorist_default_plan_elements'] = $this->get_default_pricing_field_elements();
+		$config['directorist_pricing_plan_meta'] = $this->get_editor_plan_meta();
+
+		return $config;
+	}
+
+	protected function register_controls() {
+		$this->register_widget_controls();
+		parent::register_controls();
 	}
 
 	protected function register_widget_controls(): void {
@@ -598,7 +628,7 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 	 *
 	 * @return void
 	 */
-	protected function render(): void {
+	protected function print_content() {
 		if ( ! PricingPlanRenderService::get_instance()->is_active() ) {
 			if ( $this->is_editor_context() ) {
 				echo wp_kses_post(
@@ -817,27 +847,14 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 			data-duration-tabs="{{ tabsEnabled ? 'enabled' : 'disabled' }}"
 			data-default-duration-key="{{ defaultDurationKey }}"
 		>
-			<# if ( tabsEnabled ) { #>
-				<div class="directorist-elementor-pricing-plans__tabs-wrap">
-					<div class="directorist-elementor-pricing-plans__duration-tabs" role="tablist">
-						<# _.each( tabOptions, function( option ) {
-							const isActive = option.key === defaultTabKey;
-						#>
-							<button
-								type="button"
-								class="directorist-elementor-pricing-plans__duration-tab<# if ( isActive ) { #> is-active<# } #>"
-								data-tab-key="{{ option.key }}"
-								data-duration-key="{{ 'duration' === tabType ? option.key : '' }}"
-								role="tab"
-								aria-selected="{{ isActive ? 'true' : 'false' }}"
-								tabindex="{{ isActive ? '0' : '-1' }}"
-							>{{{ option.label }}}</button>
-						<# } ); #>
-					</div>
+			<div class="directorist-elementor-pricing-plans__preview-surface">
+				<div class="directorist-elementor-placeholder directorist-elementor-pricing-plans__preview-loading">
+					<p class="directorist-elementor-placeholder__title"><?php echo esc_html__( 'Loading Preview', 'directorist-elementor' ); ?></p>
+					<p><?php echo esc_html__( 'Rendering the pricing plans preview from the current widget settings.', 'directorist-elementor' ); ?></p>
 				</div>
-			<# } #>
+			</div>
 
-			<div class="directorist-elementor-pricing-plans__grid directorist-elementor-pricing-plans__storage">
+			<div class="directorist-elementor-pricing-plans__grid directorist-elementor-pricing-plans__storage" aria-hidden="true">
 				<# if ( preparedPlans.length ) { #>
 					<# _.each( preparedPlans, function( item ) {
 						const itemTabKey = getItemTabKey( item );
@@ -1306,5 +1323,107 @@ class PricingPlansWidget extends AbstractDirectoristNestedWidget {
 		}
 
 		return $options;
+	}
+
+	/**
+	 * Check whether the current render runs inside the editor.
+	 *
+	 * @return bool
+	 */
+	protected function is_editor_context(): bool {
+		return EditorContext::get_instance()->is_editor_request();
+	}
+
+	/**
+	 * Format HTML attributes.
+	 *
+	 * @param array<string,mixed> $attributes Attributes.
+	 * @return string
+	 */
+	protected function format_html_attributes( array $attributes ): string {
+		$pairs = [];
+
+		foreach ( $attributes as $attribute_name => $attribute_value ) {
+			if ( null === $attribute_value || false === $attribute_value ) {
+				continue;
+			}
+
+			if ( is_array( $attribute_value ) ) {
+				$attribute_value = implode( ' ', array_filter( array_map( 'strval', $attribute_value ) ) );
+			}
+
+			$pairs[] = sprintf(
+				'%1$s="%2$s"',
+				esc_attr( $attribute_name ),
+				esc_attr( (string) $attribute_value )
+			);
+		}
+
+		return implode( ' ', $pairs );
+	}
+
+	/**
+	 * Render a standard placeholder block.
+	 *
+	 * @param string $title Placeholder title.
+	 * @param string $description Placeholder description.
+	 * @param string $meta Optional meta text.
+	 * @return string
+	 */
+	protected function render_placeholder( string $title, string $description, string $meta = '' ): string {
+		$meta_markup = '' !== $meta
+			? sprintf( '<p class="directorist-elementor-placeholder__meta">%s</p>', esc_html( $meta ) )
+			: '';
+
+		return sprintf(
+			'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">%1$s</p><p>%2$s</p>%3$s</div>',
+			esc_html( $title ),
+			esc_html( $description ),
+			$meta_markup
+		);
+	}
+
+	/**
+	 * Determine whether an element has real composition content.
+	 *
+	 * @param mixed $element Element instance.
+	 * @return bool
+	 */
+	protected function has_composition_content( $element ): bool {
+		if ( ! is_object( $element ) ) {
+			return false;
+		}
+
+		if ( ! $this->is_container_element( $element ) ) {
+			return true;
+		}
+
+		if ( ! method_exists( $element, 'get_children' ) ) {
+			return false;
+		}
+
+		foreach ( (array) $element->get_children() as $child ) {
+			if ( $this->has_composition_content( $child ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Check whether the supplied element is a container node.
+	 *
+	 * @param mixed $element Elementor element instance.
+	 * @return bool
+	 */
+	protected function is_container_element( $element ): bool {
+		if ( ! is_object( $element ) || ! method_exists( $element, 'get_data' ) ) {
+			return false;
+		}
+
+		$data = (array) $element->get_data();
+
+		return 'container' === (string) ( $data['elType'] ?? '' ) || static::get_type() === (string) ( $data['elType'] ?? '' );
 	}
 }

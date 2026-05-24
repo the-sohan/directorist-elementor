@@ -25,6 +25,7 @@ use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
 use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use DirectoristElementor\ElementorV4\Render\PricingPlanRenderService;
 use DirectoristElementor\ElementorV4\Render\TaxonomyCompositionRenderService;
+use DirectoristElementor\ElementorV4\ThemeBuilder\TemplateCacheController;
 use DirectoristElementor\ElementorV4\ThemeBuilder\ThemeBuilderSupport;
 use DirectoristElementor\Services\DirectoristDependencyService;
 use DirectoristElementor\Services\ExtensionStatusService;
@@ -87,6 +88,7 @@ class Bootstrap {
 		FrontendLoopController::get_instance();
 		FrontendTaxonomyController::get_instance();
 		ThemeBuilderSupport::get_instance();
+		TemplateCacheController::get_instance();
 		DirectoristBridge::get_instance();
 
 		$this->booted = true;

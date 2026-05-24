@@ -259,12 +259,10 @@ abstract class AbstractPricingPlanFieldWidget extends AbstractDirectoristWidget 
 			return;
 		}
 
-		echo wp_kses_post(
-			PricingPlanRenderService::get_instance()->render_field(
-				$this->get_pricing_plan_field_key(),
-				$plan_id,
-				$this->get_settings_for_display()
-			)
-		);
+		echo PricingPlanRenderService::get_instance()->render_field(
+			$this->get_pricing_plan_field_key(),
+			$plan_id,
+			$this->get_settings_for_display()
+		); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Render service escapes field data and may output trusted Elementor SVG icons.
 	}
 }

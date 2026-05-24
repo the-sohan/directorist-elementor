@@ -30,6 +30,7 @@ class EditorPreviewController {
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_single_map', [ $this, 'handle_single_map_preview' ] );
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_related_listings', [ $this, 'handle_related_listings_preview' ] );
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_taxonomy_archive', [ $this, 'handle_taxonomy_archive_preview' ] );
+		add_action( 'wp_ajax_directorist_elementor_v4_preview_pricing_plans', [ $this, 'handle_pricing_plans_preview' ] );
 	}
 
 	/**
@@ -214,6 +215,45 @@ class EditorPreviewController {
 				wp_send_json_error(
 					[
 						'message' => __( 'Unable to render the related listings preview.', 'directorist-elementor' ),
+					],
+					500
+				);
+			}
+
+			wp_send_json_success(
+				[
+					'html' => $html,
+				]
+			);
+		} finally {
+			EditorContext::get_instance()->set_forced_editor_request( false );
+			$this->end_editor_render_session( $session );
+		}
+	}
+
+	/**
+	 * Render a pricing plans widget preview from the live editor tree.
+	 *
+	 * @return void
+	 */
+	public function handle_pricing_plans_preview(): void {
+		$this->authorize_preview_request();
+
+		$payload        = $this->get_payload();
+		$widget_payload = is_array( $payload['widget'] ?? null ) ? (array) $payload['widget'] : [];
+		$session        = $this->begin_editor_render_session( absint( $payload['editor_post_id'] ?? 0 ) );
+
+		EditorContext::get_instance()->set_forced_editor_request( true );
+
+		try {
+			$html = 'directorist_pricing_plans' === (string) ( $widget_payload['elType'] ?? '' )
+				? ElementTreeRenderService::get_instance()->render_element( $widget_payload )
+				: ElementTreeRenderService::get_instance()->render_widget_content( $widget_payload );
+
+			if ( '' === $html ) {
+				wp_send_json_error(
+					[
+						'message' => __( 'Unable to render the pricing plans preview.', 'directorist-elementor' ),
 					],
 					500
 				);

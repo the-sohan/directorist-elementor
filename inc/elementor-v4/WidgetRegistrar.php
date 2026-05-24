@@ -58,7 +58,6 @@ use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanDurationWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanFeaturesWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanPriceWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanRecommendedBadgeWidget;
-use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlansWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTitleWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTrialNoteWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTypeBadgeWidget;
@@ -141,7 +140,6 @@ class WidgetRegistrar {
 			new ListingsHeaderWidget(),
 			new ListingsFiltersWidget(),
 			new ListingsPaginationWidget(),
-			new PricingPlansWidget(),
 			new PricingPlanTitleWidget(),
 			new PricingPlanDescriptionWidget(),
 			new PricingPlanPriceWidget(),

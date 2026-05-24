@@ -2,6 +2,7 @@
 	const HIDDEN_CLASS = 'directorist-elementor-panel-hidden';
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
+	const PRICING_PLANS_WIDGET = 'directorist_pricing_plans';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
 	const SINGLE_MAP_WIDGET = 'directorist_single_listing_map';
 	const ALL_CATEGORIES_WIDGET = 'directorist_all_categories';
@@ -10,11 +11,13 @@
 	const PAGINATION_WIDGET = 'directorist_listings_pagination';
 	const CATEGORY_OTHERS = 'directorist-others-fields';
 	const CATEGORY_PRESET = 'directorist-listing-card-preset-fields';
+	const CATEGORY_PRICING_PLAN = 'directorist-pricing-plan-fields';
 	const DIRECTORIST_CATEGORIES = [
 		'directorist-listings-archive',
 		CATEGORY_OTHERS,
 		CATEGORY_PRESET,
 		'directorist-listing-card-custom-fields',
+		CATEGORY_PRICING_PLAN,
 	];
 	const RULES = {
 		directorist_listing_card_template: {
@@ -39,6 +42,49 @@
 		},
 		directorist_all_listings: {
 			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		[ PRICING_PLANS_WIDGET ]: {
+			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_pricing_plan_title: {
+			ancestor: PRICING_PLANS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_pricing_plan_description: {
+			ancestor: PRICING_PLANS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_pricing_plan_price: {
+			ancestor: PRICING_PLANS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_pricing_plan_duration: {
+			ancestor: PRICING_PLANS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_pricing_plan_trial_note: {
+			ancestor: PRICING_PLANS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_pricing_plan_type_badge: {
+			ancestor: PRICING_PLANS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_pricing_plan_recommended_badge: {
+			ancestor: PRICING_PLANS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_pricing_plan_active_badge: {
+			ancestor: PRICING_PLANS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_pricing_plan_features: {
+			ancestor: PRICING_PLANS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_pricing_plan_action_button: {
+			ancestor: PRICING_PLANS_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
 		},
 		[ ALL_CATEGORIES_WIDGET ]: {
 			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ],
@@ -411,9 +457,14 @@
 
 		const panelView = window.elementor.getPanelView();
 
-		return panelView && 'function' === typeof panelView.getCurrentPageView
-			? panelView.getCurrentPageView()
-			: null;
+		try {
+			return panelView && 'function' === typeof panelView.getCurrentPageView
+				? panelView.getCurrentPageView()
+				: null;
+		} catch ( error ) {
+			void error;
+			return null;
+		}
 	}
 
 	function getCurrentDocumentType() {
@@ -617,6 +668,10 @@
 				matchesInsertionContext( selectedContainer, ALL_LOCATIONS_WIDGET );
 		}
 
+		if ( CATEGORY_PRICING_PLAN === categorySlug ) {
+			return matchesInsertionContext( selectedContainer, PRICING_PLANS_WIDGET );
+		}
+
 		return true;
 	}
 
@@ -633,26 +688,42 @@
 			return null;
 		}
 
-		const controlModel = pageView.collection.findWhere( { name: controlName } );
+		try {
+			const controlModel = pageView.collection.findWhere( { name: controlName } );
 
-		return controlModel ? pageView.children.findByModelCid( controlModel.cid ) : null;
+			return controlModel ? pageView.children.findByModelCid( controlModel.cid ) : null;
+		} catch ( error ) {
+			void error;
+			return null;
+		}
 	}
 
 	function setPanelControlVisibility( controlName, isVisible ) {
-		const controlView = getPanelControlView( controlName );
+		let controlView = null;
 
-		if ( ! controlView || ! controlView.$el || ! controlView.$el.length ) {
+		try {
+			controlView = getPanelControlView( controlName );
+		} catch ( error ) {
+			void error;
 			return;
 		}
 
-		const element = controlView.$el.get( 0 );
+		try {
+			if ( ! controlView || ! controlView.$el || ! controlView.$el.length ) {
+				return;
+			}
 
-		if ( element ) {
-			element.hidden = ! isVisible;
-			element.setAttribute( 'aria-hidden', isVisible ? 'false' : 'true' );
+			const element = controlView.$el.get( 0 );
+
+			if ( element ) {
+				element.hidden = ! isVisible;
+				element.setAttribute( 'aria-hidden', isVisible ? 'false' : 'true' );
+			}
+
+			controlView.$el.toggleClass( HIDDEN_CLASS, ! isVisible );
+		} catch ( error ) {
+			void error;
 		}
-
-		controlView.$el.toggleClass( HIDDEN_CLASS, ! isVisible );
 	}
 
 	function getSelectedPaginationMode( selectedContainer ) {

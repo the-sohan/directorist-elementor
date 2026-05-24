@@ -133,15 +133,21 @@ class SingleListing extends Single_Base {
 			return;
 		}
 
-		$conditions_manager->save_conditions(
-			$this->get_main_id(),
-			[
-				[
-					'include',
-					DirectoristListingCondition::NAME,
-				],
-			]
-		);
+		$condition = [
+			'include',
+			DirectoristListingCondition::NAME,
+		];
+
+		$sub_type = static::get_sub_type();
+
+		if ( '' !== $sub_type ) {
+			$condition = array_merge(
+				$condition,
+				array_values( array_filter( explode( '/', $sub_type ) ) )
+			);
+		}
+
+		$conditions_manager->save_conditions( $this->get_main_id(), [ $condition ] );
 	}
 
 	/**

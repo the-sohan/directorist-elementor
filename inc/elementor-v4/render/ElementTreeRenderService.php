@@ -76,7 +76,7 @@ class ElementTreeRenderService {
 	 */
 	public function normalize_element_data( array $element_data ): array {
 		$normalized = [
-			'id'       => sanitize_key( (string) ( $element_data['id'] ?? wp_generate_uuid4() ) ),
+			'id'       => $this->normalize_element_id( $element_data['id'] ?? wp_generate_uuid4() ),
 			'elType'   => sanitize_key( (string) ( $element_data['elType'] ?? 'widget' ) ),
 			'settings' => $this->normalize_value( $element_data['settings'] ?? [] ),
 			'elements' => [],
@@ -96,6 +96,18 @@ class ElementTreeRenderService {
 		}
 
 		return $normalized;
+	}
+
+	/**
+	 * Normalize an Elementor element id without changing its case.
+	 *
+	 * @param mixed $id Raw id.
+	 * @return string
+	 */
+	protected function normalize_element_id( $id ): string {
+		$normalized = preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $id );
+
+		return '' !== (string) $normalized ? (string) $normalized : wp_generate_uuid4();
 	}
 
 	/**

@@ -13,7 +13,7 @@
 		'directorist_listings_filters',
 		'directorist_listings_pagination',
 	];
-	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET, PRICING_PLANS_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ];
+	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ];
 
 	let elementTypesRegistered = false;
 	let panelPatchApplied = false;
@@ -361,6 +361,43 @@
 		return childView && typeof childView.getContainer === 'function'
 			? normalizeContainer( childView.getContainer() )
 			: null;
+	}
+
+	function getChildContainers( container ) {
+		container = normalizeContainer( container );
+
+		if (
+			! container ||
+			! container.model ||
+			'function' !== typeof container.model.get
+		) {
+			return [];
+		}
+
+		const elements = container.model.get( 'elements' );
+		const childContainers = [];
+
+		if ( ! elements || 'function' !== typeof elements.forEach ) {
+			return childContainers;
+		}
+
+		elements.forEach( function( childModel ) {
+			if (
+				! childModel ||
+				! window.elementor ||
+				'function' !== typeof window.elementor.getContainer
+			) {
+				return;
+			}
+
+			const childContainer = window.elementor.getContainer( childModel.get( 'id' ) );
+
+			if ( childContainer ) {
+				childContainers.push( normalizeContainer( childContainer ) );
+			}
+		} );
+
+		return childContainers;
 	}
 
 	function getContainerSettings( container ) {
@@ -1556,6 +1593,220 @@
 		syncPricingPlanChildPreviewSettingsForIndex( container, planIndex );
 	}
 
+	function getPricingPlanContainerPlanId( planContainer ) {
+		let planId = '0';
+
+		if ( ! planContainer ) {
+			return planId;
+		}
+
+		walkDescendantContainers( planContainer, function( childContainer ) {
+			if ( '0' !== planId || ! isPricingPlanFieldWidget( getContainerType( childContainer ) ) ) {
+				return;
+			}
+
+			const childSettings = getContainerSettings( childContainer );
+			planId = String( getSettingValue( childSettings, 'preview_plan_id', '0' ) || '0' );
+		} );
+
+		return planId;
+	}
+
+	function buildElementModelWithIds( element ) {
+		const nextElement = $.extend( true, {}, element || {} );
+
+		if ( ! nextElement.id && window.elementorCommon && window.elementorCommon.helpers ) {
+			nextElement.id = window.elementorCommon.helpers.getUniqueId();
+		}
+
+		nextElement.elements = Array.isArray( nextElement.elements )
+			? nextElement.elements.map( buildElementModelWithIds )
+			: [];
+
+		return nextElement;
+	}
+
+	function buildPricingPlanContainerModel( plan, index ) {
+		const planId = String( plan && plan.plan_id ? plan.plan_id : '0' );
+		const title = getPricingPlanLabel( plan, Number.isInteger( index ) ? index : 0 );
+		const elements = getPricingPlanDefaultElements().map( function( element ) {
+			const nextElement = buildElementModelWithIds( element );
+
+			nextElement.settings = $.extend( true, {}, nextElement.settings || {}, {
+				preview_plan_id: planId,
+			} );
+
+			return nextElement;
+		} );
+
+		return {
+			elType: 'container',
+			isInner: true,
+			settings: {
+				_title: title,
+			},
+			elements,
+		};
+	}
+
+	function getDesiredPricingPlans( plans ) {
+		const seen = {};
+
+		return plans.filter( function( plan ) {
+			const planId = String( plan && plan.plan_id ? plan.plan_id : '0' );
+
+			if ( '0' === planId || seen[ planId ] ) {
+				return false;
+			}
+
+			seen[ planId ] = true;
+
+			return true;
+		} );
+	}
+
+	function getPricingPlanLabel( plan, index ) {
+		const fallback = `Pricing Plan ${ index + 1 }`;
+		const label = String( plan && plan.label ? plan.label : '' ).trim();
+
+		return label || fallback;
+	}
+
+	function updatePricingPlanContainerForPlan( planContainer, plan, index ) {
+		if ( ! planContainer ) {
+			return;
+		}
+
+		const title = getPricingPlanLabel( plan, index );
+		const settings = getContainerSettings( planContainer );
+
+		if ( settings && String( getSettingValue( settings, '_title', '' ) || '' ) === title ) {
+			return;
+		}
+
+		if (
+			window.$e &&
+			'function' === typeof window.$e.run
+		) {
+			window.$e.run( 'document/elements/settings', {
+				container: planContainer,
+				settings: {
+					_title: title,
+				},
+			} );
+		}
+	}
+
+	function movePricingPlanContainer( parentContainer, childContainer, targetIndex ) {
+		if (
+			! parentContainer ||
+			! childContainer ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return null;
+		}
+
+		return window.$e.run( 'document/elements/move', {
+			container: childContainer,
+			target: parentContainer,
+			options: {
+				at: targetIndex,
+				edit: false,
+			},
+		} );
+	}
+
+	function deletePricingPlanContainer( childContainer ) {
+		if (
+			! childContainer ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return;
+		}
+
+		window.$e.run( 'document/elements/delete', {
+			container: childContainer,
+			force: true,
+		} );
+	}
+
+	function syncPricingPlanContainers( container ) {
+		if (
+			PRICING_PLANS_WIDGET !== getContainerType( container ) ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return;
+		}
+
+		const settings = getContainerSettings( container );
+		const plans = getDesiredPricingPlans( normalizeRepeaterItems( getSettingValue( settings, 'plans', [] ) ) );
+		const lockKey = `pricing-plans:${ container.id || ( container.model ? container.model.cid : '' ) }`;
+
+		if ( ! lockKey || branchSyncLocks.has( lockKey ) ) {
+			return;
+		}
+
+		branchSyncLocks.add( lockKey );
+
+		try {
+			plans.forEach( function( plan, index ) {
+				const planId = String( plan && plan.plan_id ? plan.plan_id : '0' );
+				const childContainers = getChildContainers( container );
+				let planContainer = childContainers[ index ] || null;
+
+				if ( planContainer && planId === getPricingPlanContainerPlanId( planContainer ) ) {
+					updatePricingPlanContainerForPlan( planContainer, plan, index );
+					syncPricingPlanChildPreviewSettingsForIndex( container, index );
+					return;
+				}
+
+				const reusableIndex = childContainers.findIndex( function( childContainer, childIndex ) {
+					return childIndex > index && planId === getPricingPlanContainerPlanId( childContainer );
+				} );
+
+				if ( -1 !== reusableIndex ) {
+					planContainer = movePricingPlanContainer( container, childContainers[ reusableIndex ], index ) || getChildContainerAtIndex( container, index );
+					updatePricingPlanContainerForPlan( planContainer, plan, index );
+					syncPricingPlanChildPreviewSettingsForIndex( container, index );
+					return;
+				}
+
+				const remainingPlanIds = plans.slice( index + 1 ).map( function( remainingPlan ) {
+					return String( remainingPlan && remainingPlan.plan_id ? remainingPlan.plan_id : '0' );
+				} );
+				const currentPlanId = planContainer ? getPricingPlanContainerPlanId( planContainer ) : '0';
+
+				if ( planContainer && -1 === remainingPlanIds.indexOf( currentPlanId ) ) {
+					updatePricingPlanContainerForPlan( planContainer, plan, index );
+					syncPricingPlanChildPreviewSettingsForIndex( container, index );
+					return;
+				}
+
+				window.$e.run( 'document/elements/create', {
+					container: container,
+					model: buildPricingPlanContainerModel( plan, index ),
+					options: {
+						edit: false,
+						at: index,
+					},
+				} );
+
+				seedPricingPlanDefaultsWhenReady( container, index );
+			} );
+
+			const currentChildren = getChildContainers( container );
+
+			for ( let index = currentChildren.length - 1; index >= plans.length; index-- ) {
+				deletePricingPlanContainer( currentChildren[ index ] );
+			}
+		} finally {
+			branchSyncLocks.delete( lockKey );
+		}
+	}
+
 	function isPricingPlanFieldWidget( widgetType ) {
 		return 'string' === typeof widgetType && 0 === widgetType.indexOf( 'directorist_pricing_plan_' );
 	}
@@ -1566,7 +1817,7 @@
 		}
 
 		const settings = getContainerSettings( container );
-		const plans = normalizeRepeaterItems( getSettingValue( settings, 'plans', [] ) );
+		const plans = getDesiredPricingPlans( normalizeRepeaterItems( getSettingValue( settings, 'plans', [] ) ) );
 		const plan = plans[ planIndex ] || null;
 		const planId = plan ? String( plan.plan_id || '0' ) : '0';
 
@@ -1598,7 +1849,7 @@
 
 			const childSettings = getContainerSettings( childContainer );
 
-			if ( ! childSettings || 'function' !== typeof childSettings.setExternalChange ) {
+			if ( ! childSettings ) {
 				return;
 			}
 
@@ -1615,6 +1866,10 @@
 							preview_plan_id: planId,
 						},
 					} );
+					return;
+				}
+
+				if ( 'function' !== typeof childSettings.setExternalChange ) {
 					return;
 				}
 
@@ -1643,7 +1898,7 @@
 		}
 
 		const settings = getContainerSettings( container );
-		const plans = normalizeRepeaterItems( getSettingValue( settings, 'plans', [] ) );
+		const plans = getDesiredPricingPlans( normalizeRepeaterItems( getSettingValue( settings, 'plans', [] ) ) );
 
 		plans.forEach( function( _plan, index ) {
 			syncPricingPlanChildPreviewSettingsForIndex( container, index );
@@ -1655,8 +1910,10 @@
 			return;
 		}
 
+		syncPricingPlanContainers( container );
+
 		const settings = getContainerSettings( container );
-		const plans = normalizeRepeaterItems( getSettingValue( settings, 'plans', [] ) );
+		const plans = getDesiredPricingPlans( normalizeRepeaterItems( getSettingValue( settings, 'plans', [] ) ) );
 
 		plans.forEach( function( _plan, index ) {
 			seedPricingPlanDefaultsWhenReady( container, index );
@@ -1674,7 +1931,7 @@
 		const root = view && view.$el
 			? view.$el.find( '.directorist-elementor-pricing-plans' ).get( 0 )
 			: null;
-		const grid = root ? root.querySelector( '.directorist-elementor-pricing-plans__grid' ) : null;
+		const grid = root ? root.querySelector( '.directorist-elementor-pricing-plans__storage' ) : null;
 
 		if ( ! grid ) {
 			return;
@@ -1705,6 +1962,12 @@
 		window.requestAnimationFrame( function() {
 			syncPricingPlanEditorLayout( container );
 		} );
+
+		queuePreviewRequest(
+			`pricing:${ container.id || '' }`,
+			() => requestPricingPlansPreview( container ),
+			120
+		);
 	}
 
 	function syncCardTemplateBranches( container ) {
@@ -2075,6 +2338,94 @@
 		view.__directoristDescendantBindings = bindings;
 	}
 
+	function bindPricingPlanDescendantBindings( view ) {
+		if ( ! view || ! view.model || 'function' !== typeof view.listenTo ) {
+			return;
+		}
+
+		clearCardTemplateDescendantBindings( view );
+
+		const bindings = [];
+		const registerBinding = function( target, eventName, handler ) {
+			if ( ! target || ! eventName || 'function' !== typeof handler ) {
+				return;
+			}
+
+			view.listenTo( target, eventName, handler );
+			bindings.push( {
+				target: target,
+				event: eventName,
+				handler: handler,
+			} );
+		};
+
+		walkElementModels( view.model, function( elementModel, depth ) {
+			if ( depth <= 0 || ! elementModel || 'function' !== typeof elementModel.get ) {
+				return;
+			}
+
+			const settings = elementModel.get( 'settings' );
+			const elements = elementModel.get( 'elements' );
+
+			if ( settings ) {
+				registerBinding(
+					settings,
+					'change',
+					view.onDirectoristPricingPlansDescendantSettingsChange
+				);
+			}
+
+			if ( elements ) {
+				registerBinding(
+					elements,
+					'add remove sort reset update',
+					view.onDirectoristPricingPlansDescendantStructureChange
+				);
+			}
+		} );
+
+		view.__directoristDescendantBindings = bindings;
+	}
+
+	function bindPricingPlansRepeaterBindings( view ) {
+		if (
+			! view ||
+			! view.model ||
+			'function' !== typeof view.listenTo ||
+			'function' !== typeof view.stopListening
+		) {
+			return;
+		}
+
+		const settings = view.model.get( 'settings' );
+		const plans = settings && 'function' === typeof settings.get
+			? settings.get( 'plans' )
+			: null;
+
+		if ( view.__directoristPricingPlansRepeater === plans ) {
+			return;
+		}
+
+		if ( view.__directoristPricingPlansRepeater ) {
+			view.stopListening(
+				view.__directoristPricingPlansRepeater,
+				'add remove sort reset update change',
+				view.onDirectoristPricingPlansStateChange
+			);
+		}
+
+		view.__directoristPricingPlansRepeater = null;
+
+		if ( plans && 'function' === typeof plans.on ) {
+			view.listenTo(
+				plans,
+				'add remove sort reset update change',
+				view.onDirectoristPricingPlansStateChange
+			);
+			view.__directoristPricingPlansRepeater = plans;
+		}
+	}
+
 	function syncCardTemplateNavigatorState( container ) {
 		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) || ! container.model ) {
 			return;
@@ -2258,6 +2609,46 @@
 				.attr( 'data-direl-preview-state', 'error' )
 				.html(
 					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The active card preview could not be rendered for the current loop scope.</p></div>'
+				);
+		} );
+	}
+
+	function requestPricingPlansPreview( container ) {
+		if ( PRICING_PLANS_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const $previewSurface = view && view.$el
+			? view.$el.find( '.directorist-elementor-pricing-plans__preview-surface' ).first()
+			: $();
+
+		if ( ! view || ! view.$el || ! $previewSurface.length || ! container || ! container.model ) {
+			return;
+		}
+
+		$previewSurface.attr( 'data-direl-preview-state', 'loading' );
+
+		sendPreviewRequest(
+			`pricing:${ container.id || '' }`,
+			getPreviewConfig().actions.pricingPlans,
+			{
+				widget: serializeElementModel( container.model ),
+			}
+		).done( function( response ) {
+			if ( ! response || ! response.success || ! response.data || ! view.$el ) {
+				return;
+			}
+
+			$previewSurface
+				.attr( 'data-direl-preview-state', 'ready' )
+				.html( response.data.html || '' );
+			syncEditorDeviceModeForContainer( container );
+		} ).fail( function() {
+			$previewSurface
+				.attr( 'data-direl-preview-state', 'error' )
+				.html(
+					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The pricing plans preview could not be rendered from the current widget settings.</p></div>'
 				);
 		} );
 	}
@@ -3159,7 +3550,7 @@
 
 	function getProxySelector( widgetType ) {
 		if ( PRICING_PLANS_WIDGET === widgetType ) {
-			return '.directorist-elementor-pricing-plans, .directorist-elementor-pricing-plans__tabs-wrap, .directorist-elementor-pricing-plans__grid, .directorist-elementor-pricing-plans__card, .directorist-elementor-pricing-plans__card-inner';
+			return '.directorist-elementor-pricing-plans, .directorist-elementor-pricing-plans__preview-surface, .directorist-elementor-pricing-plans__tabs-wrap, .directorist-elementor-pricing-plans__grid, .directorist-elementor-pricing-plans__card, .directorist-elementor-pricing-plans__card-inner';
 		}
 
 		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
@@ -3522,12 +3913,29 @@
 	}
 
 	function createPricingPlansViewClass( BaseView ) {
+		if ( viewCache[ `pricing:${ PRICING_PLANS_WIDGET }` ] ) {
+			return viewCache[ `pricing:${ PRICING_PLANS_WIDGET }` ];
+		}
+
 		const selector = getProxySelector( PRICING_PLANS_WIDGET );
 
-		return BaseView.extend( {
+		viewCache[ `pricing:${ PRICING_PLANS_WIDGET }` ] = BaseView.extend( {
+			getTemplate: function() {
+				return Marionette.TemplateCache.get( `#tmpl-elementor-${ PRICING_PLANS_WIDGET }-content` );
+			},
+
 			initialize: function() {
 				if ( 'function' === typeof BaseView.prototype.initialize ) {
 					BaseView.prototype.initialize.apply( this, arguments );
+				}
+
+				if (
+					this.model &&
+					'function' === typeof this.model.get &&
+					this.model.get( 'editSettings' ) &&
+					'function' === typeof this.model.get( 'editSettings' ).set
+				) {
+					this.model.get( 'editSettings' ).set( 'defaultEditRoute', 'content' );
 				}
 
 				const settings = this.model.get( 'settings' );
@@ -3548,10 +3956,52 @@
 						this.onDirectoristPricingPlansStateChange
 					);
 				}
+
+				bindPricingPlansRepeaterBindings( this );
+				bindPricingPlanDescendantBindings( this );
 			},
 
-			getTemplateType: function() {
-				return 'js';
+			getChildViewContainer: function() {
+				const selector = this.isBoxedWidth()
+					? '> .e-con-inner > .directorist-elementor-pricing-plans > .directorist-elementor-pricing-plans__storage'
+					: '> .directorist-elementor-pricing-plans > .directorist-elementor-pricing-plans__storage';
+
+				const $container = this.$el.find( selector );
+
+				return $container.length
+					? $container
+					: this.$el.find( '.directorist-elementor-pricing-plans__storage' ).first();
+			},
+
+			getCorrectContainerElement: function() {
+				return this.getChildViewContainer();
+			},
+
+			getDroppableOptions: function() {
+				const options =
+					'function' === typeof BaseView.prototype.getDroppableOptions
+						? BaseView.prototype.getDroppableOptions.apply( this, arguments )
+						: {};
+
+				options.items = '> .elementor-element, > .elementor-empty-view .elementor-first-add';
+
+				return options;
+			},
+
+			droppableDestroy: function() {
+				const $container = this.getCorrectContainerElement();
+
+				if ( $container && $container.length ) {
+					$container.html5Droppable( 'destroy' );
+				}
+			},
+
+			droppableInitialize: function() {
+				const $container = this.getCorrectContainerElement();
+
+				if ( $container && $container.length ) {
+					$container.html5Droppable( this.getDroppableOptions() );
+				}
 			},
 
 			events: function() {
@@ -3571,12 +4021,41 @@
 				const root = view && view.$el
 					? view.$el.find( '.directorist-elementor-pricing-plans' ).get( 0 )
 					: null;
-				const card = event.target.closest( '.directorist-elementor-pricing-plans__card' );
+				const clickedElement = event.target && 'function' === typeof event.target.closest
+					? event.target
+					: null;
+				const tabButton = clickedElement
+					? clickedElement.closest( '.directorist-elementor-pricing-plans__duration-tab' )
+					: null;
+				const elementTarget = clickedElement
+					? clickedElement.closest( '.elementor-element[data-id]' )
+					: null;
+				const card = clickedElement
+					? clickedElement.closest( '.directorist-elementor-pricing-plans__card' )
+					: null;
+				const previewSurface = root
+					? root.querySelector( '.directorist-elementor-pricing-plans__preview-surface' )
+					: null;
 
-				if ( root && card && root.contains( card ) ) {
-					const cards = Array.prototype.slice.call( root.querySelectorAll( '.directorist-elementor-pricing-plans__card' ) );
-					const index = cards.indexOf( card );
-					const childContainer = -1 !== index ? getChildContainerAtIndex( container, index ) : null;
+				if ( tabButton ) {
+					selectContainer( container );
+					return;
+				}
+
+				if ( previewSurface && clickedElement && previewSurface.contains( clickedElement ) && elementTarget && previewSurface.contains( elementTarget ) ) {
+					const targetContainer = getContainerByModelId( elementTarget.getAttribute( 'data-id' ) || '' );
+
+					if ( targetContainer && targetContainer !== container ) {
+						event.preventDefault();
+						event.stopPropagation();
+						selectContainer( targetContainer );
+						return;
+					}
+				}
+
+				if ( previewSurface && clickedElement && previewSurface.contains( clickedElement ) && card && previewSurface.contains( card ) ) {
+					const rawIndex = Number.parseInt( card.getAttribute( 'data-direl-plan-index' ) || '-1', 10 );
+					const childContainer = rawIndex >= 0 ? getChildContainerAtIndex( container, rawIndex ) : null;
 
 					if ( childContainer ) {
 						event.preventDefault();
@@ -3591,20 +4070,34 @@
 				selectContainer( container );
 			},
 
-			onDirectoristPricingPlansStateChange: function() {
-				refreshPricingPlanEditorState( this.getContainer() );
-			},
-
-			renderHTML: function() {
-				const templateType = this.getTemplateType();
-				const editModel = this.getEditModel();
-
-				if ( 'js' === templateType ) {
-					editModel.setHtmlCache();
-					this.render();
-					refreshPricingPlanEditorState( this.getContainer() );
+			scheduleDirectoristPricingPlansRefresh: function() {
+				if ( this.__directoristPricingPlansRefreshFrame ) {
 					return;
 				}
+
+				this.__directoristPricingPlansRefreshFrame = window.requestAnimationFrame( () => {
+					this.__directoristPricingPlansRefreshFrame = null;
+					refreshPricingPlanEditorState( this.getContainer() );
+				} );
+			},
+
+			onDirectoristPricingPlansStateChange: function() {
+				bindPricingPlansRepeaterBindings( this );
+				bindPricingPlanDescendantBindings( this );
+				this.scheduleDirectoristPricingPlansRefresh();
+			},
+
+			onDirectoristPricingPlansDescendantSettingsChange: function() {
+				queuePreviewRequest(
+					`pricing:${ this.getContainer().id || '' }`,
+					() => requestPricingPlansPreview( this.getContainer() ),
+					60
+				);
+			},
+
+			onDirectoristPricingPlansDescendantStructureChange: function() {
+				bindPricingPlanDescendantBindings( this );
+				this.scheduleDirectoristPricingPlansRefresh();
 			},
 
 			onRender: function() {
@@ -3612,9 +4105,35 @@
 					BaseView.prototype.onRender.apply( this, arguments );
 				}
 
-				refreshPricingPlanEditorState( this.getContainer() );
+				bindPricingPlanDescendantBindings( this );
+				this.scheduleDirectoristPricingPlansRefresh();
+			},
+
+			renderOnChange: function() {
+				if ( 'function' === typeof BaseView.prototype.renderOnChange ) {
+					BaseView.prototype.renderOnChange.apply( this, arguments );
+				}
+
+				bindPricingPlanDescendantBindings( this );
+				this.scheduleDirectoristPricingPlansRefresh();
+			},
+
+			onBeforeDestroy: function() {
+				if ( this.__directoristPricingPlansRefreshFrame ) {
+					window.cancelAnimationFrame( this.__directoristPricingPlansRefreshFrame );
+					this.__directoristPricingPlansRefreshFrame = null;
+				}
+
+				clearCardTemplateDescendantBindings( this );
+				this.__directoristPricingPlansRepeater = null;
+
+				if ( 'function' === typeof BaseView.prototype.onBeforeDestroy ) {
+					BaseView.prototype.onBeforeDestroy.apply( this, arguments );
+				}
 			},
 		} );
+
+		return viewCache[ `pricing:${ PRICING_PLANS_WIDGET }` ];
 	}
 
 	function createRelatedListingsViewClass( BaseView ) {
@@ -4134,6 +4653,108 @@
 		return viewCache[ `type:${ LOOP_WIDGET }` ];
 	}
 
+	function createPricingPlansElementTypeClass( BaseTypeInstance ) {
+		if ( viewCache[ `type:${ PRICING_PLANS_WIDGET }` ] ) {
+			return viewCache[ `type:${ PRICING_PLANS_WIDGET }` ];
+		}
+
+		const BaseConstructor = BaseTypeInstance.constructor;
+		const BaseView = BaseTypeInstance.getView();
+		const BaseModel = BaseTypeInstance.getModel();
+		const PricingPlansView = createPricingPlansViewClass( BaseView );
+		const PricingPlansModel = BaseModel.extend( {
+			defaults: function() {
+				const parentDefaults =
+					'function' === typeof BaseModel.prototype.defaults
+						? BaseModel.prototype.defaults()
+						: ( BaseModel.prototype.defaults || {} );
+
+				return $.extend( true, {}, parentDefaults, {
+					defaultEditSettings: $.extend(
+						true,
+						{},
+						parentDefaults.defaultEditSettings || {},
+						{
+							defaultEditRoute: 'content',
+						}
+					),
+				} );
+			},
+
+			initialize: function() {
+				const elements = this.get( 'elements' ) || [];
+
+				this.config = getElementTypeConfig( PRICING_PLANS_WIDGET );
+				this.set( 'supportRepeaterChildren', true );
+
+				if ( 0 === elements.length && isElementCreateTrace() ) {
+					this.onElementCreate();
+				}
+
+				if ( 'function' === typeof BaseModel.prototype.initialize ) {
+					BaseModel.prototype.initialize.apply( this, arguments );
+				}
+			},
+
+			getDefaultChildren: function() {
+				const config = this.config || getElementTypeConfig( PRICING_PLANS_WIDGET );
+				const defaultChildren =
+					config.default_children ||
+					( config.defaults && config.defaults.elements ) ||
+					[];
+
+				return cloneDefaultChildren( defaultChildren );
+			},
+
+			onElementCreate: function() {
+				this.set(
+					'elements',
+					this.getDefaultChildren().map( ( element ) => this.buildElement( element ) )
+				);
+			},
+
+			buildElement: function( element ) {
+				const childElements = Array.isArray( element.elements )
+					? element.elements.map( ( child ) => this.buildElement( child ) )
+					: [];
+
+				return {
+					elType: element.elType,
+					widgetType: element.widgetType,
+					id: elementorCommon.helpers.getUniqueId(),
+					settings: $.extend( true, {}, element.settings || {} ),
+					elements: childElements,
+					isInner: !! element.isInner,
+					isLocked: !! element.isLocked,
+					editor_settings: $.extend( true, {}, element.editor_settings || {} ),
+				};
+			},
+		} );
+
+		viewCache[ PRICING_PLANS_WIDGET ] = PricingPlansView;
+		viewCache[ `type:${ PRICING_PLANS_WIDGET }` ] = class DirectoristPricingPlansElementType extends BaseConstructor {
+			getType() {
+				return PRICING_PLANS_WIDGET;
+			}
+
+			getView() {
+				return PricingPlansView;
+			}
+
+			getEmptyView() {
+				return 'function' === typeof BaseTypeInstance.getEmptyView
+					? BaseTypeInstance.getEmptyView()
+					: PricingPlansView;
+			}
+
+			getModel() {
+				return PricingPlansModel;
+			}
+		};
+
+		return viewCache[ `type:${ PRICING_PLANS_WIDGET }` ];
+	}
+
 	function getNestedElementTypeBase() {
 		if (
 			! window.elementor ||
@@ -4177,9 +4798,7 @@
 		const SafeModel = getSafeNestedModelClass( nestedRepeater, widgetType );
 		let NestedView = createNestedViewClass( nestedRepeater.NestedViewBase );
 
-		if ( PRICING_PLANS_WIDGET === widgetType ) {
-			NestedView = createPricingPlansViewClass( nestedRepeater.NestedViewBase );
-		} else if ( RELATED_LISTINGS_WIDGET === widgetType ) {
+		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
 			NestedView = createRelatedListingsViewClass( nestedRepeater.NestedViewBase );
 		} else if ( isTaxonomyCompositionWidget( widgetType ) ) {
 			NestedView = createTaxonomyCompositionViewClass( nestedRepeater.NestedViewBase, widgetType );
@@ -4239,6 +4858,32 @@
 		return true;
 	}
 
+	function registerPricingPlansElementType() {
+		if ( registeredElementTypes[ PRICING_PLANS_WIDGET ] ) {
+			return true;
+		}
+
+		const BaseTypeInstance = getContainerElementTypeBase();
+
+		if (
+			! BaseTypeInstance ||
+			! window.elementor ||
+			! window.elementor.elementsManager ||
+			typeof window.elementor.elementsManager.registerElementType !== 'function'
+		) {
+			return false;
+		}
+
+		const ElementTypeClass = createPricingPlansElementTypeClass( BaseTypeInstance );
+
+		window.elementor.elementsManager.registerElementType(
+			new ElementTypeClass()
+		);
+		registeredElementTypes[ PRICING_PLANS_WIDGET ] = true;
+
+		return true;
+	}
+
 	function registerNestedElementTypes() {
 		const nestedRepeater = getNestedRepeaterExports();
 		const BaseType = getNestedElementTypeBase();
@@ -4277,11 +4922,12 @@
 
 	function ensureNestedCompositionSupport() {
 		const loopTypeReady = registerLoopElementType();
+		const pricingPlansTypeReady = registerPricingPlansElementType();
 		const nestedTypesReady = registerNestedElementTypes();
 		const panelReady = patchPanelElementAddToPage();
 		const navigatorReady = initNavigatorObserver();
 
-		elementTypesRegistered = loopTypeReady && nestedTypesReady;
+		elementTypesRegistered = loopTypeReady && pricingPlansTypeReady && nestedTypesReady;
 
 		if ( elementTypesRegistered && panelReady && navigatorReady ) {
 			return;

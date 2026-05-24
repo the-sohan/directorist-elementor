@@ -280,6 +280,7 @@ class AssetManager {
 				'.directorist-gbi-related-display-slider .directorist-elementor-related-listings__preview-items{display:none}',
 				'.directorist-gbi-related-display-pagination .directorist-elementor-related-listings__preview-items{display:none}',
 				'.directorist-elementor-pricing-plans{--direl-pricing-plans-columns:3;--direl-pricing-plans-gap:30px;display:block;min-width:0;max-width:100%;box-sizing:border-box}',
+				'.directorist-elementor-pricing-plans__preview-surface{min-width:0}',
 				'.directorist-elementor-pricing-plans__tabs-wrap{display:flex;justify-content:center;margin-bottom:28px}',
 				'.directorist-elementor-pricing-plans__duration-tabs{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;padding:4px;border:1px solid #eaecf0;border-radius:999px;background:#f2f4f7}',
 				'.directorist-elementor-pricing-plans__duration-tab{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:8px 18px;border:1px solid transparent;border-radius:999px;background:transparent;color:#475467;font-size:14px;font-weight:600;line-height:1.4;cursor:pointer;transition:background-color .18s,color .16s,border-color .18s,box-shadow .24s}',
