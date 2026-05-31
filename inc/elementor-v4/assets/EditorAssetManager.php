@@ -133,6 +133,7 @@ class EditorAssetManager {
 					'relatedListings' => 'directorist_elementor_v4_preview_related_listings',
 					'taxonomyArchive' => 'directorist_elementor_v4_preview_taxonomy_archive',
 					'pricingPlans'    => 'directorist_elementor_v4_preview_pricing_plans',
+					'authorProfile'   => 'directorist_elementor_v4_preview_author_profile',
 				],
 			],
 		];

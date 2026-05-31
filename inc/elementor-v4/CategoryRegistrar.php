@@ -38,6 +38,11 @@ class CategoryRegistrar {
 	public const CATEGORY_PRICING_PLAN = 'directorist-pricing-plan-fields';
 
 	/**
+	 * Directorist author profile widget category slug.
+	 */
+	public const CATEGORY_AUTHOR = 'directorist-author-fields';
+
+	/**
 	 * Ordered category definitions matching Gutenberg.
 	 *
 	 * @var array<int,array{slug:string,title:string,icon:string}>
@@ -67,6 +72,11 @@ class CategoryRegistrar {
 			'slug'  => self::CATEGORY_PRICING_PLAN,
 			'title' => 'Directorist Pricing Plan Fields',
 			'icon'  => 'fa fa-dollar-sign',
+		],
+		[
+			'slug'  => self::CATEGORY_AUTHOR,
+			'title' => 'Directorist Author Fields',
+			'icon'  => 'fa fa-user',
 		],
 	];
 

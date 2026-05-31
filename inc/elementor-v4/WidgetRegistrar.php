@@ -11,6 +11,19 @@ use DirectoristElementor\ElementorV4\Widgets\Extensions\SocialFieldsWidget;
 use DirectoristElementor\ElementorV4\Widgets\Archive\AllCategoriesWidget;
 use DirectoristElementor\ElementorV4\Widgets\Archive\AllListingsWidget;
 use DirectoristElementor\ElementorV4\Widgets\Archive\AllLocationsWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileAvatarWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileBioWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileButtonWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileContactAddressWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileContactEmailWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileContactPhoneWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileContactWebsiteWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileListingCountWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileMembershipWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileMessageButtonWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileNameWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileRatingWidget;
+use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileSocialLinksWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomCheckboxWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomColorWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomDateWidget;
@@ -150,6 +163,19 @@ class WidgetRegistrar {
 			new PricingPlanActiveBadgeWidget(),
 			new PricingPlanFeaturesWidget(),
 			new PricingPlanActionButtonWidget(),
+			new AuthorProfileAvatarWidget(),
+			new AuthorProfileNameWidget(),
+			new AuthorProfileMembershipWidget(),
+			new AuthorProfileRatingWidget(),
+			new AuthorProfileListingCountWidget(),
+			new AuthorProfileBioWidget(),
+			new AuthorProfileContactAddressWidget(),
+			new AuthorProfileContactPhoneWidget(),
+			new AuthorProfileContactEmailWidget(),
+			new AuthorProfileContactWebsiteWidget(),
+			new AuthorProfileSocialLinksWidget(),
+			new AuthorProfileButtonWidget(),
+			new AuthorProfileMessageButtonWidget(),
 			new ListingCardTemplateWidget(),
 			new CategoryCardImageWidget(),
 			new CategoryCardIconWidget(),

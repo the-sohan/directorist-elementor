@@ -41,6 +41,13 @@ class RenderContext {
 	protected array $pricing_plan_context_stack = [];
 
 	/**
+	 * Author profile context stack.
+	 *
+	 * @var array<int,array<string,mixed>>
+	 */
+	protected array $author_profile_context_stack = [];
+
+	/**
 	 * Push loop context.
 	 *
 	 * @param string $instance_id Instance id.
@@ -145,6 +152,28 @@ class RenderContext {
 	}
 
 	/**
+	 * Push author profile context.
+	 *
+	 * @param array $author Author display data.
+	 * @param int   $listing_id Listing id.
+	 * @param array $extra_context Additional context.
+	 * @return array<string,mixed>
+	 */
+	public function push_author_profile_context( array $author, int $listing_id = 0, array $extra_context = [] ): array {
+		$context = array_merge(
+			[
+				'author'     => $author,
+				'listing_id' => max( 0, $listing_id ),
+			],
+			$extra_context
+		);
+
+		$this->author_profile_context_stack[] = $context;
+
+		return $context;
+	}
+
+	/**
 	 * Get current loop context.
 	 *
 	 * @return array<string,mixed>
@@ -189,6 +218,17 @@ class RenderContext {
 	}
 
 	/**
+	 * Get current author profile context.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function current_author_profile_context(): array {
+		$context = end( $this->author_profile_context_stack );
+
+		return is_array( $context ) ? $context : [];
+	}
+
+	/**
 	 * Pop listing context.
 	 *
 	 * @return array<string,mixed>
@@ -217,6 +257,17 @@ class RenderContext {
 	 */
 	public function pop_pricing_plan_context(): array {
 		$context = array_pop( $this->pricing_plan_context_stack );
+
+		return is_array( $context ) ? $context : [];
+	}
+
+	/**
+	 * Pop author profile context.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function pop_author_profile_context(): array {
+		$context = array_pop( $this->author_profile_context_stack );
 
 		return is_array( $context ) ? $context : [];
 	}

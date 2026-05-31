@@ -22,6 +22,7 @@ use DirectoristElementor\ElementorV4\Query\ListingsQueryService;
 use DirectoristElementor\ElementorV4\Query\QueryArgsBuilder;
 use DirectoristElementor\ElementorV4\Query\QueryModeResolver;
 use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
+use DirectoristElementor\ElementorV4\Render\AuthorProfileRenderService;
 use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use DirectoristElementor\ElementorV4\Render\PricingPlanRenderService;
 use DirectoristElementor\ElementorV4\Render\TaxonomyCompositionRenderService;
@@ -82,6 +83,7 @@ class Bootstrap {
 		BranchResolver::get_instance();
 		LoopRenderService::get_instance();
 		ElementTreeRenderService::get_instance();
+		AuthorProfileRenderService::get_instance();
 		TaxonomyCompositionRenderService::get_instance();
 		PricingPlanRenderService::get_instance();
 		EditorPreviewController::get_instance();

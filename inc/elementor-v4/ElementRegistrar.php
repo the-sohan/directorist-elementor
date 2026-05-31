@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4;
 
+use DirectoristElementor\ElementorV4\Elements\Author\AuthorProfileElement;
 use DirectoristElementor\ElementorV4\Elements\Loop\ListingsLoopElement;
 use DirectoristElementor\ElementorV4\Elements\Pricing\PricingPlansElement;
 use DirectoristElementor\Traits\Singleton;
@@ -40,5 +41,6 @@ class ElementRegistrar {
 
 		$elements_manager->register_element_type( new ListingsLoopElement() );
 		$elements_manager->register_element_type( new PricingPlansElement() );
+		$elements_manager->register_element_type( new AuthorProfileElement() );
 	}
 }

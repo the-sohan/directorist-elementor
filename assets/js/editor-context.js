@@ -3,6 +3,7 @@
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const PRICING_PLANS_WIDGET = 'directorist_pricing_plans';
+	const AUTHOR_PROFILE_WIDGET = 'directorist_single_listing_author_profile';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
 	const SINGLE_MAP_WIDGET = 'directorist_single_listing_map';
 	const ALL_CATEGORIES_WIDGET = 'directorist_all_categories';
@@ -12,12 +13,14 @@
 	const CATEGORY_OTHERS = 'directorist-others-fields';
 	const CATEGORY_PRESET = 'directorist-listing-card-preset-fields';
 	const CATEGORY_PRICING_PLAN = 'directorist-pricing-plan-fields';
+	const CATEGORY_AUTHOR = 'directorist-author-fields';
 	const DIRECTORIST_CATEGORIES = [
 		'directorist-listings-archive',
 		CATEGORY_OTHERS,
 		CATEGORY_PRESET,
 		'directorist-listing-card-custom-fields',
 		CATEGORY_PRICING_PLAN,
+		CATEGORY_AUTHOR,
 	];
 	const RULES = {
 		directorist_listing_card_template: {
@@ -44,7 +47,11 @@
 			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
 		},
 		[ PRICING_PLANS_WIDGET ]: {
-			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, AUTHOR_PROFILE_WIDGET ],
+		},
+		[ AUTHOR_PROFILE_WIDGET ]: {
+			singleDocumentOnly: true,
+			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, AUTHOR_PROFILE_WIDGET ],
 		},
 		directorist_pricing_plan_title: {
 			ancestor: PRICING_PLANS_WIDGET,
@@ -85,6 +92,58 @@
 		directorist_pricing_plan_action_button: {
 			ancestor: PRICING_PLANS_WIDGET,
 			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		directorist_author_profile_avatar: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_name: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_membership: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_rating: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_listing_count: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_bio: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_contact_address: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_contact_phone: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_contact_email: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_contact_website: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_social_links: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_button: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
+		},
+		directorist_author_profile_message_button: {
+			ancestor: AUTHOR_PROFILE_WIDGET,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, PRICING_PLANS_WIDGET ],
 		},
 		[ ALL_CATEGORIES_WIDGET ]: {
 			disallowAncestor: [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ],
@@ -670,6 +729,10 @@
 
 		if ( CATEGORY_PRICING_PLAN === categorySlug ) {
 			return matchesInsertionContext( selectedContainer, PRICING_PLANS_WIDGET );
+		}
+
+		if ( CATEGORY_AUTHOR === categorySlug ) {
+			return matchesInsertionContext( selectedContainer, AUTHOR_PROFILE_WIDGET );
 		}
 
 		return true;

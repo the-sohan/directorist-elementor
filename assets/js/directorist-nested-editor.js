@@ -2,6 +2,7 @@
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const PRICING_PLANS_WIDGET = 'directorist_pricing_plans';
+	const AUTHOR_PROFILE_WIDGET = 'directorist_single_listing_author_profile';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
 	const SINGLE_MAP_WIDGET = 'directorist_single_listing_map';
 	const ALL_CATEGORIES_WIDGET = 'directorist_all_categories';
@@ -138,6 +139,16 @@
 		return cloneDefaultChildren(
 			config.directorist_default_plan_elements ||
 			config.default_plan_elements ||
+			[]
+		);
+	}
+
+	function getAuthorProfileDefaultElements() {
+		const config = getElementTypeConfig( AUTHOR_PROFILE_WIDGET );
+
+		return cloneDefaultChildren(
+			config.directorist_default_author_elements ||
+			config.default_author_elements ||
 			[]
 		);
 	}
@@ -537,9 +548,9 @@
 			return;
 		}
 
-		let $targets = view.$el.find( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget, .directorist-elementor-pricing-plans' );
+		let $targets = view.$el.find( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget, .directorist-elementor-pricing-plans, .directorist-elementor-author-profile' );
 
-		if ( view.$el.is( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget, .directorist-elementor-pricing-plans' ) ) {
+		if ( view.$el.is( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget, .directorist-elementor-pricing-plans, .directorist-elementor-author-profile' ) ) {
 			$targets = $targets.add( view.$el );
 		}
 
@@ -552,7 +563,7 @@
 		}
 
 		applyEditorDeviceModeClasses(
-			window.elementor.$previewContents.find( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget, .directorist-elementor-pricing-plans' )
+			window.elementor.$previewContents.find( '.directorist-elementor-loop, .directorist-elementor-card-template, .directorist-elementor-taxonomy-widget, .directorist-elementor-pricing-plans, .directorist-elementor-author-profile' )
 		);
 	}
 
@@ -1496,6 +1507,73 @@
 		return !! ( childElements && childElements.length );
 	}
 
+	function isLegacyAuthorProfileFieldsWrapper( container ) {
+		if ( 'container' !== getContainerType( container ) ) {
+			return false;
+		}
+
+		const settings = getContainerSettings( container );
+
+		return 'Author Profile Fields' === String( getSettingValue( settings, '_title', '' ) || '' );
+	}
+
+	function unwrapLegacyAuthorProfileFieldsWrapper( container ) {
+		if (
+			AUTHOR_PROFILE_WIDGET !== getContainerType( container ) ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return false;
+		}
+
+		const lockKey = `author-profile-unwrap:${ container.id || ( container.model ? container.model.cid : '' ) }`;
+
+		if ( branchSyncLocks.has( lockKey ) ) {
+			return false;
+		}
+
+		const children = getChildContainers( container );
+
+		if ( 1 !== children.length || ! isLegacyAuthorProfileFieldsWrapper( children[ 0 ] ) ) {
+			return false;
+		}
+
+		branchSyncLocks.add( lockKey );
+
+		const wrapper = children[ 0 ];
+		const wrapperChildren = getChildContainers( wrapper );
+
+		try {
+			if ( wrapperChildren.length ) {
+				wrapperChildren.forEach( function( childContainer, index ) {
+					window.$e.run( 'document/elements/move', {
+						container: childContainer,
+						target: container,
+						options: {
+							at: index,
+							edit: false,
+						},
+					} );
+				} );
+			}
+
+			window.setTimeout( function() {
+				window.$e.run( 'document/elements/delete', {
+					container: wrapper,
+					force: true,
+				} );
+
+				branchSyncLocks.delete( lockKey );
+				refreshAuthorProfileEditorState( container );
+			}, 0 );
+		} catch ( error ) {
+			branchSyncLocks.delete( lockKey );
+			return false;
+		}
+
+		return true;
+	}
+
 	function seedCardBranchDefaultsWhenReady( container, branchIndex, attemptsLeft ) {
 		if (
 			CARD_TEMPLATE_WIDGET !== getContainerType( container ) ||
@@ -1922,6 +2000,83 @@
 		syncPricingPlanChildPreviewSettings( container );
 	}
 
+	function seedAuthorProfileDefaultsWhenReady( container, attemptsLeft ) {
+		if (
+			AUTHOR_PROFILE_WIDGET !== getContainerType( container ) ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return;
+		}
+
+		const remainingAttempts = Number.isInteger( attemptsLeft ) ? attemptsLeft : 8;
+
+		if ( ! container.model ) {
+			if ( remainingAttempts > 0 ) {
+				window.setTimeout( function() {
+					seedAuthorProfileDefaultsWhenReady( container, remainingAttempts - 1 );
+				}, 40 );
+			}
+
+			return;
+		}
+
+		if ( unwrapLegacyAuthorProfileFieldsWrapper( container ) ) {
+			return;
+		}
+
+		if ( hasChildElements( container ) ) {
+			return;
+		}
+
+		const defaultElements = getAuthorProfileDefaultElements();
+
+		if ( ! defaultElements.length ) {
+			return;
+		}
+
+		defaultElements.forEach( function( element, index ) {
+			window.$e.run( 'document/elements/create', {
+				container: container,
+				model: element,
+				options: {
+					edit: false,
+					at: index,
+				},
+			} );
+		} );
+	}
+
+	function seedAuthorProfileDefaultsForContainer( container ) {
+		if (
+			AUTHOR_PROFILE_WIDGET !== getContainerType( container ) ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return;
+		}
+
+		if ( unwrapLegacyAuthorProfileFieldsWrapper( container ) ) {
+			return;
+		}
+
+		seedAuthorProfileDefaultsWhenReady( container );
+	}
+
+	function refreshAuthorProfileEditorState( container ) {
+		if ( AUTHOR_PROFILE_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		seedAuthorProfileDefaultsForContainer( container );
+
+		queuePreviewRequest(
+			`author-profile:${ container.id || '' }`,
+			() => requestAuthorProfilePreview( container ),
+			120
+		);
+	}
+
 	function syncPricingPlanEditorLayout( container ) {
 		if ( PRICING_PLANS_WIDGET !== getContainerType( container ) ) {
 			return;
@@ -2136,6 +2291,14 @@
 		return getChildContainerAtIndex( container, 0 );
 	}
 
+	function getAuthorProfileTemplateContainer( container ) {
+		if ( AUTHOR_PROFILE_WIDGET !== getContainerType( container ) ) {
+			return null;
+		}
+
+		return container;
+	}
+
 	function resolveCompositionTarget( container ) {
 		if ( ! container ) {
 			return null;
@@ -2168,6 +2331,17 @@
 			seedPricingPlanDefaultsForContainer( pricingPlansAncestor );
 
 			return getFirstChildContainer( pricingPlansAncestor ) || null;
+		}
+
+		const authorProfileAncestor = getClosestAncestorWidget( container, AUTHOR_PROFILE_WIDGET );
+		if ( authorProfileAncestor ) {
+			seedAuthorProfileDefaultsForContainer( authorProfileAncestor );
+
+			return (
+				getAuthorProfileTemplateContainer( authorProfileAncestor ) ||
+				getFirstChildContainer( authorProfileAncestor ) ||
+				null
+			);
 		}
 
 		for ( let i = 0; i < TAXONOMY_COMPOSITION_WIDGETS.length; i++ ) {
@@ -2204,6 +2378,12 @@
 			seedPricingPlanDefaultsForContainer( container );
 
 			return getFirstChildContainer( container );
+		}
+
+		if ( AUTHOR_PROFILE_WIDGET === getContainerType( container ) ) {
+			seedAuthorProfileDefaultsForContainer( container );
+
+			return getAuthorProfileTemplateContainer( container ) || getFirstChildContainer( container );
 		}
 
 		if ( isTaxonomyCompositionWidget( getContainerType( container ) ) ) {
@@ -2649,6 +2829,46 @@
 				.attr( 'data-direl-preview-state', 'error' )
 				.html(
 					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The pricing plans preview could not be rendered from the current widget settings.</p></div>'
+				);
+		} );
+	}
+
+	function requestAuthorProfilePreview( container ) {
+		if ( AUTHOR_PROFILE_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const $previewSurface = view && view.$el
+			? view.$el.find( '.directorist-elementor-author-profile__preview-surface' ).first()
+			: $();
+
+		if ( ! view || ! view.$el || ! $previewSurface.length || ! container || ! container.model ) {
+			return;
+		}
+
+		$previewSurface.attr( 'data-direl-preview-state', 'loading' );
+
+		sendPreviewRequest(
+			`author-profile:${ container.id || '' }`,
+			getPreviewConfig().actions.authorProfile,
+			{
+				widget: serializeElementModel( container.model ),
+			}
+		).done( function( response ) {
+			if ( ! response || ! response.success || ! response.data || ! view.$el ) {
+				return;
+			}
+
+			$previewSurface
+				.attr( 'data-direl-preview-state', 'ready' )
+				.html( response.data.html || '' );
+			syncEditorDeviceModeForContainer( container );
+		} ).fail( function() {
+			$previewSurface
+				.attr( 'data-direl-preview-state', 'error' )
+				.html(
+					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The author profile preview could not be rendered from the current element settings.</p></div>'
 				);
 		} );
 	}
@@ -3553,6 +3773,10 @@
 			return '.directorist-elementor-pricing-plans, .directorist-elementor-pricing-plans__preview-surface, .directorist-elementor-pricing-plans__tabs-wrap, .directorist-elementor-pricing-plans__grid, .directorist-elementor-pricing-plans__card, .directorist-elementor-pricing-plans__card-inner';
 		}
 
+		if ( AUTHOR_PROFILE_WIDGET === widgetType ) {
+			return '.directorist-elementor-author-profile, .directorist-elementor-author-profile__preview-surface, .directorist-elementor-author-profile__card, .directorist-elementor-author-profile__header, .directorist-elementor-author-profile__body, .directorist-elementor-author-profile__inner';
+		}
+
 		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
 			return '.directorist-elementor-related-listings, .directorist-elementor-related-listings__state, .directorist-elementor-related-listings__preview-surface, .directorist-elementor-related-listings__preview-items, .directorist-elementor-related-listings__preview-item';
 		}
@@ -3587,6 +3811,8 @@
 
 		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
 			previewSelector = '.directorist-elementor-related-listings__preview-surface';
+		} else if ( AUTHOR_PROFILE_WIDGET === widgetType ) {
+			previewSelector = '.directorist-elementor-author-profile__preview-surface';
 		} else if ( isTaxonomyCompositionWidget( widgetType ) ) {
 			previewSelector = '.directorist-elementor-taxonomy-composition__preview-surface';
 		} else if ( SINGLE_MAP_WIDGET === widgetType ) {
@@ -3605,6 +3831,8 @@
 
 		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
 			activeCompositionContainer = getRelatedListingsTemplateContainer( container );
+		} else if ( AUTHOR_PROFILE_WIDGET === widgetType ) {
+			activeCompositionContainer = getAuthorProfileTemplateContainer( container );
 		} else if ( isTaxonomyCompositionWidget( widgetType ) ) {
 			activeCompositionContainer = getTaxonomyCompositionTemplateContainer( container );
 		} else if ( SINGLE_MAP_WIDGET === widgetType ) {
@@ -4134,6 +4362,196 @@
 		} );
 
 		return viewCache[ `pricing:${ PRICING_PLANS_WIDGET }` ];
+	}
+
+	function createAuthorProfileViewClass( BaseView ) {
+		if ( viewCache[ `author:${ AUTHOR_PROFILE_WIDGET }` ] ) {
+			return viewCache[ `author:${ AUTHOR_PROFILE_WIDGET }` ];
+		}
+
+		const selector = getProxySelector( AUTHOR_PROFILE_WIDGET );
+
+		viewCache[ `author:${ AUTHOR_PROFILE_WIDGET }` ] = BaseView.extend( {
+			getTemplate: function() {
+				return Marionette.TemplateCache.get( `#tmpl-elementor-${ AUTHOR_PROFILE_WIDGET }-content` );
+			},
+
+			initialize: function() {
+				if ( 'function' === typeof BaseView.prototype.initialize ) {
+					BaseView.prototype.initialize.apply( this, arguments );
+				}
+
+				if (
+					this.model &&
+					'function' === typeof this.model.get &&
+					this.model.get( 'editSettings' ) &&
+					'function' === typeof this.model.get( 'editSettings' ).set
+				) {
+					this.model.get( 'editSettings' ).set( 'defaultEditRoute', 'content' );
+				}
+
+				const settings = this.model.get( 'settings' );
+				const elements = this.model.get( 'elements' );
+
+				if ( settings ) {
+					this.listenTo(
+						settings,
+						'change:preview_listing_id change:show_header change:section_title change:display_email',
+						this.onDirectoristAuthorProfileStateChange
+					);
+				}
+
+				if ( elements ) {
+					this.listenTo(
+						elements,
+						'add remove sort reset update',
+						this.onDirectoristAuthorProfileStateChange
+					);
+				}
+
+				bindCardTemplateDescendantBindings( this );
+			},
+
+			getChildViewContainer: function() {
+				const selector = this.isBoxedWidth()
+					? '> .e-con-inner > .directorist-elementor-author-profile > .directorist-elementor-author-profile__storage'
+					: '> .directorist-elementor-author-profile > .directorist-elementor-author-profile__storage';
+
+				const $container = this.$el.find( selector );
+
+				return $container.length
+					? $container
+					: this.$el.find( '.directorist-elementor-author-profile__storage' ).first();
+			},
+
+			getCorrectContainerElement: function() {
+				return this.getChildViewContainer();
+			},
+
+			getDroppableOptions: function() {
+				const options =
+					'function' === typeof BaseView.prototype.getDroppableOptions
+						? BaseView.prototype.getDroppableOptions.apply( this, arguments )
+						: {};
+
+				options.items = '> .elementor-element, > .elementor-empty-view .elementor-first-add';
+
+				return options;
+			},
+
+			droppableDestroy: function() {
+				const $container = this.getCorrectContainerElement();
+
+				if ( $container && $container.length ) {
+					$container.html5Droppable( 'destroy' );
+				}
+			},
+
+			droppableInitialize: function() {
+				const $container = this.getCorrectContainerElement();
+
+				if ( $container && $container.length ) {
+					$container.html5Droppable( this.getDroppableOptions() );
+				}
+			},
+
+			events: function() {
+				const parentEvents =
+					'function' === typeof BaseView.prototype.events
+						? BaseView.prototype.events.apply( this, arguments )
+						: ( BaseView.prototype.events || {} );
+
+				return $.extend( {}, parentEvents, {
+					[ `click ${ selector }` ]: 'onDirectoristAuthorProfileClick',
+				} );
+			},
+
+			onDirectoristAuthorProfileClick: function( event ) {
+				const previewClickContainer = resolvePreviewClickContainer( this.getContainer(), event.target );
+
+				if ( previewClickContainer ) {
+					event.preventDefault();
+					event.stopPropagation();
+					selectContainer( previewClickContainer );
+					return;
+				}
+
+				const targetContainer = ensureCompositionTarget( this.getContainer() );
+
+				if ( targetContainer ) {
+					event.preventDefault();
+					event.stopPropagation();
+					selectContainer( targetContainer );
+					return;
+				}
+
+				event.preventDefault();
+				event.stopPropagation();
+				selectContainer( this.getContainer() );
+			},
+
+			scheduleDirectoristAuthorProfileRefresh: function() {
+				if ( this.__directoristAuthorProfileRefreshFrame ) {
+					return;
+				}
+
+				this.__directoristAuthorProfileRefreshFrame = window.requestAnimationFrame( () => {
+					this.__directoristAuthorProfileRefreshFrame = null;
+					refreshAuthorProfileEditorState( this.getContainer() );
+				} );
+			},
+
+			onDirectoristAuthorProfileStateChange: function() {
+				bindCardTemplateDescendantBindings( this );
+				this.scheduleDirectoristAuthorProfileRefresh();
+			},
+
+			onDirectoristCardTemplateDescendantSettingsChange: function() {
+				queuePreviewRequest(
+					`author-profile:${ this.getContainer().id || '' }`,
+					() => requestAuthorProfilePreview( this.getContainer() ),
+					60
+				);
+			},
+
+			onDirectoristCardTemplateDescendantStructureChange: function() {
+				bindCardTemplateDescendantBindings( this );
+				this.scheduleDirectoristAuthorProfileRefresh();
+			},
+
+			onRender: function() {
+				if ( 'function' === typeof BaseView.prototype.onRender ) {
+					BaseView.prototype.onRender.apply( this, arguments );
+				}
+
+				bindCardTemplateDescendantBindings( this );
+				this.scheduleDirectoristAuthorProfileRefresh();
+			},
+
+			renderOnChange: function() {
+				if ( 'function' === typeof BaseView.prototype.renderOnChange ) {
+					BaseView.prototype.renderOnChange.apply( this, arguments );
+				}
+
+				bindCardTemplateDescendantBindings( this );
+				this.scheduleDirectoristAuthorProfileRefresh();
+			},
+
+			onBeforeDestroy: function() {
+				if ( this.__directoristAuthorProfileRefreshFrame ) {
+					window.cancelAnimationFrame( this.__directoristAuthorProfileRefreshFrame );
+					this.__directoristAuthorProfileRefreshFrame = null;
+				}
+
+				clearCardTemplateDescendantBindings( this );
+
+				if ( 'function' === typeof BaseView.prototype.onBeforeDestroy ) {
+					BaseView.prototype.onBeforeDestroy.apply( this, arguments );
+				}
+			},
+		} );
+
+		return viewCache[ `author:${ AUTHOR_PROFILE_WIDGET }` ];
 	}
 
 	function createRelatedListingsViewClass( BaseView ) {
@@ -4755,6 +5173,166 @@
 		return viewCache[ `type:${ PRICING_PLANS_WIDGET }` ];
 	}
 
+	function createAuthorProfileElementTypeClass( BaseTypeInstance ) {
+		if ( viewCache[ `type:${ AUTHOR_PROFILE_WIDGET }` ] ) {
+			return viewCache[ `type:${ AUTHOR_PROFILE_WIDGET }` ];
+		}
+
+		const BaseConstructor = BaseTypeInstance.constructor;
+		const BaseView = BaseTypeInstance.getView();
+		const BaseModel = BaseTypeInstance.getModel();
+		const AuthorProfileView = createAuthorProfileViewClass( BaseView );
+		const AuthorProfileModel = BaseModel.extend( {
+			defaults: function() {
+				const parentDefaults =
+					'function' === typeof BaseModel.prototype.defaults
+						? BaseModel.prototype.defaults()
+						: ( BaseModel.prototype.defaults || {} );
+
+				return $.extend( true, {}, parentDefaults, {
+					defaultEditSettings: $.extend(
+						true,
+						{},
+						parentDefaults.defaultEditSettings || {},
+						{
+							defaultEditRoute: 'content',
+						}
+					),
+				} );
+			},
+
+			initialize: function() {
+				this.normalizeLegacyAuthorProfileElements();
+				this.config = getElementTypeConfig( AUTHOR_PROFILE_WIDGET );
+				this.set( 'supportRepeaterChildren', true );
+
+				if ( 0 === this.getAuthorProfileElementsLength() && isElementCreateTrace() ) {
+					this.onElementCreate();
+				}
+
+				if ( 'function' === typeof BaseModel.prototype.initialize ) {
+					BaseModel.prototype.initialize.apply( this, arguments );
+				}
+			},
+
+			getAuthorProfileElementsLength: function() {
+				const elements = this.get( 'elements' );
+
+				if ( Array.isArray( elements ) ) {
+					return elements.length;
+				}
+
+				return elements && Number.isInteger( elements.length ) ? elements.length : 0;
+			},
+
+			normalizeLegacyAuthorProfileElements: function() {
+				const elements = this.get( 'elements' );
+				let first = null;
+
+				if ( Array.isArray( elements ) ) {
+					if ( 1 !== elements.length ) {
+						return;
+					}
+
+					first = elements[ 0 ];
+				} else if ( elements && 'function' === typeof elements.at ) {
+					if ( 1 !== elements.length ) {
+						return;
+					}
+
+					first = elements.at( 0 );
+				}
+
+				const getValue = function( source, key ) {
+					if ( ! source ) {
+						return undefined;
+					}
+
+					if ( 'function' === typeof source.get ) {
+						return source.get( key );
+					}
+
+					return source[ key ];
+				};
+				const firstSettings = getValue( first, 'settings' ) || {};
+				const firstTitle = 'function' === typeof firstSettings.get
+					? firstSettings.get( '_title' )
+					: firstSettings._title;
+
+				if (
+					'container' !== getValue( first, 'elType' ) ||
+					'Author Profile Fields' !== String( firstTitle || '' )
+				) {
+					return;
+				}
+
+				const childElements = getValue( first, 'elements' );
+				const normalizedChildren = Array.isArray( childElements )
+					? childElements
+					: ( childElements && 'function' === typeof childElements.toJSON ? childElements.toJSON() : [] );
+
+				this.set( 'elements', normalizedChildren );
+			},
+
+			getDefaultChildren: function() {
+				const config = this.config || getElementTypeConfig( AUTHOR_PROFILE_WIDGET );
+				const defaultChildren =
+					config.default_children ||
+					( config.defaults && config.defaults.elements ) ||
+					[];
+
+				return cloneDefaultChildren( defaultChildren );
+			},
+
+			onElementCreate: function() {
+				this.set(
+					'elements',
+					this.getDefaultChildren().map( ( element ) => this.buildElement( element ) )
+				);
+			},
+
+			buildElement: function( element ) {
+				const childElements = Array.isArray( element.elements )
+					? element.elements.map( ( child ) => this.buildElement( child ) )
+					: [];
+
+				return {
+					elType: element.elType,
+					widgetType: element.widgetType,
+					id: elementorCommon.helpers.getUniqueId(),
+					settings: $.extend( true, {}, element.settings || {} ),
+					elements: childElements,
+					isInner: !! element.isInner,
+					isLocked: !! element.isLocked,
+					editor_settings: $.extend( true, {}, element.editor_settings || {} ),
+				};
+			},
+		} );
+
+		viewCache[ AUTHOR_PROFILE_WIDGET ] = AuthorProfileView;
+		viewCache[ `type:${ AUTHOR_PROFILE_WIDGET }` ] = class DirectoristAuthorProfileElementType extends BaseConstructor {
+			getType() {
+				return AUTHOR_PROFILE_WIDGET;
+			}
+
+			getView() {
+				return AuthorProfileView;
+			}
+
+			getEmptyView() {
+				return 'function' === typeof BaseTypeInstance.getEmptyView
+					? BaseTypeInstance.getEmptyView()
+					: AuthorProfileView;
+			}
+
+			getModel() {
+				return AuthorProfileModel;
+			}
+		};
+
+		return viewCache[ `type:${ AUTHOR_PROFILE_WIDGET }` ];
+	}
+
 	function getNestedElementTypeBase() {
 		if (
 			! window.elementor ||
@@ -4884,6 +5462,32 @@
 		return true;
 	}
 
+	function registerAuthorProfileElementType() {
+		if ( registeredElementTypes[ AUTHOR_PROFILE_WIDGET ] ) {
+			return true;
+		}
+
+		const BaseTypeInstance = getContainerElementTypeBase();
+
+		if (
+			! BaseTypeInstance ||
+			! window.elementor ||
+			! window.elementor.elementsManager ||
+			typeof window.elementor.elementsManager.registerElementType !== 'function'
+		) {
+			return false;
+		}
+
+		const ElementTypeClass = createAuthorProfileElementTypeClass( BaseTypeInstance );
+
+		window.elementor.elementsManager.registerElementType(
+			new ElementTypeClass()
+		);
+		registeredElementTypes[ AUTHOR_PROFILE_WIDGET ] = true;
+
+		return true;
+	}
+
 	function registerNestedElementTypes() {
 		const nestedRepeater = getNestedRepeaterExports();
 		const BaseType = getNestedElementTypeBase();
@@ -4923,11 +5527,12 @@
 	function ensureNestedCompositionSupport() {
 		const loopTypeReady = registerLoopElementType();
 		const pricingPlansTypeReady = registerPricingPlansElementType();
+		const authorProfileTypeReady = registerAuthorProfileElementType();
 		const nestedTypesReady = registerNestedElementTypes();
 		const panelReady = patchPanelElementAddToPage();
 		const navigatorReady = initNavigatorObserver();
 
-		elementTypesRegistered = loopTypeReady && pricingPlansTypeReady && nestedTypesReady;
+		elementTypesRegistered = loopTypeReady && pricingPlansTypeReady && authorProfileTypeReady && nestedTypesReady;
 
 		if ( elementTypesRegistered && panelReady && navigatorReady ) {
 			return;
