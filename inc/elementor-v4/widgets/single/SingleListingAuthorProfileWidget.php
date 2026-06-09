@@ -122,15 +122,29 @@ class SingleListingAuthorProfileWidget extends Container {
 			]
 		);
 
+		if ( ! $this->is_author_profile_document_context() ) {
+			$this->add_control(
+				'preview_listing_id',
+				[
+					'label'       => __( 'Preview Listing', 'directorist-elementor' ),
+					'type'        => Controls_Manager::SELECT2,
+					'label_block' => true,
+					'default'     => '',
+					'options'     => [ '' => __( 'Document Preview Listing', 'directorist-elementor' ) ] + DirectoristBridge::get_instance()->get_recent_listing_options( 100, $directory_type_id ),
+					'description' => __( 'Editor-only preview listing for single listing templates.', 'directorist-elementor' ),
+				]
+			);
+		}
+
 		$this->add_control(
-			'preview_listing_id',
+			'preview_author_id',
 			[
-				'label'       => __( 'Preview Listing', 'directorist-elementor' ),
+				'label'       => __( 'Preview Author', 'directorist-elementor' ),
 				'type'        => Controls_Manager::SELECT2,
 				'label_block' => true,
 				'default'     => '',
-				'options'     => [ '' => __( 'Document Preview Listing', 'directorist-elementor' ) ] + DirectoristBridge::get_instance()->get_recent_listing_options( 100, $directory_type_id ),
-				'description' => __( 'Editor-only preview listing for single listing templates.', 'directorist-elementor' ),
+				'options'     => [ '' => __( 'Document Preview Author', 'directorist-elementor' ) ] + DirectoristBridge::get_instance()->get_recent_author_options( 100, $directory_type_id ),
+				'description' => __( 'Editor-only preview author for Directorist author profile templates.', 'directorist-elementor' ),
 			]
 		);
 
@@ -328,31 +342,23 @@ class SingleListingAuthorProfileWidget extends Container {
 	 * @return void
 	 */
 	protected function print_content() {
-		$listing_id = $this->resolve_listing_id();
-
-		if ( $listing_id <= 0 ) {
-			if ( $this->is_editor_context() ) {
-				echo wp_kses_post(
-					$this->render_placeholder(
-						__( 'Author Profile', 'directorist-elementor' ),
-						__( 'Select a preview listing or place this element in a Directorist single listing template.', 'directorist-elementor' )
-					)
-				);
-			}
-
-			return;
-		}
-
 		$settings      = $this->get_settings_for_display();
 		$display_email = AuthorProfileRenderService::get_instance()->normalize_email_visibility( (string) ( $settings['display_email'] ?? 'public' ) );
-		$author        = AuthorProfileRenderService::get_instance()->prepare( $listing_id, $display_email );
+		$context       = $this->resolve_author_profile_render_context( $display_email );
+		$listing_id    = absint( $context['listing_id'] ?? 0 );
+		$author_id     = absint( $context['author_id'] ?? 0 );
+		$author        = is_array( $context['author'] ?? null ) ? (array) $context['author'] : [];
 
-		if ( empty( $author['author_id'] ) ) {
+		if ( $author_id <= 0 || empty( $author ) ) {
 			if ( $this->is_editor_context() ) {
+				$placeholder_message = $this->is_author_profile_document_context()
+					? __( 'Select a preview author or place this element in a Directorist author profile template.', 'directorist-elementor' )
+					: __( 'Select a preview author, select a preview listing, or place this element in a Directorist author profile or single listing template.', 'directorist-elementor' );
+
 				echo wp_kses_post(
 					$this->render_placeholder(
 						__( 'Author Profile', 'directorist-elementor' ),
-						__( 'Author data is unavailable for the current preview listing.', 'directorist-elementor' )
+						$placeholder_message
 					)
 				);
 			}
@@ -372,6 +378,7 @@ class SingleListingAuthorProfileWidget extends Container {
 					$this->is_editor_context() ? 'directorist-elementor-author-profile--editor' : '',
 				],
 				'data-listing-id' => $listing_id,
+				'data-author-id'  => $author_id,
 			]
 		);
 		$children = array_values( $this->get_children() );
@@ -389,13 +396,19 @@ class SingleListingAuthorProfileWidget extends Container {
 		echo '<div class="directorist-card__body directorist-elementor-author-profile__body">';
 		echo '<div class="directorist-single-author-info directorist-elementor-author-profile__inner">';
 
-		$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
-		RenderContext::get_instance()->push_listing_context( $listing_id, 0, $directory_type_id );
+		$has_listing_context = $listing_id > 0;
+
+		if ( $has_listing_context ) {
+			$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
+			RenderContext::get_instance()->push_listing_context( $listing_id, 0, $directory_type_id );
+		}
+
 		RenderContext::get_instance()->push_author_profile_context(
 			$author,
 			$listing_id,
 			[
 				'display_email' => $display_email,
+				'author_id'      => $author_id,
 			]
 		);
 
@@ -414,7 +427,10 @@ class SingleListingAuthorProfileWidget extends Container {
 			}
 		} finally {
 			RenderContext::get_instance()->pop_author_profile_context();
-			RenderContext::get_instance()->pop_listing_context();
+
+			if ( $has_listing_context ) {
+				RenderContext::get_instance()->pop_listing_context();
+			}
 		}
 
 		echo '</div>';
@@ -562,6 +578,9 @@ class SingleListingAuthorProfileWidget extends Container {
 			$this->get_default_child_widget( 'directorist_author_profile_avatar', __( 'Author Avatar', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_author_profile_name', __( 'Author Name', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_author_profile_membership', __( 'Author Membership', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_author_profile_rating', __( 'Author Rating', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_author_profile_listing_count', __( 'Author Listing Count', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_author_profile_bio', __( 'Author Bio', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_author_profile_contact_address', __( 'Author Address', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_author_profile_contact_phone', __( 'Author Phone', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_author_profile_contact_email', __( 'Author Email', 'directorist-elementor' ) ),
@@ -569,6 +588,87 @@ class SingleListingAuthorProfileWidget extends Container {
 			$this->get_default_child_widget( 'directorist_author_profile_social_links', __( 'Author Social Links', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_author_profile_button', __( 'Author Profile Button', 'directorist-elementor' ) ),
 		];
+	}
+
+	/**
+	 * Resolve author profile render context.
+	 *
+	 * @param string $display_email Email visibility mode.
+	 * @return array{author_id:int,listing_id:int,author:array<string,mixed>}
+	 */
+	protected function resolve_author_profile_render_context( string $display_email ): array {
+		$bridge    = DirectoristBridge::get_instance();
+		$author_id = $bridge->get_current_author_profile_user_id();
+
+		if ( $author_id > 0 && ( $bridge->is_author_profile_request() || wp_doing_ajax() ) ) {
+			return [
+				'author_id'  => $author_id,
+				'listing_id' => 0,
+				'author'     => AuthorProfileRenderService::get_instance()->prepare_for_author( $author_id, $display_email ),
+			];
+		}
+
+		if ( $this->is_editor_context() && $this->is_author_profile_document_context() ) {
+			$settings          = $this->get_settings_for_display();
+			$preview_author_id = absint( $settings['preview_author_id'] ?? 0 );
+
+			if ( $preview_author_id <= 0 ) {
+				$preview_author_id = $bridge->get_default_preview_author_id( $this->resolve_document_directory_type_id() );
+			}
+
+			if ( $preview_author_id > 0 ) {
+				return [
+					'author_id'  => $preview_author_id,
+					'listing_id' => 0,
+					'author'     => AuthorProfileRenderService::get_instance()->prepare_for_author( $preview_author_id, $display_email ),
+				];
+			}
+		}
+
+		$listing_id = $this->resolve_listing_id();
+
+		if ( $listing_id <= 0 ) {
+			return [
+				'author_id'  => 0,
+				'listing_id' => 0,
+				'author'     => [],
+			];
+		}
+
+		$author = AuthorProfileRenderService::get_instance()->prepare( $listing_id, $display_email );
+
+		return [
+			'author_id'  => absint( $author['author_id'] ?? 0 ),
+			'listing_id' => $listing_id,
+			'author'     => $author,
+		];
+	}
+
+	/**
+	 * Check whether the current Elementor editor document is an author archive.
+	 *
+	 * @return bool
+	 */
+	protected function is_author_profile_document_context(): bool {
+		$document_type = '';
+
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$current_document = \Elementor\Plugin::$instance->documents->get_current();
+			if ( $current_document && method_exists( $current_document, 'get_name' ) ) {
+				$document_type = (string) $current_document->get_name();
+			}
+		}
+
+		if ( 'directorist-listing-author-archive' === $document_type ) {
+			return true;
+		}
+
+		$editor_post_id = $this->resolve_editor_document_post_id_from_request();
+		if ( $editor_post_id <= 0 ) {
+			return false;
+		}
+
+		return 'directorist-listing-author-archive' === (string) get_post_meta( $editor_post_id, '_elementor_template_type', true );
 	}
 
 	/**

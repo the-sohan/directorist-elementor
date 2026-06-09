@@ -54,8 +54,6 @@ abstract class AbstractAuthorProfileContactWidget extends AbstractAuthorProfileF
 			]
 		);
 
-		$this->register_author_preview_listing_control();
-
 		$this->add_control(
 			'show_icon',
 			[
@@ -152,7 +150,7 @@ abstract class AbstractAuthorProfileContactWidget extends AbstractAuthorProfileF
 	protected function render(): void {
 		$this->render_author_field(
 			$this->get_contact_field_key(),
-			__( 'This author contact field is empty for the current preview listing.', 'directorist-elementor' )
+			__( 'This author contact field is empty for the current preview author.', 'directorist-elementor' )
 		);
 	}
 }

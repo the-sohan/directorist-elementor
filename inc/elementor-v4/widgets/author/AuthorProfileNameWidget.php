@@ -31,8 +31,6 @@ class AuthorProfileNameWidget extends AbstractAuthorProfileFieldWidget {
 			]
 		);
 
-		$this->register_author_preview_listing_control();
-
 		$this->add_control(
 			'link',
 			[
@@ -77,7 +75,7 @@ class AuthorProfileNameWidget extends AbstractAuthorProfileFieldWidget {
 	protected function render(): void {
 		$this->render_author_field(
 			'name',
-			__( 'The current preview listing author has no display name.', 'directorist-elementor' )
+			__( 'The current preview author has no display name.', 'directorist-elementor' )
 		);
 	}
 }

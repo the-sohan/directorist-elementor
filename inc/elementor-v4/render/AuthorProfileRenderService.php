@@ -53,6 +53,131 @@ class AuthorProfileRenderService {
 	}
 
 	/**
+	 * Prepare author display data directly from a user id.
+	 *
+	 * @param int    $author_id Author user id.
+	 * @param string $display_email Email visibility mode.
+	 * @param int    $listing_id Optional listing id when rendering from a listing context.
+	 * @return array<string,mixed>
+	 */
+	public function prepare_for_author( int $author_id, string $display_email = 'public', int $listing_id = 0 ): array {
+		$author_id     = absint( $author_id );
+		$display_email = $this->normalize_email_visibility( $display_email );
+		$listing_id    = absint( $listing_id );
+		$cache_key     = 'author:' . $author_id . ':' . $display_email . ':' . $listing_id . ':' . ( is_user_logged_in() ? '1' : '0' );
+
+		if ( isset( $this->prepared_authors[ $cache_key ] ) ) {
+			return $this->prepared_authors[ $cache_key ];
+		}
+
+		$user = $author_id > 0 ? get_userdata( $author_id ) : false;
+
+		if ( ! $user instanceof \WP_User ) {
+			return [];
+		}
+
+		$show_email = true;
+		if ( 'hidden' === $display_email ) {
+			$show_email = false;
+		} elseif ( 'logged_in' === $display_email ) {
+			$show_email = is_user_logged_in();
+		}
+
+		$profile_url = '';
+		if ( class_exists( 'ATBDP_Permalink' ) && method_exists( 'ATBDP_Permalink', 'get_user_profile_page_link' ) ) {
+			$profile_url = (string) \ATBDP_Permalink::get_user_profile_page_link( $author_id );
+		} else {
+			$profile_url = get_author_posts_url( $author_id );
+		}
+
+		$pro_pic_id = get_user_meta( $author_id, 'pro_pic', true );
+		$pro_pic    = $pro_pic_id ? wp_get_attachment_image_src( absint( $pro_pic_id ), 'thumbnail' ) : false;
+		$avatar_url = ! empty( $pro_pic[0] ) ? (string) $pro_pic[0] : get_avatar_url( $author_id, [ 'size' => 96 ] );
+
+		$user_registered = (string) get_the_author_meta( 'user_registered', $author_id );
+		$membership      = '';
+		if ( '' !== $user_registered ) {
+			$membership = sprintf(
+				/* translators: %s: membership duration. */
+				__( 'Member since %s ago', 'directorist-elementor' ),
+				human_time_diff( strtotime( $user_registered ), current_time( 'timestamp' ) )
+			);
+		}
+
+		$bridge            = DirectoristBridge::get_instance();
+		$listing_post_type = $bridge->get_listing_post_type();
+		$listing_count     = count_user_posts( $author_id, $listing_post_type, true );
+		$review_enabled    = function_exists( 'get_directorist_option' ) ? (bool) get_directorist_option( 'enable_review', 1 ) : true;
+		$rating            = '0';
+		$review_count      = 0;
+
+		if ( $review_enabled && function_exists( 'directorist_get_listing_rating' ) ) {
+			$author_listing_ids = get_posts(
+				[
+					'post_type'              => $listing_post_type,
+					'post_status'            => 'publish',
+					'author'                 => $author_id,
+					'fields'                 => 'ids',
+					'posts_per_page'         => -1,
+					'orderby'                => 'post_date',
+					'order'                  => 'ASC',
+					'no_found_rows'          => true,
+					'update_post_meta_cache' => false,
+					'update_post_term_cache' => false,
+				]
+			);
+
+			$rating_sum = 0;
+			foreach ( $author_listing_ids as $author_listing_id ) {
+				$average = (float) directorist_get_listing_rating( absint( $author_listing_id ) );
+				if ( $average <= 0 ) {
+					continue;
+				}
+
+				$rating_sum += $average;
+				$review_count++;
+			}
+
+			if ( $review_count > 0 ) {
+				$rating = number_format_i18n( $rating_sum / $review_count, 1 );
+			}
+		}
+
+		$live_chat_available = $listing_id > 0
+			&& ExtensionStatusService::get_instance()->is_extension_active( 'live_chat' )
+			&& $bridge->is_preset_widget_allowed( $listing_id, 'live_chat' );
+
+		$data = [
+			'author_id'           => $author_id,
+			'name'                => sanitize_text_field( $user->display_name ),
+			'avatar'              => esc_url_raw( $avatar_url ),
+			'profile_url'         => esc_url_raw( $profile_url ),
+			'membership'          => sanitize_text_field( $membership ),
+			'address'             => sanitize_text_field( (string) get_user_meta( $author_id, 'address', true ) ),
+			'phone'               => sanitize_text_field( (string) get_user_meta( $author_id, 'atbdp_phone', true ) ),
+			'email'               => $show_email ? sanitize_email( $user->user_email ) : '',
+			'website'             => esc_url_raw( (string) get_the_author_meta( 'user_url', $author_id ) ),
+			'facebook'            => esc_url_raw( (string) get_user_meta( $author_id, 'atbdp_facebook', true ) ),
+			'twitter'             => esc_url_raw( (string) get_user_meta( $author_id, 'atbdp_twitter', true ) ),
+			'linkedin'            => esc_url_raw( (string) get_user_meta( $author_id, 'atbdp_linkedin', true ) ),
+			'youtube'             => esc_url_raw( (string) get_user_meta( $author_id, 'atbdp_youtube', true ) ),
+			'bio'                 => trim( (string) get_the_author_meta( 'description', $author_id ) ),
+			'listing_count'       => absint( $listing_count ),
+			'rating'              => sanitize_text_field( $rating ),
+			'review_count'        => absint( $review_count ),
+			'review_enabled'      => $review_enabled,
+			'live_chat_available' => $live_chat_available,
+			'show_email'          => $show_email,
+			'display_email'       => $display_email,
+			'listing_id'          => $listing_id,
+		];
+
+		$this->prepared_authors[ $cache_key ] = $data;
+
+		return $data;
+	}
+
+	/**
 	 * Render one author profile field.
 	 *
 	 * @param string $field Field key.

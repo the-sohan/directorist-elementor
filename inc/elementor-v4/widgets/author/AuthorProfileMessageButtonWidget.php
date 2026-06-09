@@ -33,7 +33,6 @@ class AuthorProfileMessageButtonWidget extends AbstractAuthorProfileFieldWidget 
 			]
 		);
 
-		$this->register_author_preview_listing_control();
 		$this->end_controls_section();
 
 		$this->start_controls_section(
@@ -157,7 +156,7 @@ class AuthorProfileMessageButtonWidget extends AbstractAuthorProfileFieldWidget 
 	protected function render(): void {
 		$this->render_author_field(
 			'message-button',
-			__( 'No message button is available for the current preview listing.', 'directorist-elementor' )
+			__( 'No message button is available for the current preview author.', 'directorist-elementor' )
 		);
 	}
 }

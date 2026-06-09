@@ -29,7 +29,6 @@ class AuthorProfileMembershipWidget extends AbstractAuthorProfileFieldWidget {
 			]
 		);
 
-		$this->register_author_preview_listing_control();
 		$this->end_controls_section();
 
 		$this->register_text_style_controls(
@@ -42,7 +41,7 @@ class AuthorProfileMembershipWidget extends AbstractAuthorProfileFieldWidget {
 	protected function render(): void {
 		$this->render_author_field(
 			'membership',
-			__( 'Membership text is unavailable for the current preview listing author.', 'directorist-elementor' )
+			__( 'Membership text is unavailable for the current preview author.', 'directorist-elementor' )
 		);
 	}
 }

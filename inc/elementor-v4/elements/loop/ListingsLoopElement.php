@@ -573,6 +573,7 @@ class ListingsLoopElement extends Container {
 		$runtime_state    = $this->get_runtime_state( $settings, $instance_id );
 		$query_args       = is_array( $runtime_state['query_args'] ?? null ) ? (array) $runtime_state['query_args'] : [];
 		$active_directory = (int) ( $runtime_state['active_directory'] ?? 0 );
+		$active_author    = (int) ( $runtime_state['active_author'] ?? 0 );
 		$active_view      = (string) ( $runtime_state['active_view'] ?? 'grid' );
 		$listing_ids      = array_values( array_map( 'absint', (array) ( $runtime_state['listing_ids'] ?? [] ) ) );
 		$data_atts        = is_array( $runtime_state['data_atts'] ?? null ) ? (array) $runtime_state['data_atts'] : [];
@@ -596,6 +597,7 @@ class ListingsLoopElement extends Container {
 				'data-atts'           => ! empty( $data_atts ) ? wp_json_encode( $data_atts ) : null,
 				'data-direl-view'      => $active_view,
 				'data-direl-directory' => (string) $active_directory,
+				'data-direl-author'    => $active_author > 0 ? (string) $active_author : null,
 				'data-direl-loop-id'   => (string) $this->get_id(),
 				'data-direl-post-id'   => (string) $this->resolve_source_post_id(),
 				'data-direl-request-post-id' => (string) $this->resolve_request_post_id(),

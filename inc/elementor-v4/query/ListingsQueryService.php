@@ -80,6 +80,19 @@ class ListingsQueryService {
 		$bridge         = DirectoristBridge::get_instance();
 		$queried_object = $bridge->get_current_archive_term();
 
+		$author_id = $bridge->get_current_author_profile_user_id();
+		if ( $author_id > 0 && ( $bridge->is_author_profile_request() || wp_doing_ajax() ) ) {
+			$query_args['author'] = $author_id;
+
+			$directory_type_id = $bridge->get_current_author_profile_directory_type_id();
+			if ( $directory_type_id > 0 ) {
+				$query_args['directory_type_ids']     = [ $directory_type_id ];
+				$query_args['default_directory_type'] = $directory_type_id;
+			}
+
+			return $query_args;
+		}
+
 		if ( ! $queried_object instanceof \WP_Term ) {
 			return $query_args;
 		}
@@ -146,6 +159,10 @@ class ListingsQueryService {
 			$atts['default_directory_type'] = absint( $query_args['default_directory_type'] );
 		}
 
+		if ( ! empty( $query_args['author'] ) ) {
+			$atts['author'] = absint( $query_args['author'] );
+		}
+
 		if (
 			'selective' === (string) ( $query_args['query_type'] ?? 'regular' ) &&
 			! empty( $query_args['ids'] )
@@ -183,6 +200,8 @@ class ListingsQueryService {
 		}
 
 		$view_snapshot = null;
+		$author_id     = absint( $query_args['author'] ?? 0 );
+		$author_filter = null;
 
 		if ( ! empty( $query_args['view'] ) ) {
 			$view_snapshot = [
@@ -195,9 +214,29 @@ class ListingsQueryService {
 			$_GET['view']     = $resolved_view;
 		}
 
+		if ( $author_id > 0 ) {
+			$listing_post_type = DirectoristBridge::get_instance()->get_listing_post_type();
+			$author_filter     = static function( \WP_Query $query ) use ( $author_id, $listing_post_type ): void {
+				$post_type = $query->get( 'post_type' );
+				$post_types = is_array( $post_type ) ? $post_type : [ $post_type ];
+
+				if ( ! in_array( $listing_post_type, array_map( 'strval', $post_types ), true ) ) {
+					return;
+				}
+
+				$query->set( 'author', $author_id );
+			};
+
+			add_action( 'pre_get_posts', $author_filter, 20 );
+		}
+
 		try {
 			return new $class_name( $directorist_atts, 'listing' );
 		} finally {
+			if ( null !== $author_filter ) {
+				remove_action( 'pre_get_posts', $author_filter, 20 );
+			}
+
 			if ( null !== $view_snapshot ) {
 				if ( null === $view_snapshot['request'] ) {
 					unset( $_REQUEST['view'] );
@@ -276,6 +315,10 @@ class ListingsQueryService {
 
 		if ( ! empty( $tag_slugs ) ) {
 			$controller->atts['tag'] = implode( ',', $tag_slugs );
+		}
+
+		if ( ! empty( $effective_query_args['author'] ) ) {
+			$controller->atts['author'] = absint( $effective_query_args['author'] );
 		}
 
 		if ( ! empty( $effective_query_args['ids'] ) ) {
@@ -357,6 +400,10 @@ class ListingsQueryService {
 		if ( 'selective' === ( $effective_args['query_type'] ?? 'regular' ) && ! empty( $effective_args['ids'] ) ) {
 			$query_args['post__in'] = $effective_args['ids'];
 			$query_args['orderby']  = 'post__in';
+		}
+
+		if ( ! empty( $effective_args['author'] ) ) {
+			$query_args['author'] = absint( $effective_args['author'] );
 		}
 
 		$tax_query = [];
@@ -469,6 +516,7 @@ class ListingsQueryService {
 		$effective_args['featured_only']       = $this->to_bool( $query_args['featured_only'] ?? false );
 		$effective_args['popular_only']        = $this->to_bool( $query_args['popular_only'] ?? false );
 		$effective_args['logged_in_user_only'] = $this->to_bool( $query_args['logged_in_user_only'] ?? false );
+		$effective_args['author']              = absint( $query_args['author'] ?? 0 );
 
 		if ( empty( $effective_args['default_directory_type'] ) && function_exists( 'directorist_get_default_directory' ) ) {
 			$effective_args['default_directory_type'] = absint( directorist_get_default_directory() );
@@ -567,6 +615,7 @@ class ListingsQueryService {
 			'featuredOnly'           => ! empty( $query_args['featured_only'] ),
 			'popularOnly'            => ! empty( $query_args['popular_only'] ),
 			'loggedInUserOnly'       => ! empty( $query_args['logged_in_user_only'] ),
+			'authorId'               => absint( $query_args['author'] ?? 0 ),
 			'listingIds'             => array_values( array_map( 'absint', (array) ( $query_args['ids'] ?? [] ) ) ),
 			'categoryIds'            => array_values( array_map( 'absint', (array) ( $query_args['category'] ?? [] ) ) ),
 			'locationIds'            => array_values( array_map( 'absint', (array) ( $query_args['location'] ?? [] ) ) ),

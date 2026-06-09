@@ -33,8 +33,6 @@ class AuthorProfileSocialLinksWidget extends AbstractAuthorProfileFieldWidget {
 			]
 		);
 
-		$this->register_author_preview_listing_control();
-
 		$this->add_control(
 			'open_in_new_tab',
 			[
@@ -212,7 +210,7 @@ class AuthorProfileSocialLinksWidget extends AbstractAuthorProfileFieldWidget {
 	protected function render(): void {
 		$this->render_author_field(
 			'social-links',
-			__( 'No social links are available for the current preview listing author.', 'directorist-elementor' )
+			__( 'No social links are available for the current preview author.', 'directorist-elementor' )
 		);
 	}
 }

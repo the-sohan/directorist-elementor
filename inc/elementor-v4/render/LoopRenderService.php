@@ -61,6 +61,7 @@ class LoopRenderService {
 			? $active_view
 			: (string) ( $query_result['active_view'] ?? $query_args['view'] ?? 'grid' );
 		$listing_ids       = array_values( array_map( 'absint', (array) ( $query_result['ids'] ?? [] ) ) );
+		$active_author     = absint( $query_args['author'] ?? 0 );
 		$empty_message     = trim( (string) ( $settings['empty_state_message'] ?? '' ) );
 		$empty_message     = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
 
@@ -72,6 +73,7 @@ class LoopRenderService {
 			'data_atts'            => $data_atts,
 			'editor_scope_tabs'    => $editor_scope_tabs,
 			'active_directory'     => $active_directory,
+			'active_author'        => $active_author,
 			'active_view'          => in_array( $active_view, [ 'grid', 'list', 'map' ], true ) ? $active_view : 'grid',
 			'listing_ids'          => $listing_ids,
 			'total'                => (int) ( $query_result['total'] ?? 0 ),
@@ -104,7 +106,149 @@ class LoopRenderService {
 			$query_settings['view_type'] = $active_view;
 		}
 
+		if (
+			'default' === sanitize_key( (string) ( $query_settings['query_mode'] ?? 'default' ) ) &&
+			empty( $query_settings['author_id'] ) &&
+			$this->is_author_archive_editor_document()
+		) {
+			$preview_author_id = $this->resolve_author_archive_preview_author_id( $active_directory );
+
+			if ( $preview_author_id > 0 ) {
+				$query_settings['author_id'] = $preview_author_id;
+			}
+		}
+
 		return $query_settings;
+	}
+
+	/**
+	 * Check whether the current editor render belongs to an author archive document.
+	 *
+	 * @return bool
+	 */
+	protected function is_author_archive_editor_document(): bool {
+		$document_type = '';
+
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$current_document = \Elementor\Plugin::$instance->documents->get_current();
+			if ( $current_document && method_exists( $current_document, 'get_name' ) ) {
+				$document_type = (string) $current_document->get_name();
+			}
+		}
+
+		if ( 'directorist-listing-author-archive' === $document_type ) {
+			return true;
+		}
+
+		$editor_post_id = $this->resolve_editor_document_post_id_from_request();
+		if ( $editor_post_id <= 0 ) {
+			return false;
+		}
+
+		return 'directorist-listing-author-archive' === (string) get_post_meta( $editor_post_id, '_elementor_template_type', true );
+	}
+
+	/**
+	 * Resolve the preview author for sibling loop widgets in author archive editor.
+	 *
+	 * @param int $active_directory Active editor directory.
+	 * @return int
+	 */
+	protected function resolve_author_archive_preview_author_id( int $active_directory = 0 ): int {
+		$elements = $this->get_current_document_elements();
+		$author_id = $this->find_author_profile_preview_author_id( $elements );
+
+		if ( $author_id > 0 ) {
+			return $author_id;
+		}
+
+		return DirectoristBridge::get_instance()->get_default_preview_author_id( $active_directory );
+	}
+
+	/**
+	 * Get the current Elementor document element payload.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function get_current_document_elements(): array {
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$current_document = \Elementor\Plugin::$instance->documents->get_current();
+			if ( $current_document && method_exists( $current_document, 'get_elements_data' ) ) {
+				$elements = $current_document->get_elements_data();
+
+				if ( is_array( $elements ) ) {
+					return $elements;
+				}
+			}
+		}
+
+		$editor_post_id = $this->resolve_editor_document_post_id_from_request();
+		if ( $editor_post_id <= 0 ) {
+			return [];
+		}
+
+		$raw_data = get_post_meta( $editor_post_id, '_elementor_data', true );
+		$decoded  = is_string( $raw_data ) ? json_decode( $raw_data, true ) : [];
+
+		return is_array( $decoded ) ? $decoded : [];
+	}
+
+	/**
+	 * Find the preview author configured on the first author profile element.
+	 *
+	 * @param array<int,array<string,mixed>> $elements Elementor element tree.
+	 * @return int
+	 */
+	protected function find_author_profile_preview_author_id( array $elements ): int {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			$element_type = sanitize_key( (string) ( $element['elType'] ?? '' ) );
+			$widget_type  = sanitize_key( (string) ( $element['widgetType'] ?? '' ) );
+
+			if ( 'directorist_single_listing_author_profile' === $element_type || 'directorist_single_listing_author_profile' === $widget_type ) {
+				$settings  = is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
+				$author_id = absint( $settings['preview_author_id'] ?? 0 );
+
+				if ( $author_id > 0 ) {
+					return $author_id;
+				}
+			}
+
+			$children = is_array( $element['elements'] ?? null ) ? (array) $element['elements'] : [];
+			if ( empty( $children ) ) {
+				continue;
+			}
+
+			$author_id = $this->find_author_profile_preview_author_id( $children );
+			if ( $author_id > 0 ) {
+				return $author_id;
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Resolve editor document id from common Elementor request values.
+	 *
+	 * @return int
+	 */
+	protected function resolve_editor_document_post_id_from_request(): int {
+		foreach ( [ 'editor_post_id', 'post_id', 'post', 'elementor-preview' ] as $request_key ) {
+			if ( empty( $_REQUEST[ $request_key ] ) ) {
+				continue;
+			}
+
+			$post_id = absint( wp_unslash( $_REQUEST[ $request_key ] ) );
+			if ( $post_id > 0 ) {
+				return $post_id;
+			}
+		}
+
+		return 0;
 	}
 
 	/**
@@ -134,6 +278,7 @@ class LoopRenderService {
 				'listings_columns'           => (int) ( $query_args['columns'] ?? 3 ),
 				'directory_type_ids'         => array_values( array_map( 'absint', (array) ( $query_args['directory_type_ids'] ?? [] ) ) ),
 				'default_directory_type_id'  => (int) ( $runtime_state['active_directory'] ?? 0 ),
+				'author_id'                  => (int) ( $runtime_state['active_author'] ?? 0 ),
 				'editor_preview_mode'        => (string) ( $runtime_state['editor_preview_mode'] ?? '' ),
 				'utility_state'              => is_array( $runtime_state['utility_state'] ?? null ) ? (array) $runtime_state['utility_state'] : [],
 			]

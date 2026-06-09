@@ -4,6 +4,7 @@
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const PRICING_PLANS_WIDGET = 'directorist_pricing_plans';
 	const AUTHOR_PROFILE_WIDGET = 'directorist_single_listing_author_profile';
+	const AUTHOR_PROFILE_DOCUMENT = 'directorist-listing-author-archive';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
 	const SINGLE_MAP_WIDGET = 'directorist_single_listing_map';
 	const ALL_CATEGORIES_WIDGET = 'directorist_all_categories';
@@ -51,6 +52,7 @@
 		},
 		[ AUTHOR_PROFILE_WIDGET ]: {
 			singleDocumentOnly: true,
+			allowAuthorDocument: true,
 			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, AUTHOR_PROFILE_WIDGET ],
 		},
 		directorist_pricing_plan_title: {
@@ -593,6 +595,10 @@
 		return 0 === getCurrentDocumentType().indexOf( 'directorist-single-listing-directory-' );
 	}
 
+	function isDirectoristAuthorProfileDocument() {
+		return AUTHOR_PROFILE_DOCUMENT === getCurrentDocumentType();
+	}
+
 	function isDirectoristAnySingleListingDocument() {
 		return isDirectoristSingleListingDocument() || isDirectoristDirectorySingleListingDocument();
 	}
@@ -677,7 +683,10 @@
 		}
 
 		if ( rule.singleDocumentOnly ) {
-			if ( ! isDirectoristAnySingleListingDocument() ) {
+			if (
+				! isDirectoristAnySingleListingDocument() &&
+				! ( rule.allowAuthorDocument && isDirectoristAuthorProfileDocument() )
+			) {
 				return false;
 			}
 

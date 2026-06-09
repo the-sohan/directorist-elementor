@@ -58,6 +58,297 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Resolve the Directorist author profile page id.
+	 *
+	 * @return int
+	 */
+	public function get_author_profile_page_id(): int {
+		if ( function_exists( 'directorist_get_page_id' ) ) {
+			$page_id = absint( directorist_get_page_id( 'author' ) );
+
+			if ( $page_id > 0 ) {
+				return $page_id;
+			}
+		}
+
+		return function_exists( 'get_directorist_option' )
+			? absint( get_directorist_option( 'author_profile_page' ) )
+			: 0;
+	}
+
+	/**
+	 * Check whether the current request is Directorist's page-based author profile route.
+	 *
+	 * @return bool
+	 */
+	public function is_author_profile_page_request(): bool {
+		$page_id = $this->get_author_profile_page_id();
+
+		if ( $page_id > 0 && is_page( $page_id ) ) {
+			return true;
+		}
+
+		return function_exists( 'atbdp_is_page' ) && atbdp_is_page( 'author' );
+	}
+
+	/**
+	 * Check whether the current request can render a Directorist author profile template.
+	 *
+	 * @return bool
+	 */
+	public function is_author_profile_request(): bool {
+		if ( is_author() ) {
+			return $this->get_current_author_profile_user_id() > 0;
+		}
+
+		return $this->is_author_profile_page_request() && $this->get_current_author_profile_user_id() > 0;
+	}
+
+	/**
+	 * Resolve the current Directorist author profile user id.
+	 *
+	 * Directorist author profiles are page-based and store the routed author in
+	 * the `author_id` query var. Frontend AJAX rerenders carry the same value in
+	 * request vars because admin-ajax does not have the pretty-route query state.
+	 *
+	 * @return int
+	 */
+	public function get_current_author_profile_user_id(): int {
+		if ( is_author() ) {
+			$author_id = absint( get_queried_object_id() );
+
+			return $this->user_exists( $author_id ) ? $author_id : 0;
+		}
+
+		$raw_author = get_query_var( 'author_id' );
+
+		if ( '' === (string) $raw_author && isset( $_REQUEST['author_id'] ) ) {
+			$raw_author = wp_unslash( $_REQUEST['author_id'] );
+		}
+
+		if ( is_array( $raw_author ) ) {
+			$raw_author = reset( $raw_author );
+		}
+
+		$author_id = $this->resolve_author_id_from_value( is_scalar( $raw_author ) ? (string) $raw_author : '' );
+
+		if ( $author_id > 0 ) {
+			return $author_id;
+		}
+
+		$path_author_id = $this->resolve_author_id_from_request_path();
+		if ( $path_author_id > 0 ) {
+			return $path_author_id;
+		}
+
+		return $this->is_author_profile_page_request() && is_user_logged_in()
+			? get_current_user_id()
+			: 0;
+	}
+
+	/**
+	 * Resolve the author slug from Directorist pretty profile URLs.
+	 *
+	 * WordPress does not always expose Directorist's custom `author_id` rewrite
+	 * var by the time Theme Builder conditions run. The profile page still owns
+	 * the route, so parse the first path segment after that page.
+	 *
+	 * @return int
+	 */
+	protected function resolve_author_id_from_request_path(): int {
+		$page_id = $this->get_author_profile_page_id();
+		if ( $page_id <= 0 || empty( $_SERVER['REQUEST_URI'] ) || ! is_scalar( $_SERVER['REQUEST_URI'] ) ) {
+			return 0;
+		}
+
+		$page_path = trim( (string) get_page_uri( $page_id ), '/' );
+		if ( '' === $page_path ) {
+			$page_path = trim( (string) get_post_field( 'post_name', $page_id ), '/' );
+		}
+		if ( '' === $page_path ) {
+			return 0;
+		}
+
+		$request_path = wp_parse_url( (string) wp_unslash( $_SERVER['REQUEST_URI'] ), PHP_URL_PATH );
+		if ( ! is_string( $request_path ) || '' === $request_path ) {
+			return 0;
+		}
+
+		$request_path = trim( rawurldecode( $request_path ), '/' );
+		$home_path    = trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
+
+		if ( '' !== $home_path && 0 === strpos( $request_path . '/', $home_path . '/' ) ) {
+			$request_path = trim( substr( $request_path, strlen( $home_path ) ), '/' );
+		}
+
+		if ( $request_path === $page_path || 0 !== strpos( $request_path . '/', $page_path . '/' ) ) {
+			return 0;
+		}
+
+		$relative_path = trim( substr( $request_path, strlen( $page_path ) ), '/' );
+		if ( '' === $relative_path ) {
+			return 0;
+		}
+
+		$path_segments = explode( '/', $relative_path );
+		$author_slug   = isset( $path_segments[0] ) ? sanitize_text_field( $path_segments[0] ) : '';
+
+		return $this->resolve_author_id_from_value( $author_slug );
+	}
+
+	/**
+	 * Resolve the current author profile directory type id, when routed.
+	 *
+	 * @return int
+	 */
+	public function get_current_author_profile_directory_type_id(): int {
+		$raw_directory = get_query_var( 'directory-type' );
+
+		if ( '' === (string) $raw_directory && isset( $_REQUEST['directory_type'] ) ) {
+			$raw_directory = wp_unslash( $_REQUEST['directory_type'] );
+		}
+
+		if ( is_array( $raw_directory ) ) {
+			$raw_directory = reset( $raw_directory );
+		}
+
+		if ( ! is_scalar( $raw_directory ) ) {
+			return 0;
+		}
+
+		$raw_directory = trim( (string) $raw_directory );
+
+		if ( '' === $raw_directory || 'all' === strtolower( $raw_directory ) ) {
+			return 0;
+		}
+
+		$directory_id = absint( $raw_directory );
+
+		if ( $directory_id > 0 ) {
+			return $directory_id;
+		}
+
+		$term = get_term_by( 'slug', sanitize_title( urldecode( $raw_directory ) ), $this->get_directory_taxonomy() );
+
+		return $term instanceof \WP_Term ? absint( $term->term_id ) : 0;
+	}
+
+	/**
+	 * Resolve an author id from a routed value.
+	 *
+	 * @param string $value User id or login.
+	 * @return int
+	 */
+	public function resolve_author_id_from_value( string $value ): int {
+		$value = trim( urldecode( $value ) );
+
+		if ( '' === $value ) {
+			return 0;
+		}
+
+		$author_id = is_numeric( $value ) ? absint( $value ) : 0;
+
+		if ( $author_id <= 0 ) {
+			$user = get_user_by( 'login', $value );
+
+			if ( $user instanceof \WP_User ) {
+				$author_id = absint( $user->ID );
+			}
+		}
+
+		return $this->user_exists( $author_id ) ? $author_id : 0;
+	}
+
+	/**
+	 * Get author options for editor controls.
+	 *
+	 * @param int $limit Max options.
+	 * @param int $directory_type_id Optional directory scope.
+	 * @return array<int,string>
+	 */
+	public function get_recent_author_options( int $limit = 100, int $directory_type_id = 0 ): array {
+		$limit      = max( 1, $limit );
+		$post_type  = $this->get_listing_post_type();
+		$query_args = [
+			'post_type'              => $post_type,
+			'post_status'            => 'publish',
+			'posts_per_page'         => $limit,
+			'orderby'                => 'date',
+			'order'                  => 'DESC',
+			'fields'                 => 'ids',
+			'ignore_sticky_posts'    => true,
+			'no_found_rows'          => true,
+			'update_post_meta_cache' => false,
+			'update_post_term_cache' => false,
+		];
+
+		if ( $directory_type_id > 0 ) {
+			$query_args['meta_query'] = [
+				[
+					'key'     => '_directory_type',
+					'value'   => (string) $directory_type_id,
+					'compare' => '=',
+				],
+			];
+		}
+
+		$listings = get_posts( $query_args );
+		$options  = [];
+
+		foreach ( $listings as $listing_id ) {
+			$author_id = absint( get_post_field( 'post_author', absint( $listing_id ) ) );
+
+			if ( $author_id <= 0 || isset( $options[ $author_id ] ) ) {
+				continue;
+			}
+
+			$user = get_userdata( $author_id );
+
+			if ( ! $user instanceof \WP_User ) {
+				continue;
+			}
+
+			$options[ $author_id ] = $user->display_name;
+		}
+
+		if ( empty( $options ) && is_user_logged_in() ) {
+			$user = wp_get_current_user();
+
+			if ( $user instanceof \WP_User && $user->ID > 0 ) {
+				$options[ absint( $user->ID ) ] = $user->display_name;
+			}
+		}
+
+		return $options;
+	}
+
+	/**
+	 * Resolve a default author id for editor previews.
+	 *
+	 * @param int $directory_type_id Optional directory scope.
+	 * @return int
+	 */
+	public function get_default_preview_author_id( int $directory_type_id = 0 ): int {
+		$options = $this->get_recent_author_options( 1, $directory_type_id );
+
+		if ( ! empty( $options ) ) {
+			return absint( array_key_first( $options ) );
+		}
+
+		return is_user_logged_in() ? get_current_user_id() : 0;
+	}
+
+	/**
+	 * Check whether a user exists.
+	 *
+	 * @param int $user_id User id.
+	 * @return bool
+	 */
+	protected function user_exists( int $user_id ): bool {
+		return $user_id > 0 && get_userdata( $user_id ) instanceof \WP_User;
+	}
+
+	/**
 	 * Check whether Directorist native taxonomy archive templates are enabled.
 	 *
 	 * @return bool

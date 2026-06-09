@@ -9,11 +9,13 @@ namespace DirectoristElementor\ElementorV4\ThemeBuilder;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingArchiveCondition;
+use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingAuthorArchiveCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingCategoryArchivesCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingLocationArchivesCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingTagArchivesCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\DirectorySingleListing;
+use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingAuthorArchive;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingCategoryArchive;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingLocationArchive;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingTagArchive;
@@ -44,7 +46,7 @@ class ThemeBuilderSupport {
 		add_action( 'elementor/theme/register_conditions', [ $this, 'register_conditions' ] );
 		add_filter( 'elementor_pro/utils/get_public_post_types', [ $this, 'register_listing_post_type' ] );
 		add_filter( 'elementor-pro/site-editor/data/template', [ $this, 'filter_site_editor_template_data' ] );
-		add_filter( 'template_include', [ $this, 'render_page_based_archive_theme_template' ], 12 );
+		add_filter( 'template_include', [ $this, 'render_page_based_archive_theme_template' ], 100 );
 		add_filter( 'template_include', [ $this, 'prevent_directorist_archive_template_override' ], 998 );
 	}
 
@@ -89,6 +91,7 @@ class ThemeBuilderSupport {
 		$documents_manager->register_document_type( ListingCategoryArchive::get_type(), ListingCategoryArchive::class );
 		$documents_manager->register_document_type( ListingLocationArchive::get_type(), ListingLocationArchive::class );
 		$documents_manager->register_document_type( ListingTagArchive::get_type(), ListingTagArchive::class );
+		$documents_manager->register_document_type( ListingAuthorArchive::get_type(), ListingAuthorArchive::class );
 	}
 
 	/**
@@ -114,6 +117,10 @@ class ThemeBuilderSupport {
 
 		if ( ! $conditions_manager->get_condition( DirectoristListingArchiveCondition::NAME ) ) {
 			$general_condition->register_sub_condition( new DirectoristListingArchiveCondition() );
+		}
+
+		if ( ! $conditions_manager->get_condition( DirectoristListingAuthorArchiveCondition::NAME ) ) {
+			$general_condition->register_sub_condition( new DirectoristListingAuthorArchiveCondition() );
 		}
 
 		if ( ! $conditions_manager->get_condition( DirectoristListingCategoryArchivesCondition::NAME ) ) {
@@ -177,7 +184,7 @@ class ThemeBuilderSupport {
 
 	/**
 	 * Render archive Theme Builder templates on Directorist's legacy page-based
-	 * category/location/tag routes when archive-template mode is disabled.
+	 * category/location/tag routes and author profile route.
 	 *
 	 * @param string $template Resolved template path.
 	 * @return string
@@ -185,7 +192,7 @@ class ThemeBuilderSupport {
 	public function render_page_based_archive_theme_template( string $template ): string {
 		$bridge = DirectoristBridge::get_instance();
 
-		if ( ! $bridge->is_page_based_archive_request() ) {
+		if ( ! $bridge->is_page_based_archive_request() && ! $bridge->is_author_profile_request() ) {
 			return $template;
 		}
 

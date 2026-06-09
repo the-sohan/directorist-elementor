@@ -89,6 +89,7 @@ class QueryArgsBuilder {
 			'featured_only'         => $this->to_bool( $settings['featured_only'] ?? false ),
 			'popular_only'          => $this->to_bool( $settings['popular_only'] ?? false ),
 			'logged_in_user_only'   => $this->to_bool( $settings['logged_in_user_only'] ?? false ),
+			'author'                => absint( $settings['author_id'] ?? 0 ),
 			'category'              => $category_ids,
 			'location'              => $location_ids,
 			'tag'                   => $tag_ids,

@@ -31,8 +31,6 @@ class AuthorProfileRatingWidget extends AbstractAuthorProfileFieldWidget {
 			]
 		);
 
-		$this->register_author_preview_listing_control();
-
 		$this->add_control(
 			'show_empty',
 			[
@@ -110,7 +108,7 @@ class AuthorProfileRatingWidget extends AbstractAuthorProfileFieldWidget {
 	protected function render(): void {
 		$this->render_author_field(
 			'rating',
-			__( 'Rating is unavailable for the current preview listing author.', 'directorist-elementor' )
+			__( 'Rating is unavailable for the current preview author.', 'directorist-elementor' )
 		);
 	}
 }

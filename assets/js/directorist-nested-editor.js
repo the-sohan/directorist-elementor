@@ -4396,7 +4396,7 @@
 				if ( settings ) {
 					this.listenTo(
 						settings,
-						'change:preview_listing_id change:show_header change:section_title change:display_email',
+						'change:preview_listing_id change:preview_author_id change:show_header change:section_title change:display_email',
 						this.onDirectoristAuthorProfileStateChange
 					);
 				}

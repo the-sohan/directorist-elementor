@@ -31,8 +31,6 @@ class AuthorProfileBioWidget extends AbstractAuthorProfileFieldWidget {
 			]
 		);
 
-		$this->register_author_preview_listing_control();
-
 		$this->add_control(
 			'show_empty_message',
 			[
@@ -57,7 +55,7 @@ class AuthorProfileBioWidget extends AbstractAuthorProfileFieldWidget {
 	protected function render(): void {
 		$this->render_author_field(
 			'bio',
-			__( 'The current preview listing author has no biography.', 'directorist-elementor' )
+			__( 'The current preview author has no biography.', 'directorist-elementor' )
 		);
 	}
 }

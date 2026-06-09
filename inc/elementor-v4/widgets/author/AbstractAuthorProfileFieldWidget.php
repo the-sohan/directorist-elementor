@@ -51,7 +51,7 @@ abstract class AbstractAuthorProfileFieldWidget extends AbstractSingleListingWid
 
 		if ( empty( $author ) ) {
 			$this->render_author_placeholder(
-				__( 'Place this widget inside an Author Profile element or select a preview listing.', 'directorist-elementor' )
+				__( 'Place this widget inside an Author Profile element.', 'directorist-elementor' )
 			);
 			return;
 		}
@@ -67,7 +67,7 @@ abstract class AbstractAuthorProfileFieldWidget extends AbstractSingleListingWid
 	}
 
 	/**
-	 * Resolve author context from parent composition or preview listing.
+	 * Resolve author context from the parent author profile composition.
 	 *
 	 * @return array<string,mixed>
 	 */
@@ -78,22 +78,7 @@ abstract class AbstractAuthorProfileFieldWidget extends AbstractSingleListingWid
 			return $context;
 		}
 
-		$settings      = $this->get_settings_for_display();
-		$listing_id    = $this->resolve_editor_selected_listing_id();
-		$display_email = AuthorProfileRenderService::get_instance()->normalize_email_visibility( (string) ( $settings['display_email'] ?? 'public' ) );
-
-		if ( $listing_id <= 0 ) {
-			$listing_id = $this->resolve_listing_id();
-		}
-
-		if ( $listing_id <= 0 ) {
-			return [];
-		}
-
-		return [
-			'listing_id' => $listing_id,
-			'author'     => AuthorProfileRenderService::get_instance()->prepare( $listing_id, $display_email ),
-		];
+		return [];
 	}
 
 	/**
@@ -108,15 +93,6 @@ abstract class AbstractAuthorProfileFieldWidget extends AbstractSingleListingWid
 		}
 
 		echo wp_kses_post( $this->render_placeholder( $this->get_title(), $description ) );
-	}
-
-	/**
-	 * Register preview listing selector.
-	 *
-	 * @return void
-	 */
-	protected function register_author_preview_listing_control(): void {
-		$this->register_editor_preview_listing_control();
 	}
 
 	/**

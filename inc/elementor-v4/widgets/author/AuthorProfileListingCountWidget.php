@@ -31,8 +31,6 @@ class AuthorProfileListingCountWidget extends AbstractAuthorProfileFieldWidget {
 			]
 		);
 
-		$this->register_author_preview_listing_control();
-
 		$this->add_control(
 			'show_icon',
 			[
@@ -74,7 +72,7 @@ class AuthorProfileListingCountWidget extends AbstractAuthorProfileFieldWidget {
 	protected function render(): void {
 		$this->render_author_field(
 			'listing-count',
-			__( 'Listing count is unavailable for the current preview listing author.', 'directorist-elementor' )
+			__( 'Listing count is unavailable for the current preview author.', 'directorist-elementor' )
 		);
 	}
 }

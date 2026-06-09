@@ -33,8 +33,6 @@ class AuthorProfileButtonWidget extends AbstractAuthorProfileFieldWidget {
 			]
 		);
 
-		$this->register_author_preview_listing_control();
-
 		$this->add_control(
 			'text',
 			[
@@ -180,7 +178,7 @@ class AuthorProfileButtonWidget extends AbstractAuthorProfileFieldWidget {
 	protected function render(): void {
 		$this->render_author_field(
 			'button',
-			__( 'The current preview listing author has no profile URL.', 'directorist-elementor' )
+			__( 'The current preview author has no profile URL.', 'directorist-elementor' )
 		);
 	}
 }
