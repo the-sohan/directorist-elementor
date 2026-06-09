@@ -8,6 +8,7 @@
 namespace DirectoristElementor\Core;
 
 use DirectoristElementor\ElementorV4\Bootstrap;
+use DirectoristElementor\ElementorV4\Templates\TemplateImportBootstrap;
 use DirectoristElementor\Services\DirectoristDependencyService;
 use DirectoristElementor\Traits\Singleton;
 
@@ -91,6 +92,7 @@ final class Plugin {
 	 */
 	protected function init_services(): void {
 		DirectoristDependencyService::get_instance();
+		TemplateImportBootstrap::get_instance();
 		Bootstrap::get_instance();
 	}
 
