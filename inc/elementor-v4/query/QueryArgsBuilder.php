@@ -94,6 +94,7 @@ class QueryArgsBuilder {
 			'location'              => $location_ids,
 			'tag'                   => $tag_ids,
 			'ids'                   => $listing_ids,
+			'directorist_elementor_source' => sanitize_key( (string) ( $settings['directorist_elementor_source'] ?? 'listings-loop' ) ),
 		];
 	}
 

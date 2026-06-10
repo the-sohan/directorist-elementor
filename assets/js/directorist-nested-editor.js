@@ -1,5 +1,8 @@
 ( function( $, window ) {
 	const LOOP_WIDGET = 'directorist_listings_loop';
+	const HOME_SEARCH_LOOP_WIDGET = 'directorist_homepage_search_loop';
+	const HOME_SEARCH_WIDGET = 'directorist_homepage_search';
+	const LOOP_WIDGETS = [ LOOP_WIDGET, HOME_SEARCH_LOOP_WIDGET ];
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const PRICING_PLANS_WIDGET = 'directorist_pricing_plans';
 	const AUTHOR_PROFILE_WIDGET = 'directorist_single_listing_author_profile';
@@ -9,6 +12,7 @@
 	const ALL_LOCATIONS_WIDGET = 'directorist_all_locations';
 	const TAXONOMY_COMPOSITION_WIDGETS = [ ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ];
 	const LOOP_UTILITY_WIDGETS = [
+		HOME_SEARCH_WIDGET,
 		'directorist_listings_search',
 		'directorist_listings_header',
 		'directorist_listings_filters',
@@ -169,6 +173,10 @@
 		return -1 !== LOOP_UTILITY_WIDGETS.indexOf( widgetType );
 	}
 
+	function isLoopWidget( widgetType ) {
+		return -1 !== LOOP_WIDGETS.indexOf( widgetType );
+	}
+
 	function isElementCreateTrace() {
 		return !! (
 			window.$e &&
@@ -292,6 +300,20 @@
 	}
 
 	function getClosestAncestorWidget( container, widgetType ) {
+		if ( Array.isArray( widgetType ) ) {
+			let closest = null;
+
+			widgetType.forEach( function( currentWidgetType ) {
+				const found = getClosestAncestorWidget( container, currentWidgetType );
+
+				if ( found && ( ! closest || getAncestorDepth( found ) > getAncestorDepth( closest ) ) ) {
+					closest = found;
+				}
+			} );
+
+			return closest;
+		}
+
 		let current = container;
 
 		while ( current ) {
@@ -303,6 +325,18 @@
 		}
 
 		return null;
+	}
+
+	function getAncestorDepth( container ) {
+		let depth = 0;
+		let current = container;
+
+		while ( current ) {
+			depth++;
+			current = current.parent || null;
+		}
+
+		return depth;
 	}
 
 	function getContainerView( container ) {
@@ -458,7 +492,9 @@
 	}
 
 	function applyLoopEditorRootState( container ) {
-		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+		const containerType = getContainerType( container );
+
+		if ( ! isLoopWidget( containerType ) ) {
 			return;
 		}
 
@@ -485,6 +521,7 @@
 			.addClass(
 				'directorist-elementor-listings-loop directorist-elementor-loop directorist-archive-contents directorist-contents-wrap directorist-w-100'
 			)
+			.toggleClass( 'directorist-elementor-homepage-search-loop', HOME_SEARCH_LOOP_WIDGET === containerType )
 			.removeClass( loopViewClasses.join( ' ' ) )
 			.addClass( `directorist-elementor-loop--${ activeView }` )
 			.attr( 'data-direl-view', activeView );
@@ -886,6 +923,7 @@
 
 		return {
 			id: container && container.model ? container.model.get( 'id' ) : '',
+			elType: getContainerType( container ),
 			settings: serializeEditorValue( settings ),
 		};
 	}
@@ -1042,9 +1080,9 @@
 	}
 
 	function getLoopEditingState( container ) {
-		const loopContainer = LOOP_WIDGET === getContainerType( container )
+		const loopContainer = isLoopWidget( getContainerType( container ) )
 			? container
-			: getClosestAncestorWidget( container ? container.parent : null, LOOP_WIDGET );
+			: getClosestAncestorWidget( container ? container.parent : null, LOOP_WIDGETS );
 		const loopSettings = getContainerSettings( loopContainer );
 
 		if ( ! loopContainer || ! loopSettings ) {
@@ -1059,7 +1097,7 @@
 	}
 
 	function normalizeLoopScopeSettings( container ) {
-		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+		if ( ! isLoopWidget( getContainerType( container ) ) ) {
 			return;
 		}
 
@@ -2719,7 +2757,7 @@
 	}
 
 	function requestLoopPreview( container ) {
-		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+		if ( ! isLoopWidget( getContainerType( container ) ) ) {
 			return;
 		}
 
@@ -3386,7 +3424,7 @@
 	}
 
 	function syncLoopCanvasState( container ) {
-		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+		if ( ! isLoopWidget( getContainerType( container ) ) ) {
 			return;
 		}
 
@@ -3423,7 +3461,7 @@
 	}
 
 	function syncLoopDescendantCardTemplates( container ) {
-		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+		if ( ! isLoopWidget( getContainerType( container ) ) ) {
 			return;
 		}
 
@@ -3441,7 +3479,7 @@
 	}
 
 	function syncLoopDescendantUtilityWidgets( container ) {
-		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+		if ( ! isLoopWidget( getContainerType( container ) ) ) {
 			return;
 		}
 
@@ -3458,7 +3496,7 @@
 	}
 
 	function syncLoopEditorState( container ) {
-		if ( LOOP_WIDGET !== getContainerType( container ) ) {
+		if ( ! isLoopWidget( getContainerType( container ) ) ) {
 			return;
 		}
 
@@ -3859,14 +3897,16 @@
 		return container;
 	}
 
-	function createLoopElementViewClass( BaseView ) {
-		if ( viewCache[ `loop:${ LOOP_WIDGET }` ] ) {
-			return viewCache[ `loop:${ LOOP_WIDGET }` ];
+	function createLoopElementViewClass( BaseView, loopWidgetType ) {
+		loopWidgetType = loopWidgetType || LOOP_WIDGET;
+
+		if ( viewCache[ `loop:${ loopWidgetType }` ] ) {
+			return viewCache[ `loop:${ loopWidgetType }` ];
 		}
 
-		viewCache[ `loop:${ LOOP_WIDGET }` ] = BaseView.extend( {
+		viewCache[ `loop:${ loopWidgetType }` ] = BaseView.extend( {
 			getTemplate: function() {
-				return Marionette.TemplateCache.get( `#tmpl-elementor-${ LOOP_WIDGET }-content` );
+				return Marionette.TemplateCache.get( `#tmpl-elementor-${ loopWidgetType }-content` );
 			},
 
 			initialize: function() {
@@ -4003,7 +4043,7 @@
 			},
 		} );
 
-		return viewCache[ `loop:${ LOOP_WIDGET }` ];
+		return viewCache[ `loop:${ loopWidgetType }` ];
 	}
 
 	function createNestedViewClass( BaseView ) {
@@ -4970,15 +5010,17 @@
 		return isPromiseLike( type ) ? null : type;
 	}
 
-	function createLoopElementTypeClass( BaseTypeInstance ) {
-		if ( viewCache[ `type:${ LOOP_WIDGET }` ] ) {
-			return viewCache[ `type:${ LOOP_WIDGET }` ];
+	function createLoopElementTypeClass( BaseTypeInstance, loopWidgetType ) {
+		loopWidgetType = loopWidgetType || LOOP_WIDGET;
+
+		if ( viewCache[ `type:${ loopWidgetType }` ] ) {
+			return viewCache[ `type:${ loopWidgetType }` ];
 		}
 
 		const BaseConstructor = BaseTypeInstance.constructor;
 		const BaseView = BaseTypeInstance.getView();
 		const BaseModel = BaseTypeInstance.getModel();
-		const LoopView = createLoopElementViewClass( BaseView );
+		const LoopView = createLoopElementViewClass( BaseView, loopWidgetType );
 		const LoopModel = BaseModel.extend( {
 			defaults: function() {
 				const parentDefaults =
@@ -5001,7 +5043,7 @@
 			initialize: function() {
 				const elements = this.get( 'elements' ) || [];
 
-				this.config = getElementTypeConfig( LOOP_WIDGET );
+				this.config = getElementTypeConfig( loopWidgetType );
 
 				if ( 0 === elements.length && isElementCreateTrace() ) {
 					this.onElementCreate();
@@ -5013,7 +5055,7 @@
 			},
 
 			getDefaultChildren: function() {
-				const config = this.config || getElementTypeConfig( LOOP_WIDGET );
+				const config = this.config || getElementTypeConfig( loopWidgetType );
 				const defaultChildren =
 					config.default_children ||
 					( config.defaults && config.defaults.elements ) ||
@@ -5047,10 +5089,10 @@
 			},
 		} );
 
-		viewCache[ LOOP_WIDGET ] = LoopView;
-		viewCache[ `type:${ LOOP_WIDGET }` ] = class DirectoristLoopElementType extends BaseConstructor {
+		viewCache[ loopWidgetType ] = LoopView;
+		viewCache[ `type:${ loopWidgetType }` ] = class DirectoristLoopElementType extends BaseConstructor {
 			getType() {
-				return LOOP_WIDGET;
+				return loopWidgetType;
 			}
 
 			getView() {
@@ -5068,7 +5110,7 @@
 			}
 		};
 
-		return viewCache[ `type:${ LOOP_WIDGET }` ];
+		return viewCache[ `type:${ loopWidgetType }` ];
 	}
 
 	function createPricingPlansElementTypeClass( BaseTypeInstance ) {
@@ -5410,8 +5452,10 @@
 		return viewCache[ `type:${ widgetType }` ];
 	}
 
-	function registerLoopElementType() {
-		if ( registeredElementTypes[ LOOP_WIDGET ] ) {
+	function registerLoopElementType( loopWidgetType ) {
+		loopWidgetType = loopWidgetType || LOOP_WIDGET;
+
+		if ( registeredElementTypes[ loopWidgetType ] ) {
 			return true;
 		}
 
@@ -5426,12 +5470,12 @@
 			return false;
 		}
 
-		const ElementTypeClass = createLoopElementTypeClass( BaseTypeInstance );
+		const ElementTypeClass = createLoopElementTypeClass( BaseTypeInstance, loopWidgetType );
 
 		window.elementor.elementsManager.registerElementType(
 			new ElementTypeClass()
 		);
-		registeredElementTypes[ LOOP_WIDGET ] = true;
+		registeredElementTypes[ loopWidgetType ] = true;
 
 		return true;
 	}
@@ -5525,7 +5569,7 @@
 	}
 
 	function ensureNestedCompositionSupport() {
-		const loopTypeReady = registerLoopElementType();
+		const loopTypeReady = LOOP_WIDGETS.every( registerLoopElementType );
 		const pricingPlansTypeReady = registerPricingPlansElementType();
 		const authorProfileTypeReady = registerAuthorProfileElementType();
 		const nestedTypesReady = registerNestedElementTypes();

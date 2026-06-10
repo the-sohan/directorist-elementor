@@ -226,6 +226,12 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 		}
 
 		$loop_settings = is_array( $loop_element['settings'] ?? null ) ? (array) $loop_element['settings'] : [];
+		if ( 'directorist_homepage_search_loop' === sanitize_key( (string) ( $loop_element['elType'] ?? '' ) ) ) {
+			$loop_settings['query_mode'] = 'default';
+			$loop_settings['query_type'] = 'regular';
+			$loop_settings['directorist_elementor_source'] = 'homepage-search-loop';
+			$loop_settings['editor_notice'] = __( 'Compose this result template with Homepage Search, header, filters, pagination, and card template. Directory selection belongs to the Homepage Search widget.', 'directorist-elementor' );
+		}
 		$instance_id   = InstanceState::get_instance()->normalize_instance_id(
 			'direl-loop-' . sanitize_key( (string) ( $loop_element['id'] ?? 'preview' ) )
 		);
@@ -266,7 +272,7 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 
 			$next_loop = $current_loop;
 
-			if ( 'directorist_listings_loop' === sanitize_key( (string) ( $element['elType'] ?? '' ) ) ) {
+			if ( in_array( sanitize_key( (string) ( $element['elType'] ?? '' ) ), [ 'directorist_listings_loop', 'directorist_homepage_search_loop' ], true ) ) {
 				$next_loop = $element;
 			}
 

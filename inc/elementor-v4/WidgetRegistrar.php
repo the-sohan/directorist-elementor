@@ -60,6 +60,7 @@ use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardViewCountWi
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardWebsiteWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardZipCodeWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingCardTemplateWidget;
+use DirectoristElementor\ElementorV4\Widgets\Loop\HomepageSearchWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsFiltersWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsHeaderWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsPaginationWidget;
@@ -149,6 +150,7 @@ class WidgetRegistrar {
 			new AllListingsWidget(),
 			new AllCategoriesWidget(),
 			new AllLocationsWidget(),
+			new HomepageSearchWidget(),
 			new ListingsSearchWidget(),
 			new ListingsHeaderWidget(),
 			new ListingsFiltersWidget(),

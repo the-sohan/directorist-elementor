@@ -53,6 +53,7 @@ class ListingsQueryService {
 	public function query_listings( array $settings = [], ?int $limit = null, string $instance_id = '' ): array {
 		$query_args       = QueryArgsBuilder::get_instance()->build( $settings );
 		$query_args       = $this->apply_default_template_context( $query_args );
+		$query_args       = $this->apply_home_search_request_context( $query_args );
 		$directorist_atts = $this->build_directorist_atts( $query_args, $instance_id, $limit );
 		$controller       = $this->create_directorist_controller( $directorist_atts, $query_args );
 
@@ -120,6 +121,45 @@ class ListingsQueryService {
 	}
 
 	/**
+	 * Apply submitted Homepage Search directory context to the result loop.
+	 *
+	 * @param array<string,mixed> $query_args Normalized query args.
+	 * @return array<string,mixed>
+	 */
+	protected function apply_home_search_request_context( array $query_args ): array {
+		if (
+			'homepage-search-loop' !== (string) ( $query_args['directorist_elementor_source'] ?? '' ) ||
+			EditorContext::get_instance()->is_editor_request()
+		) {
+			return $query_args;
+		}
+
+		$directory_ids         = array_values( array_filter( array_map( 'absint', (array) ( $query_args['directory_type_ids'] ?? [] ) ) ) );
+		$requested_default_id  = absint( $_REQUEST['default_directory_type_id'] ?? $_REQUEST['default_directory_type'] ?? 0 );
+		$requested_directory_id = $this->resolve_request_directory_type_id( $_REQUEST['directory_type_id'] ?? $_REQUEST['directory_type'] ?? '' );
+		$default_id            = $requested_directory_id > 0 ? $requested_directory_id : $requested_default_id;
+
+		if ( $default_id > 0 && ! empty( $directory_ids ) && ! in_array( $default_id, $directory_ids, true ) ) {
+			$default_id = (int) $directory_ids[0];
+		}
+
+		if ( $default_id > 0 && empty( $directory_ids ) ) {
+			$directory_ids = [ $default_id ];
+		}
+
+		if ( $default_id <= 0 && ! empty( $directory_ids ) ) {
+			$default_id = (int) $directory_ids[0];
+		}
+
+		$query_args['directory_type_ids']    = $directory_ids;
+		$query_args['default_directory_type'] = $default_id;
+		$query_args['query_mode']            = 'default';
+		$query_args['query_type']            = 'regular';
+
+		return $query_args;
+	}
+
+	/**
 	 * Build the Directorist listings atts array from normalized widget settings.
 	 *
 	 * @param array<string,mixed> $query_args Normalized query args.
@@ -145,6 +185,7 @@ class ListingsQueryService {
 			'featured_only' => ! empty( $query_args['featured_only'] ) ? 'yes' : '',
 			'popular_only'  => ! empty( $query_args['popular_only'] ) ? 'yes' : '',
 			'logged_in_user_only' => ! empty( $query_args['logged_in_user_only'] ) ? 'yes' : '',
+			'directorist_elementor_source' => (string) ( $query_args['directorist_elementor_source'] ?? 'listings-loop' ),
 		];
 
 		if ( '' !== $instance_id ) {
@@ -231,7 +272,11 @@ class ListingsQueryService {
 		}
 
 		try {
-			return new $class_name( $directorist_atts, 'listing' );
+			$controller_type = in_array( (string) ( $query_args['directorist_elementor_source'] ?? '' ), [ 'homepage-search', 'homepage-search-loop' ], true )
+				? 'search_result'
+				: 'listing';
+
+			return new $class_name( $directorist_atts, $controller_type );
 		} finally {
 			if ( null !== $author_filter ) {
 				remove_action( 'pre_get_posts', $author_filter, 20 );
@@ -342,7 +387,7 @@ class ListingsQueryService {
 		$controller->atts['logged_in_user_only'] = ! empty( $effective_query_args['logged_in_user_only'] ) ? 'yes' : '';
 		$controller->atts['query_mode']          = (string) ( $effective_query_args['query_mode'] ?? 'default' );
 		$controller->atts['query_type']          = (string) ( $effective_query_args['query_type'] ?? 'regular' );
-		$controller->atts['directorist_elementor_source'] = 'listings-loop';
+		$controller->atts['directorist_elementor_source'] = (string) ( $effective_query_args['directorist_elementor_source'] ?? 'listings-loop' );
 
 		$query_results = isset( $controller->query_results ) && is_object( $controller->query_results )
 			? $controller->query_results
@@ -469,7 +514,7 @@ class ListingsQueryService {
 				'featured_only'                => ! empty( $effective_args['featured_only'] ) ? 'yes' : '',
 				'popular_only'                 => ! empty( $effective_args['popular_only'] ) ? 'yes' : '',
 				'logged_in_user_only'          => ! empty( $effective_args['logged_in_user_only'] ) ? 'yes' : '',
-				'directorist_elementor_source' => 'listings-loop',
+				'directorist_elementor_source' => (string) ( $effective_args['directorist_elementor_source'] ?? 'listings-loop' ),
 			]
 		);
 
@@ -646,6 +691,38 @@ class ListingsQueryService {
 		}
 
 		return $active_directory;
+	}
+
+	/**
+	 * Resolve a requested directory type id from id or slug.
+	 *
+	 * @param mixed $value Raw request value.
+	 * @return int
+	 */
+	protected function resolve_request_directory_type_id( $value ): int {
+		if ( is_array( $value ) ) {
+			$value = reset( $value );
+		}
+
+		if ( ! is_scalar( $value ) ) {
+			return 0;
+		}
+
+		$value = trim( (string) $value );
+
+		if ( '' === $value || 'all' === strtolower( $value ) ) {
+			return 0;
+		}
+
+		$directory_id = absint( $value );
+
+		if ( $directory_id > 0 ) {
+			return $directory_id;
+		}
+
+		$term = get_term_by( 'slug', sanitize_title( urldecode( $value ) ), DirectoristBridge::get_instance()->get_directory_taxonomy() );
+
+		return $term instanceof \WP_Term ? absint( $term->term_id ) : 0;
 	}
 
 	/**

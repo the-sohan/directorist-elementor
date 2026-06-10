@@ -55,6 +55,7 @@ class FrontendAssetManager {
 					'currentDocumentId'  => $this->resolve_frontend_document_id(),
 					'currentRequestPostId' => $this->resolve_frontend_request_post_id(),
 					'currentPostId'      => $this->resolve_frontend_request_post_id(),
+					'homeSearchResultUrl'=> DirectoristBridge::get_instance()->get_home_search_result_url(),
 				]
 			) . ';',
 			'before'

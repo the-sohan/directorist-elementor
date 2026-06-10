@@ -858,29 +858,12 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 
 		$this->with_active_loop_context(
 			function() use ( &$rendered ) {
-				$controller = $this->get_cloned_loop_controller();
-
-				if ( ! $controller || ! method_exists( $controller, 'directory_type_nav_template' ) || ! method_exists( $controller, 'basic_search_form_template' ) ) {
-					return;
-				}
-
-				$attributes = $this->build_loop_utility_attributes(
+				$rendered = $this->render_search_markup(
 					[
 						'directorist-elementor-listings-search',
 						'directorist-elementor-listings-archive-search',
 					]
 				);
-
-				echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
-				echo '<div class="directorist-elementor-listings-search__nav directorist-elementor-listings-search-nav directorist-elementor-listings-archive-search-nav">';
-				$controller->directory_type_nav_template();
-				echo '</div>';
-				echo '<div class="directorist-elementor-listings-search__form directorist-elementor-listings-archive-search-form">';
-				$controller->basic_search_form_template();
-				echo '</div>';
-				echo '</div>';
-
-				$rendered = true;
 			}
 		);
 
@@ -890,5 +873,33 @@ class ListingsSearchWidget extends AbstractLoopUtilityWidget {
 				__( 'Place this widget inside Listings Loop to render the active directory search form.', 'directorist-elementor' )
 			);
 		}
+	}
+
+	/**
+	 * Render search UI against the active loop context.
+	 *
+	 * @param array<int,string>   $classes Additional wrapper classes.
+	 * @param array<string,mixed> $attributes Additional wrapper attributes.
+	 * @return bool
+	 */
+	protected function render_search_markup( array $classes = [], array $attributes = [] ): bool {
+		$controller = $this->get_cloned_loop_controller();
+
+		if ( ! $controller || ! method_exists( $controller, 'directory_type_nav_template' ) || ! method_exists( $controller, 'basic_search_form_template' ) ) {
+			return false;
+		}
+
+		$attributes = $this->build_loop_utility_attributes( $classes, $attributes );
+
+		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
+		echo '<div class="directorist-elementor-listings-search__nav directorist-elementor-listings-search-nav directorist-elementor-listings-archive-search-nav">';
+		$controller->directory_type_nav_template();
+		echo '</div>';
+		echo '<div class="directorist-elementor-listings-search__form directorist-elementor-listings-archive-search-form">';
+		$controller->basic_search_form_template();
+		echo '</div>';
+		echo '</div>';
+
+		return true;
 	}
 }

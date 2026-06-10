@@ -1,10 +1,14 @@
 ( function( $, window, document ) {
 	const HIDDEN_CLASS = 'directorist-elementor-panel-hidden';
 	const LOOP_WIDGET = 'directorist_listings_loop';
+	const HOME_SEARCH_LOOP_WIDGET = 'directorist_homepage_search_loop';
+	const HOME_SEARCH_WIDGET = 'directorist_homepage_search';
+	const LOOP_WIDGETS = [ LOOP_WIDGET, HOME_SEARCH_LOOP_WIDGET ];
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const PRICING_PLANS_WIDGET = 'directorist_pricing_plans';
 	const AUTHOR_PROFILE_WIDGET = 'directorist_single_listing_author_profile';
 	const AUTHOR_PROFILE_DOCUMENT = 'directorist-listing-author-archive';
+	const HOME_SEARCH_DOCUMENT = 'directorist-home-search-result';
 	const RELATED_LISTINGS_WIDGET = 'directorist_single_listing_related_listings';
 	const SINGLE_MAP_WIDGET = 'directorist_single_listing_map';
 	const ALL_CATEGORIES_WIDGET = 'directorist_all_categories';
@@ -24,8 +28,18 @@
 		CATEGORY_AUTHOR,
 	];
 	const RULES = {
+		[ LOOP_WIDGET ]: {
+			disallowHomeSearchDocument: true,
+		},
+		[ HOME_SEARCH_LOOP_WIDGET ]: {
+			homeSearchDocumentOnly: true,
+			disallowAncestor: [ LOOP_WIDGET, HOME_SEARCH_LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+		},
+		[ HOME_SEARCH_WIDGET ]: {
+			disallowAncestor: CARD_TEMPLATE_WIDGET,
+		},
 		directorist_listing_card_template: {
-			ancestor: LOOP_WIDGET,
+			ancestor: LOOP_WIDGETS,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
 		directorist_listings_search: {
@@ -33,27 +47,27 @@
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
 		directorist_listings_header: {
-			ancestor: LOOP_WIDGET,
+			ancestor: LOOP_WIDGETS,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
 		directorist_listings_filters: {
-			ancestor: LOOP_WIDGET,
+			ancestor: LOOP_WIDGETS,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
 		[ PAGINATION_WIDGET ]: {
-			ancestor: LOOP_WIDGET,
+			ancestor: LOOP_WIDGETS,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
 		directorist_all_listings: {
-			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
+			disallowAncestor: [ LOOP_WIDGET, HOME_SEARCH_LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET ],
 		},
 		[ PRICING_PLANS_WIDGET ]: {
-			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, AUTHOR_PROFILE_WIDGET ],
+			disallowAncestor: [ LOOP_WIDGET, HOME_SEARCH_LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, AUTHOR_PROFILE_WIDGET ],
 		},
 		[ AUTHOR_PROFILE_WIDGET ]: {
 			singleDocumentOnly: true,
 			allowAuthorDocument: true,
-			disallowAncestor: [ LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, AUTHOR_PROFILE_WIDGET ],
+			disallowAncestor: [ LOOP_WIDGET, HOME_SEARCH_LOOP_WIDGET, CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, AUTHOR_PROFILE_WIDGET ],
 		},
 		directorist_pricing_plan_title: {
 			ancestor: PRICING_PLANS_WIDGET,
@@ -459,6 +473,11 @@
 		'section_images_slider_flex',
 		'section_images_slider_masonry',
 	];
+	const HOME_SEARCH_BEHAVIOR_CONTROLS = [
+		'section_homepage_search_settings',
+		'directory_type_ids',
+		'default_directory_type_id',
+	];
 
 	let rafId = null;
 	let didInit = false;
@@ -599,6 +618,10 @@
 		return AUTHOR_PROFILE_DOCUMENT === getCurrentDocumentType();
 	}
 
+	function isDirectoristHomeSearchResultDocument() {
+		return HOME_SEARCH_DOCUMENT === getCurrentDocumentType();
+	}
+
 	function isDirectoristAnySingleListingDocument() {
 		return isDirectoristSingleListingDocument() || isDirectoristDirectorySingleListingDocument();
 	}
@@ -612,6 +635,12 @@
 	}
 
 	function hasAncestorWidget( container, widgetType ) {
+		if ( Array.isArray( widgetType ) ) {
+			return widgetType.some( ( currentWidgetType ) =>
+				hasAncestorWidget( container, currentWidgetType )
+			);
+		}
+
 		let current = container;
 
 		while ( current ) {
@@ -626,6 +655,18 @@
 	}
 
 	function findAncestorWidgetContainer( container, widgetType ) {
+		if ( Array.isArray( widgetType ) ) {
+			for ( let index = 0; index < widgetType.length; index++ ) {
+				const found = findAncestorWidgetContainer( container, widgetType[ index ] );
+
+				if ( found ) {
+					return found;
+				}
+			}
+
+			return null;
+		}
+
 		let current = container;
 
 		while ( current ) {
@@ -682,6 +723,22 @@
 			return true;
 		}
 
+		if ( rule.homeSearchDocumentOnly ) {
+			if ( ! isDirectoristHomeSearchResultDocument() ) {
+				return false;
+			}
+
+			if ( selectedContainer && hasBlockedAncestor( selectedContainer, rule.disallowAncestor ) ) {
+				return false;
+			}
+
+			return true;
+		}
+
+		if ( rule.disallowHomeSearchDocument && isDirectoristHomeSearchResultDocument() ) {
+			return false;
+		}
+
 		if ( rule.singleDocumentOnly ) {
 			if (
 				! isDirectoristAnySingleListingDocument() &&
@@ -717,7 +774,13 @@
 			return false;
 		}
 
-		if ( rule.ancestor === CARD_TEMPLATE_WIDGET && CARD_TEMPLATE_WIDGET === getContainerType( selectedContainer ) ) {
+		if (
+			(
+				rule.ancestor === CARD_TEMPLATE_WIDGET ||
+				( Array.isArray( rule.ancestor ) && rule.ancestor.includes( CARD_TEMPLATE_WIDGET ) )
+			) &&
+			CARD_TEMPLATE_WIDGET === getContainerType( selectedContainer )
+		) {
 			return true;
 		}
 
@@ -803,7 +866,7 @@
 			return '';
 		}
 
-		const loopContainer = findAncestorWidgetContainer( selectedContainer, LOOP_WIDGET );
+		const loopContainer = findAncestorWidgetContainer( selectedContainer, LOOP_WIDGETS );
 		const loopSettings = getContainerSettingsModel( loopContainer );
 		const paginationType = loopSettings ? String( loopSettings.get( 'pagination_type' ) || 'numbered' ) : 'numbered';
 
@@ -834,6 +897,16 @@
 		} );
 	}
 
+	function applyHomepageSearchPanelVisibility( selectedContainer ) {
+		const isHomepageSearchWidget = selectedContainer && HOME_SEARCH_WIDGET === getContainerType( selectedContainer );
+		const isCanonicalSearch =
+			isHomepageSearchWidget && hasAncestorWidget( selectedContainer, HOME_SEARCH_LOOP_WIDGET );
+
+		HOME_SEARCH_BEHAVIOR_CONTROLS.forEach( ( controlName ) => {
+			setPanelControlVisibility( controlName, ! isHomepageSearchWidget || isCanonicalSearch );
+		} );
+	}
+
 	function applyContextRules() {
 		try {
 			const selectedContainer = getSelectedContainer();
@@ -860,6 +933,7 @@
 			syncDirectoristCategoryVisibility( selectedContainer );
 			applyPaginationPanelVisibility( selectedContainer );
 			applyListingImagePanelVisibility( selectedContainer );
+			applyHomepageSearchPanelVisibility( selectedContainer );
 			suppressDirectorySingleConditionsUi();
 		} catch ( error ) {
 			if ( window.console && 'function' === typeof window.console.warn ) {

@@ -435,11 +435,17 @@ class LoopRenderService {
 		$active_directory = absint( $runtime_state['active_directory'] ?? 0 );
 		$active_view      = (string) ( $runtime_state['active_view'] ?? 'grid' );
 		$total            = (int) ( $runtime_state['total'] ?? 0 );
+		$settings         = is_array( $runtime_state['settings'] ?? null ) ? (array) $runtime_state['settings'] : [];
+		$notice           = trim( (string) ( $settings['editor_notice'] ?? '' ) );
+
+		if ( '' === $notice ) {
+			$notice = __( 'Compose your loop with child widgets such as search, header, filters, pagination, and card template.', 'directorist-elementor' );
+		}
 
 		ob_start();
 		?>
 		<div class="directorist-elementor-loop__state">
-			<p class="directorist-elementor-loop__notice"><?php echo esc_html__( 'Compose your loop with child widgets such as search, header, filters, pagination, and card template.', 'directorist-elementor' ); ?></p>
+			<p class="directorist-elementor-loop__notice"><?php echo esc_html( $notice ); ?></p>
 			<?php if ( $total > 0 ) : ?>
 				<p class="directorist-elementor-loop__results-meta">
 					<?php

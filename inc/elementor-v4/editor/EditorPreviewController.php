@@ -45,6 +45,7 @@ class EditorPreviewController {
 		$payload       = $this->get_payload();
 		$loop_payload  = is_array( $payload['loop'] ?? null ) ? (array) $payload['loop'] : [];
 		$loop_settings = is_array( $loop_payload['settings'] ?? null ) ? (array) $loop_payload['settings'] : [];
+		$loop_settings = $this->normalize_loop_preview_settings( $loop_settings, $loop_payload );
 		$instance_id   = InstanceState::get_instance()->normalize_instance_id(
 			'direl-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
 		);
@@ -89,6 +90,7 @@ class EditorPreviewController {
 		$loop_payload  = is_array( $payload['loop'] ?? null ) ? (array) $payload['loop'] : [];
 		$card_payload  = is_array( $payload['card'] ?? null ) ? (array) $payload['card'] : [];
 		$loop_settings = is_array( $loop_payload['settings'] ?? null ) ? (array) $loop_payload['settings'] : [];
+		$loop_settings = $this->normalize_loop_preview_settings( $loop_settings, $loop_payload );
 		$instance_id   = InstanceState::get_instance()->normalize_instance_id(
 			'direl-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
 		);
@@ -150,6 +152,7 @@ class EditorPreviewController {
 		$loop_payload  = is_array( $payload['loop'] ?? null ) ? (array) $payload['loop'] : [];
 		$widget_payload = is_array( $payload['widget'] ?? null ) ? (array) $payload['widget'] : [];
 		$loop_settings = is_array( $loop_payload['settings'] ?? null ) ? (array) $loop_payload['settings'] : [];
+		$loop_settings = $this->normalize_loop_preview_settings( $loop_settings, $loop_payload );
 		$instance_id   = InstanceState::get_instance()->normalize_instance_id(
 			'direl-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
 		);
@@ -417,6 +420,28 @@ class EditorPreviewController {
 		$decoded = json_decode( $payload, true );
 
 		return is_array( $decoded ) ? $decoded : [];
+	}
+
+	/**
+	 * Normalize loop preview settings that are sent as raw editor payload.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @param array<string,mixed> $loop_payload Raw loop payload.
+	 * @return array<string,mixed>
+	 */
+	protected function normalize_loop_preview_settings( array $settings, array $loop_payload ): array {
+		$element_type = sanitize_key( (string) ( $loop_payload['elType'] ?? $loop_payload['widgetType'] ?? '' ) );
+
+		if ( 'directorist_homepage_search_loop' !== $element_type ) {
+			return $settings;
+		}
+
+		$settings['query_mode'] = 'default';
+		$settings['query_type'] = 'regular';
+		$settings['directorist_elementor_source'] = 'homepage-search-loop';
+		$settings['editor_notice'] = __( 'Compose this result template with Homepage Search, header, filters, pagination, and card template. Directory selection belongs to the Homepage Search widget.', 'directorist-elementor' );
+
+		return $settings;
 	}
 
 	/**

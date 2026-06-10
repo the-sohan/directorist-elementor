@@ -8,6 +8,7 @@
 namespace DirectoristElementor\ElementorV4\ThemeBuilder;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristHomeSearchResultCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingArchiveCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingAuthorArchiveCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingCategoryArchivesCondition;
@@ -15,6 +16,7 @@ use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingC
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingLocationArchivesCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Conditions\DirectoristListingTagArchivesCondition;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\DirectorySingleListing;
+use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\HomeSearchResult;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingAuthorArchive;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingCategoryArchive;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingLocationArchive;
@@ -92,6 +94,7 @@ class ThemeBuilderSupport {
 		$documents_manager->register_document_type( ListingLocationArchive::get_type(), ListingLocationArchive::class );
 		$documents_manager->register_document_type( ListingTagArchive::get_type(), ListingTagArchive::class );
 		$documents_manager->register_document_type( ListingAuthorArchive::get_type(), ListingAuthorArchive::class );
+		$documents_manager->register_document_type( HomeSearchResult::get_type(), HomeSearchResult::class );
 	}
 
 	/**
@@ -121,6 +124,10 @@ class ThemeBuilderSupport {
 
 		if ( ! $conditions_manager->get_condition( DirectoristListingAuthorArchiveCondition::NAME ) ) {
 			$general_condition->register_sub_condition( new DirectoristListingAuthorArchiveCondition() );
+		}
+
+		if ( ! $conditions_manager->get_condition( DirectoristHomeSearchResultCondition::NAME ) ) {
+			$general_condition->register_sub_condition( new DirectoristHomeSearchResultCondition() );
 		}
 
 		if ( ! $conditions_manager->get_condition( DirectoristListingCategoryArchivesCondition::NAME ) ) {
@@ -184,7 +191,7 @@ class ThemeBuilderSupport {
 
 	/**
 	 * Render archive Theme Builder templates on Directorist's legacy page-based
-	 * category/location/tag routes and author profile route.
+	 * category/location/tag routes, author profile route, and home-search route.
 	 *
 	 * @param string $template Resolved template path.
 	 * @return string
@@ -192,7 +199,7 @@ class ThemeBuilderSupport {
 	public function render_page_based_archive_theme_template( string $template ): string {
 		$bridge = DirectoristBridge::get_instance();
 
-		if ( ! $bridge->is_page_based_archive_request() && ! $bridge->is_author_profile_request() ) {
+		if ( ! $bridge->is_page_based_archive_request() && ! $bridge->is_author_profile_request() && ! $bridge->is_home_search_result_request() ) {
 			return $template;
 		}
 

@@ -164,6 +164,13 @@ class FrontendLoopController {
 	 */
 	protected function apply_loop_state_overrides( array $loop_data, array $state, array $request ): array {
 		$settings = is_array( $loop_data['settings'] ?? null ) ? (array) $loop_data['settings'] : [];
+		$element_type = sanitize_key( (string) ( $loop_data['elType'] ?? $loop_data['widgetType'] ?? '' ) );
+
+		if ( 'directorist_homepage_search_loop' === $element_type ) {
+			$settings['query_mode'] = 'default';
+			$settings['query_type'] = 'regular';
+			$settings['directorist_elementor_source'] = 'homepage-search-loop';
+		}
 
 		$active_view = sanitize_key( (string) ( $state['activeView'] ?? '' ) );
 		if ( in_array( $active_view, [ 'grid', 'list', 'map' ], true ) ) {

@@ -1,6 +1,9 @@
 ( function( $, window, document ) {
 	const config = window.directoristElementorV4Frontend || {};
 	const LOOP_SELECTOR = '.directorist-elementor-loop[data-direl-loop-id]';
+	const HOME_SEARCH_SELECTOR = '.directorist-elementor-homepage-search';
+	const HOME_SEARCH_LOOP_SELECTOR = '.directorist-elementor-homepage-search-loop';
+	const HOME_SEARCH_FORM_SELECTOR = `${ HOME_SEARCH_SELECTOR } form.directorist-search-form, ${ HOME_SEARCH_SELECTOR } form.directorist-basic-search, ${ HOME_SEARCH_SELECTOR } form.directorist-advanced-search`;
 	const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
 	const pendingRequests = new Map();
 	const LOOP_FORM_SELECTOR = `${ LOOP_SELECTOR } form.directorist-search-form, ${ LOOP_SELECTOR } form.directorist-basic-search, ${ LOOP_SELECTOR } form.directorist-advanced-search, ${ LOOP_SELECTOR } form.directorist-advanced-filter__form`;
@@ -85,6 +88,184 @@
 		} );
 
 		return requestVars;
+	}
+
+	function collectFormRequestVars( form ) {
+		const requestVars = {};
+
+		if ( ! form ) {
+			return requestVars;
+		}
+
+		const formData = new window.FormData( form );
+
+		formData.forEach( function( value, key ) {
+			appendFieldValue( requestVars, key, value );
+		} );
+
+		return requestVars;
+	}
+
+	function getHomepageSearchRoot( element ) {
+		return $( element ).closest( HOME_SEARCH_SELECTOR );
+	}
+
+	function parseCsvIds( value ) {
+		return String( value || '' )
+			.split( ',' )
+			.map( function( item ) {
+				return toInt( item, 0 );
+			} )
+			.filter( function( item, index, values ) {
+				return item > 0 && values.indexOf( item ) === index;
+			} );
+	}
+
+	function resolveDirectoryIdFromRequest( requestVars, $search ) {
+		const requestedId = toInt( requestVars.directory_type_id || requestVars.directory_type, 0 );
+
+		if ( requestedId > 0 ) {
+			return requestedId;
+		}
+
+		const activeTabId = toInt(
+			$search.find( '.directorist-type-nav__list__current .directorist-type-nav__link, .directorist-type-nav__link.active' ).first().attr( 'data-listing_type_id' ),
+			0
+		);
+
+		if ( activeTabId > 0 ) {
+			return activeTabId;
+		}
+
+		return toInt( $search.attr( 'data-default-directory-type-id' ), 0 );
+	}
+
+	function appendHomepageSearchContext( requestVars, $search ) {
+		const directoryIds = parseCsvIds( $search.attr( 'data-directory-type-ids' ) );
+		const defaultDirectoryId = toInt( $search.attr( 'data-default-directory-type-id' ), 0 );
+
+		requestVars.directorist_home_search = '1';
+
+		if ( directoryIds.length ) {
+			requestVars.directory_type_ids = directoryIds.join( ',' );
+		}
+
+		if ( defaultDirectoryId > 0 ) {
+			requestVars.default_directory_type_id = String( defaultDirectoryId );
+		}
+
+		if ( ! requestVars.directory_type && ! requestVars.directory_type_id ) {
+			const activeTabId = toInt(
+				$search.find( '.directorist-type-nav__list__current .directorist-type-nav__link, .directorist-type-nav__link.active' ).first().attr( 'data-listing_type_id' ),
+				0
+			);
+
+			if ( activeTabId > 0 ) {
+				requestVars.directory_type_id = String( activeTabId );
+			}
+		}
+
+		return requestVars;
+	}
+
+	function isHomepageSearchResultContext( $search ) {
+		if ( '1' === String( $search.attr( 'data-home-search-result-context' ) || '' ) ) {
+			return true;
+		}
+
+		try {
+			return '0' !== String( new window.URL( window.location.href ).searchParams.get( 'directorist_home_search' ) || '0' );
+		} catch ( error ) {
+			return false;
+		}
+	}
+
+	function findHomepageSearchLoop( element ) {
+		const $currentLoop = $( element ).closest( `${ LOOP_SELECTOR }${ HOME_SEARCH_LOOP_SELECTOR }` );
+
+		if ( $currentLoop.length ) {
+			return $currentLoop;
+		}
+
+		return $( `${ LOOP_SELECTOR }${ HOME_SEARCH_LOOP_SELECTOR }` ).first();
+	}
+
+	function redirectHomepageSearch( form, $search ) {
+		const targetUrl = String( $search.attr( 'data-home-search-result-url' ) || config.homeSearchResultUrl || '' );
+		const requestVars = appendHomepageSearchContext( collectFormRequestVars( form ), $search );
+
+		delete requestVars.paged;
+
+		let url;
+
+		try {
+			url = new window.URL( targetUrl || window.location.href, window.location.origin );
+		} catch ( error ) {
+			url = new window.URL( window.location.href );
+		}
+
+		Object.keys( requestVars ).forEach( function( key ) {
+			const value = requestVars[ key ];
+
+			url.searchParams.delete( key );
+
+			if ( Array.isArray( value ) ) {
+				value.forEach( function( item ) {
+					url.searchParams.append( key, item );
+				} );
+				return;
+			}
+
+			if ( undefined !== value && null !== value && '' !== String( value ) ) {
+				url.searchParams.set( key, value );
+			}
+		} );
+
+		const openedWindow = window.open( url.toString(), '_blank', 'noopener' );
+		if ( ! openedWindow ) {
+			window.location.assign( url.toString() );
+		}
+	}
+
+	function activateHomepageSearchDirectory( trigger ) {
+		const $link = $( trigger );
+		const $search = getHomepageSearchRoot( trigger );
+
+		if ( ! $search.length ) {
+			return;
+		}
+
+		const activeDirectoryId = toInt( $link.attr( 'data-listing_type_id' ), 0 );
+		const directorySlug = String( $link.attr( 'data-listing_type' ) || '' );
+		const directoryType = directorySlug || extractUrlQueryValue( $link.attr( 'href' ), 'directory_type' ) || 'all';
+
+		$search
+			.find( '.directorist-type-nav__list' )
+			.removeClass( 'directorist-type-nav__list__current current' );
+		$link
+			.closest( '.directorist-type-nav__list' )
+			.addClass( 'directorist-type-nav__list__current current' );
+		$search.find( "input[name='directory_type']" ).val( directoryType );
+
+		if ( ! isHomepageSearchResultContext( $search ) ) {
+			return;
+		}
+
+		const form = $search.find( 'form.directorist-search-form, form.directorist-basic-search, form.directorist-advanced-search' ).get( 0 );
+		const $loop = findHomepageSearchLoop( trigger );
+
+		if ( ! form || ! $loop.length ) {
+			return;
+		}
+
+		const requestVars = appendHomepageSearchContext( collectFormRequestVars( form ), $search );
+		requestVars.directory_type = directoryType;
+		requestVars.paged = 1;
+
+		requestLoopRender( $loop, {
+			activeDirectoryId,
+			requestVars,
+		} );
 	}
 
 	function extractUrlQueryValue( url, key ) {
@@ -473,6 +654,48 @@
 		}, 0 );
 	}
 
+	document.addEventListener( 'submit', function( event ) {
+		const form = event.target instanceof window.Element
+			? event.target.closest( HOME_SEARCH_FORM_SELECTOR )
+			: null;
+
+		if ( ! form ) {
+			return;
+		}
+
+		const $search = getHomepageSearchRoot( form );
+
+		if ( ! $search.length ) {
+			return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+
+		if ( 'function' === typeof event.stopImmediatePropagation ) {
+			event.stopImmediatePropagation();
+		}
+
+		if ( ! isHomepageSearchResultContext( $search ) ) {
+			redirectHomepageSearch( form, $search );
+			return;
+		}
+
+		const $loop = findHomepageSearchLoop( form );
+
+		if ( ! $loop.length ) {
+			return;
+		}
+
+		const requestVars = appendHomepageSearchContext( collectFormRequestVars( form ), $search );
+		requestVars.paged = 1;
+
+		requestLoopRender( $loop, {
+			activeDirectoryId: resolveDirectoryIdFromRequest( requestVars, $search ),
+			requestVars,
+		} );
+	}, true );
+
 	$( document ).on( 'submit', LOOP_FORM_SELECTOR, function( event ) {
 		event.preventDefault();
 		requestLoopRender( getLoopRoot( this ), {
@@ -588,6 +811,17 @@
 		}
 	);
 
+	$( document ).on( 'click', `${ HOME_SEARCH_SELECTOR } .directorist-type-nav__link, ${ HOME_SEARCH_SELECTOR } .search_listing_types`, function( event ) {
+		event.preventDefault();
+		event.stopPropagation();
+
+		if ( 'function' === typeof event.stopImmediatePropagation ) {
+			event.stopImmediatePropagation();
+		}
+
+		activateHomepageSearchDirectory( this );
+	} );
+
 	$( document ).on( 'click', `${ LOOP_SELECTOR } .directorist-type-nav__link`, function( event ) {
 		event.preventDefault();
 
@@ -697,6 +931,10 @@
 		);
 
 		if ( directoryTrigger ) {
+			if ( directoryTrigger.closest( HOME_SEARCH_SELECTOR ) ) {
+				return;
+			}
+
 			const $link = $( directoryTrigger );
 			const $loop = getLoopRoot( directoryTrigger );
 			const activeDirectoryId = toInt( $link.attr( 'data-listing_type_id' ), 0 );

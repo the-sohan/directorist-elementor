@@ -13,12 +13,257 @@ class DirectoristBridge {
 	use Singleton;
 
 	/**
+	 * Query flag used by the standalone Homepage Search result route.
+	 */
+	public const HOME_SEARCH_RESULT_QUERY_ARG = 'directorist_home_search';
+
+	/**
+	 * Cached Homepage Search Result contract.
+	 *
+	 * @var array<string,mixed>|null
+	 */
+	protected ?array $home_search_contract_cache = null;
+
+	/**
 	 * Get listing post type.
 	 *
 	 * @return string
 	 */
 	public function get_listing_post_type(): string {
 		return defined( 'ATBDP_POST_TYPE' ) ? ATBDP_POST_TYPE : 'at_biz_dir';
+	}
+
+	/**
+	 * Resolve the URL used by standalone Homepage Search widgets.
+	 *
+	 * @return string
+	 */
+	public function get_home_search_result_url(): string {
+		return add_query_arg( self::HOME_SEARCH_RESULT_QUERY_ARG, '1', home_url( '/' ) );
+	}
+
+	/**
+	 * Check whether the current frontend request should render the Homepage
+	 * Search Result template.
+	 *
+	 * @return bool
+	 */
+	public function is_home_search_result_request(): bool {
+		if ( is_admin() ) {
+			return false;
+		}
+
+		if ( empty( $_GET[ self::HOME_SEARCH_RESULT_QUERY_ARG ] ) ) {
+			return false;
+		}
+
+		$value = sanitize_text_field( wp_unslash( (string) $_GET[ self::HOME_SEARCH_RESULT_QUERY_ARG ] ) );
+
+		return '' !== $value && '0' !== $value;
+	}
+
+	/**
+	 * Resolve canonical Homepage Search behavior from the Elementor result template.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function resolve_home_search_contract(): array {
+		if ( null !== $this->home_search_contract_cache ) {
+			return $this->home_search_contract_cache;
+		}
+
+		$contract = [
+			'configured'                => false,
+			'status'                    => 'missing_template',
+			'template_id'               => 0,
+			'directory_type_ids'        => [],
+			'default_directory_type_id' => 0,
+			'directory_type_id'         => 0,
+		];
+
+		$template_id = $this->resolve_home_search_result_template_id();
+		if ( $template_id <= 0 ) {
+			$this->home_search_contract_cache = $contract;
+			return $contract;
+		}
+
+		$contract['template_id'] = $template_id;
+		$elementor_data = get_post_meta( $template_id, '_elementor_data', true );
+		if ( is_string( $elementor_data ) ) {
+			$elementor_data = json_decode( $elementor_data, true );
+		}
+
+		if ( empty( $elementor_data ) || ! is_array( $elementor_data ) ) {
+			$contract['status'] = 'empty_template';
+			$this->home_search_contract_cache = $contract;
+			return $contract;
+		}
+
+		$contract_elements = $this->find_home_search_contract_elements( $elementor_data );
+		if ( empty( $contract_elements['loop'] ) ) {
+			$contract['status'] = 'missing_loop';
+			$this->home_search_contract_cache = $contract;
+			return $contract;
+		}
+
+		if ( empty( $contract_elements['search'] ) ) {
+			$contract['status'] = 'missing_search';
+			$this->home_search_contract_cache = $contract;
+			return $contract;
+		}
+
+		$search_settings = is_array( $contract_elements['search']['settings'] ?? null )
+			? (array) $contract_elements['search']['settings']
+			: [];
+		$directory_ids = $this->normalize_id_list( $search_settings['directory_type_ids'] ?? [] );
+		$default_id    = absint( $search_settings['default_directory_type_id'] ?? 0 );
+
+		if ( $default_id > 0 && ! empty( $directory_ids ) && ! in_array( $default_id, $directory_ids, true ) ) {
+			$default_id = (int) $directory_ids[0];
+		}
+
+		if ( $default_id <= 0 && ! empty( $directory_ids ) ) {
+			$default_id = (int) $directory_ids[0];
+		}
+
+		$contract['configured']                = true;
+		$contract['status']                    = 'configured';
+		$contract['directory_type_ids']        = $directory_ids;
+		$contract['default_directory_type_id'] = $default_id;
+		$contract['directory_type_id']         = $default_id;
+
+		$this->home_search_contract_cache = $contract;
+		return $contract;
+	}
+
+	/**
+	 * Resolve the Elementor document used for Homepage Search Result.
+	 *
+	 * @return int
+	 */
+	protected function resolve_home_search_result_template_id(): int {
+		$template_ids = get_posts(
+			[
+				'post_type'      => 'elementor_library',
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'meta_key'       => '_elementor_template_type',
+				'meta_value'     => 'directorist-home-search-result',
+				'orderby'        => 'date',
+				'order'          => 'DESC',
+			]
+		);
+
+		if ( empty( $template_ids ) ) {
+			return 0;
+		}
+
+		foreach ( $template_ids as $template_id ) {
+			$template_id = absint( $template_id );
+			$conditions = get_post_meta( $template_id, '_elementor_conditions', true );
+			$conditions = is_array( $conditions ) ? $conditions : [];
+
+			foreach ( $conditions as $condition ) {
+				if ( false !== strpos( (string) $condition, 'directorist_home_search_result' ) ) {
+					return $template_id;
+				}
+			}
+		}
+
+		return absint( $template_ids[0] );
+	}
+
+	/**
+	 * Find the Homepage Search Loop and nested Homepage Search widget.
+	 *
+	 * @param array<int,mixed> $elements Elementor data tree.
+	 * @return array{loop:?array,search:?array}
+	 */
+	protected function find_home_search_contract_elements( array $elements ): array {
+		$first_loop = null;
+
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			$element_type = sanitize_key( (string) ( $element['elType'] ?? '' ) );
+
+			if ( 'directorist_homepage_search_loop' === $element_type ) {
+				if ( null === $first_loop ) {
+					$first_loop = $element;
+				}
+
+				$search = $this->find_first_homepage_search_widget( (array) ( $element['elements'] ?? [] ) );
+				if ( ! empty( $search ) ) {
+					return [
+						'loop'   => $element,
+						'search' => $search,
+					];
+				}
+			}
+
+			if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
+				$result = $this->find_home_search_contract_elements( $element['elements'] );
+				if ( ! empty( $result['search'] ) && ! empty( $result['loop'] ) ) {
+					return $result;
+				}
+				if ( null === $first_loop && ! empty( $result['loop'] ) ) {
+					$first_loop = $result['loop'];
+				}
+			}
+		}
+
+		return [
+			'loop'   => $first_loop,
+			'search' => null,
+		];
+	}
+
+	/**
+	 * Find the first Homepage Search widget under a loop.
+	 *
+	 * @param array<int,mixed> $elements Elementor data tree.
+	 * @return array<string,mixed>|null
+	 */
+	protected function find_first_homepage_search_widget( array $elements ): ?array {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			if ( 'directorist_homepage_search' === sanitize_key( (string) ( $element['widgetType'] ?? '' ) ) ) {
+				return $element;
+			}
+
+			if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
+				$search = $this->find_first_homepage_search_widget( $element['elements'] );
+				if ( ! empty( $search ) ) {
+					return $search;
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Normalize ID lists from Elementor settings.
+	 *
+	 * @param mixed $value Raw setting.
+	 * @return array<int,int>
+	 */
+	protected function normalize_id_list( $value ): array {
+		if ( is_string( $value ) ) {
+			$value = array_filter( array_map( 'trim', explode( ',', $value ) ) );
+		}
+
+		if ( ! is_array( $value ) ) {
+			return [];
+		}
+
+		return array_values( array_unique( array_filter( array_map( 'absint', $value ) ) ) );
 	}
 
 	/**

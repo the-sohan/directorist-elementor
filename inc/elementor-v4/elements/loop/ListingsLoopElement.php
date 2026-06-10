@@ -62,6 +62,54 @@ class ListingsLoopElement extends Container {
 	}
 
 	/**
+	 * Source identifier stored in Directorist data attributes.
+	 *
+	 * @return string
+	 */
+	protected function get_loop_source(): string {
+		return 'listings-loop';
+	}
+
+	/**
+	 * Build wrapper classes for this loop element.
+	 *
+	 * @param string $active_view Active view type.
+	 * @return array<int,string>
+	 */
+	protected function get_loop_wrapper_classes( string $active_view ): array {
+		return [
+			'directorist-elementor-listings-loop',
+			'directorist-elementor-loop',
+			'directorist-archive-contents',
+			'directorist-contents-wrap',
+			'directorist-w-100',
+			'directorist-elementor-loop--' . sanitize_html_class( $active_view ),
+		];
+	}
+
+	/**
+	 * Build the loop notice shown in the editor.
+	 *
+	 * @return string
+	 */
+	protected function get_editor_notice(): string {
+		return __( 'Compose your loop with child widgets such as search, header, filters, pagination, and card template.', 'directorist-elementor' );
+	}
+
+	/**
+	 * Normalize settings before querying/rendering.
+	 *
+	 * @param array<string,mixed> $settings Raw display settings.
+	 * @return array<string,mixed>
+	 */
+	protected function normalize_loop_settings( array $settings ): array {
+		$settings['directorist_elementor_source'] = $this->get_loop_source();
+		$settings['editor_notice'] = $this->get_editor_notice();
+
+		return $settings;
+	}
+
+	/**
 	 * Prevent inherited Container presets from leaking into Listings Loop.
 	 *
 	 * Core Container exposes the `container_grid` panel preset. Because this
@@ -568,7 +616,7 @@ class ListingsLoopElement extends Container {
 	protected function add_render_attributes() {
 		parent::add_render_attributes();
 
-		$settings         = $this->get_settings_for_display();
+		$settings         = $this->normalize_loop_settings( $this->get_settings_for_display() );
 		$instance_id      = InstanceState::get_instance()->normalize_instance_id( 'direl-loop-' . $this->get_id() );
 		$runtime_state    = $this->get_runtime_state( $settings, $instance_id );
 		$query_args       = is_array( $runtime_state['query_args'] ?? null ) ? (array) $runtime_state['query_args'] : [];
@@ -581,14 +629,7 @@ class ListingsLoopElement extends Container {
 		$this->add_render_attribute(
 			'_wrapper',
 			[
-				'class'               => [
-					'directorist-elementor-listings-loop',
-					'directorist-elementor-loop',
-					'directorist-archive-contents',
-					'directorist-contents-wrap',
-					'directorist-w-100',
-					'directorist-elementor-loop--' . sanitize_html_class( $active_view ),
-				],
+				'class'               => $this->get_loop_wrapper_classes( $active_view ),
 				'style'               => LoopRenderService::get_instance()->build_loop_style(
 					$settings,
 					$active_view,
@@ -617,7 +658,7 @@ class ListingsLoopElement extends Container {
 	 */
 	protected function print_content() {
 		$instance_id      = InstanceState::get_instance()->normalize_instance_id( 'direl-loop-' . $this->get_id() );
-		$settings         = $this->get_settings_for_display();
+		$settings         = $this->normalize_loop_settings( $this->get_settings_for_display() );
 		$children         = array_values( $this->get_children() );
 		$has_composition  = $this->has_composition_children( $children );
 		$runtime_state    = $this->get_runtime_state( $settings, $instance_id );
@@ -765,7 +806,7 @@ class ListingsLoopElement extends Container {
 			<div class="e-con-inner">
 		<# } #>
 		<div class="directorist-elementor-loop__state">
-			<p class="directorist-elementor-loop__notice"><?php echo esc_html__( 'Compose your loop with child widgets such as search, header, filters, pagination, and card template.', 'directorist-elementor' ); ?></p>
+			<p class="directorist-elementor-loop__notice"><?php echo esc_html( $this->get_editor_notice() ); ?></p>
 			<div class="directorist-elementor-loop__scope" role="group" aria-label="<?php echo esc_attr__( 'Listing branch scope', 'directorist-elementor' ); ?>">
 				<div class="directorist-elementor-loop__directory-tabs">
 					<# _.each( directoryTabs, function( tab ) { #>
