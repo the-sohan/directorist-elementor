@@ -22,6 +22,8 @@ class FrontendLoopController {
 	protected function __construct() {
 		add_action( 'wp_ajax_directorist_elementor_v4_render_loop', [ $this, 'handle_loop_render' ] );
 		add_action( 'wp_ajax_nopriv_directorist_elementor_v4_render_loop', [ $this, 'handle_loop_render' ] );
+		add_action( 'wp_ajax_directorist_elementor_v4_render_homepage_search_form', [ $this, 'handle_homepage_search_form_render' ] );
+		add_action( 'wp_ajax_nopriv_directorist_elementor_v4_render_homepage_search_form', [ $this, 'handle_homepage_search_form_render' ] );
 	}
 
 	/**
@@ -102,6 +104,94 @@ class FrontendLoopController {
 			$GLOBALS['post'] = $previous_post;
 			wp_reset_postdata();
 		}
+	}
+
+	/**
+	 * Render Homepage Search nav and basic form for standalone directory switching.
+	 *
+	 * @return void
+	 */
+	public function handle_homepage_search_form_render(): void {
+		check_ajax_referer( 'directorist_elementor_v4_frontend', 'nonce' );
+
+		if ( ! class_exists( '\\Directorist\\Directorist_Listings' ) ) {
+			wp_send_json_error(
+				[
+					'message' => __( 'Directorist listings are unavailable.', 'directorist-elementor' ),
+				],
+				500
+			);
+		}
+
+		$bridge = DirectoristBridge::get_instance();
+		$contract = $bridge->resolve_home_search_contract();
+		$directory_ids = $this->normalize_directory_ids( $contract['directory_type_ids'] ?? [] );
+		if ( empty( $directory_ids ) ) {
+			$directory_ids = $this->normalize_directory_ids( $_POST['directory_type_ids'] ?? [] );
+		}
+
+		$selected_directory_id = $this->resolve_homepage_search_form_directory_id( $directory_ids );
+		if ( $selected_directory_id <= 0 ) {
+			$selected_directory_id = absint( $contract['default_directory_type_id'] ?? $contract['directory_type_id'] ?? 0 );
+		}
+		if ( $selected_directory_id <= 0 && ! empty( $directory_ids ) ) {
+			$selected_directory_id = (int) $directory_ids[0];
+		}
+		if (
+			$selected_directory_id > 0 &&
+			! empty( $directory_ids ) &&
+			! in_array( $selected_directory_id, $directory_ids, true )
+		) {
+			$selected_directory_id = (int) $directory_ids[0];
+		}
+
+		$directory_slugs = $this->resolve_directory_slugs( $directory_ids );
+		$listings_args = [
+			'_current_page' => 'search_result',
+		];
+
+		if ( ! empty( $directory_slugs ) ) {
+			$listings_args['directory_type'] = implode( ',', $directory_slugs );
+		}
+		if ( $selected_directory_id > 0 ) {
+			$listings_args['default_directory_type'] = $selected_directory_id;
+			$listings_args['default_directory_type_id'] = $selected_directory_id;
+		}
+
+		$listings = new \Directorist\Directorist_Listings( $listings_args, 'listing' );
+
+		if ( $selected_directory_id > 0 ) {
+			$listings->directory_type_id = $selected_directory_id;
+			$listings->current_listing_type = $listings->get_current_listing_type();
+			$listings->atts['directory_type_id'] = $selected_directory_id;
+			$listings->atts['default_directory_type'] = $selected_directory_id;
+			$listings->atts['default_directory_type_id'] = $selected_directory_id;
+		}
+
+		if ( ! empty( $directory_slugs ) ) {
+			$listings->atts['directory_type'] = implode( ',', $directory_slugs );
+			$listings->atts['directory_type_ids'] = implode( ',', $directory_ids );
+		}
+
+		$listings->atts['directorist_elementor_source'] = 'homepage-search';
+		$listings->atts['_current_page'] = 'search_result';
+
+		ob_start();
+		$listings->directory_type_nav_template();
+		$nav_markup = ob_get_clean();
+
+		ob_start();
+		$listings->basic_search_form_template();
+		$form_markup = ob_get_clean();
+
+		wp_send_json_success(
+			[
+				'nav'                       => is_string( $nav_markup ) ? $nav_markup : '',
+				'form'                      => is_string( $form_markup ) ? $form_markup : '',
+				'directory_type_id'         => $selected_directory_id,
+				'default_directory_type_id' => $selected_directory_id,
+			]
+		);
 	}
 
 	/**
@@ -243,6 +333,106 @@ class FrontendLoopController {
 		}
 
 		return $directory_id;
+	}
+
+	/**
+	 * Resolve selected directory id for Homepage Search form refresh AJAX.
+	 *
+	 * @param array<int,int> $allowed_directory_ids Allowed directory IDs.
+	 * @return int
+	 */
+	protected function resolve_homepage_search_form_directory_id( array $allowed_directory_ids ): int {
+		foreach ( [ 'directory_type_id', 'default_directory_type_id', 'default_directory_type', 'directory_type' ] as $request_key ) {
+			if ( ! isset( $_POST[ $request_key ] ) ) {
+				continue;
+			}
+
+			$value = wp_unslash( $_POST[ $request_key ] );
+			$directory_id = 0;
+
+			if ( is_scalar( $value ) && is_numeric( $value ) ) {
+				$directory_id = absint( $value );
+			} elseif ( is_scalar( $value ) ) {
+				$slug = sanitize_title( (string) $value );
+				if ( '' !== $slug ) {
+					$term = get_term_by( 'slug', $slug, DirectoristBridge::get_instance()->get_directory_taxonomy() );
+					$directory_id = $term instanceof \WP_Term ? absint( $term->term_id ) : 0;
+				}
+			}
+
+			if (
+				$directory_id > 0 &&
+				( empty( $allowed_directory_ids ) || in_array( $directory_id, $allowed_directory_ids, true ) )
+			) {
+				return $directory_id;
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Normalize directory ID values.
+	 *
+	 * @param mixed $value Raw directory IDs.
+	 * @return array<int,int>
+	 */
+	protected function normalize_directory_ids( $value ): array {
+		if ( is_string( $value ) ) {
+			$value = array_map( 'trim', explode( ',', $value ) );
+		}
+
+		if ( ! is_array( $value ) ) {
+			return [];
+		}
+
+		$ids = array_map( 'absint', $value );
+		$ids = array_values( array_filter( $ids ) );
+
+		return array_values( array_unique( $ids ) );
+	}
+
+	/**
+	 * Resolve ordered directory slugs from IDs.
+	 *
+	 * @param array<int,int> $directory_ids Directory IDs.
+	 * @return array<int,string>
+	 */
+	protected function resolve_directory_slugs( array $directory_ids ): array {
+		$directory_ids = $this->normalize_directory_ids( $directory_ids );
+		$taxonomy = DirectoristBridge::get_instance()->get_directory_taxonomy();
+
+		if ( empty( $directory_ids ) || ! taxonomy_exists( $taxonomy ) ) {
+			return [];
+		}
+
+		$terms = get_terms(
+			[
+				'taxonomy'   => $taxonomy,
+				'hide_empty' => false,
+				'include'    => $directory_ids,
+			]
+		);
+
+		if ( is_wp_error( $terms ) || ! is_array( $terms ) ) {
+			return [];
+		}
+
+		$slugs_by_id = [];
+		foreach ( $terms as $term ) {
+			if ( $term instanceof \WP_Term ) {
+				$slugs_by_id[ (int) $term->term_id ] = (string) $term->slug;
+			}
+		}
+
+		$slugs = [];
+		foreach ( $directory_ids as $directory_id ) {
+			if ( isset( $slugs_by_id[ $directory_id ] ) ) {
+				$slugs[] = $slugs_by_id[ $directory_id ];
+			}
+		}
+
+		return array_values( array_unique( array_filter( $slugs ) ) );
 	}
 
 	/**

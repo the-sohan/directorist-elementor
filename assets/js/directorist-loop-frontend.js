@@ -168,6 +168,10 @@
 		return requestVars;
 	}
 
+	function stopNativeEvent( event ) {
+		stopNativeEvent( event );
+	}
+
 	function isHomepageSearchResultContext( $search ) {
 		if ( '1' === String( $search.attr( 'data-home-search-result-context' ) || '' ) ) {
 			return true;
@@ -227,6 +231,65 @@
 		}
 	}
 
+	function replaceHomepageSearchMarkup( $target, markup ) {
+		if ( ! $target.length || 'string' !== typeof markup || '' === markup.trim() ) {
+			return;
+		}
+
+		$target.html( markup );
+	}
+
+	function refreshStandaloneHomepageSearchFields( $search, trigger ) {
+		if ( ! $search.length || ! config.ajaxUrl || ! config.nonce ) {
+			return;
+		}
+
+		const $link = $( trigger );
+		const activeDirectoryId = toInt( $link.attr( 'data-listing_type_id' ), 0 );
+		const directorySlug = String( $link.attr( 'data-listing_type' ) || '' );
+		const directoryType = directorySlug || extractUrlQueryValue( $link.attr( 'href' ), 'directory_type' ) || 'all';
+		const data = {
+			action: config.homeSearchFormAction || 'directorist_elementor_v4_render_homepage_search_form',
+			nonce: config.nonce,
+			directory_type: directoryType,
+			directory_type_ids: String( $search.attr( 'data-directory-type-ids' ) || '' ),
+			default_directory_type_id: String( $search.attr( 'data-default-directory-type-id' ) || '' ),
+		};
+
+		if ( activeDirectoryId > 0 ) {
+			data.directory_type_id = activeDirectoryId;
+		}
+
+		$search.addClass( 'atbdp-form-fade' );
+
+		$.ajax( {
+			url: config.ajaxUrl,
+			type: 'POST',
+			dataType: 'json',
+			data,
+		} ).done( function( response ) {
+			if ( ! response || ! response.success || ! response.data ) {
+				return;
+			}
+
+			replaceHomepageSearchMarkup(
+				$search.find( '.directorist-elementor-listings-search__nav, .directorist-elementor-listings-search-nav' ).first(),
+				response.data.nav
+			);
+			replaceHomepageSearchMarkup(
+				$search.find( '.directorist-elementor-listings-search__form, .directorist-elementor-listings-archive-search-form' ).first(),
+				response.data.form
+			);
+
+			$search.find( "input[name='directory_type']" ).val( directoryType );
+			window.dispatchEvent( new window.CustomEvent( 'directorist-search-form-nav-tab-reloaded' ) );
+			window.dispatchEvent( new window.CustomEvent( 'directorist-instant-search-reloaded' ) );
+			document.body.dispatchEvent( new window.CustomEvent( 'directorist-reload-select2-fields' ) );
+		} ).always( function() {
+			$search.removeClass( 'atbdp-form-fade' );
+		} );
+	}
+
 	function activateHomepageSearchDirectory( trigger ) {
 		const $link = $( trigger );
 		const $search = getHomepageSearchRoot( trigger );
@@ -248,6 +311,7 @@
 		$search.find( "input[name='directory_type']" ).val( directoryType );
 
 		if ( ! isHomepageSearchResultContext( $search ) ) {
+			refreshStandaloneHomepageSearchFields( $search, trigger );
 			return;
 		}
 
@@ -694,6 +758,28 @@
 			activeDirectoryId: resolveDirectoryIdFromRequest( requestVars, $search ),
 			requestVars,
 		} );
+	}, true );
+
+	document.addEventListener( 'click', function( event ) {
+		const submitTrigger = event.target instanceof window.Element
+			? event.target.closest(
+				`${ HOME_SEARCH_SELECTOR } button[type="submit"], ${ HOME_SEARCH_SELECTOR } input[type="submit"], ${ HOME_SEARCH_SELECTOR } .directorist-search-form-action__submit, ${ HOME_SEARCH_SELECTOR } .directorist-btn-search`
+			)
+			: null;
+
+		if ( ! submitTrigger ) {
+			return;
+		}
+
+		const form = submitTrigger.closest( HOME_SEARCH_FORM_SELECTOR );
+		const $search = getHomepageSearchRoot( submitTrigger );
+
+		if ( ! form || ! $search.length || isHomepageSearchResultContext( $search ) ) {
+			return;
+		}
+
+		stopNativeEvent( event );
+		redirectHomepageSearch( form, $search );
 	}, true );
 
 	$( document ).on( 'submit', LOOP_FORM_SELECTOR, function( event ) {
