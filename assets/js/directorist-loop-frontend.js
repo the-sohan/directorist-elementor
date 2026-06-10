@@ -340,6 +340,8 @@
 			return;
 		}
 
+		resetHomepageSearchFormForDirectoryChange( $search, directoryType );
+
 		const requestVars = appendHomepageSearchContext( collectFormRequestVars( form ), $search );
 		requestVars.directory_type = directoryType;
 		requestVars.paged = 1;
@@ -406,6 +408,18 @@
 		} );
 
 		syncDirectoryTypeInputs( $loop, directoryType );
+	}
+
+	function resetHomepageSearchFormForDirectoryChange( $search, directoryType ) {
+		if ( ! $search.length ) {
+			return;
+		}
+
+		$search.find( 'form.directorist-search-form, form.directorist-basic-search, form.directorist-advanced-search' ).each( function() {
+			resetLoopForm( $( this ) );
+		} );
+
+		$search.find( "input[name='directory_type']" ).val( String( directoryType || 'all' ) );
 	}
 
 	function resolveFloatingFilterRoot( element ) {
