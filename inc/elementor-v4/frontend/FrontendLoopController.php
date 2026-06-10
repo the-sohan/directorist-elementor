@@ -342,7 +342,7 @@ class FrontendLoopController {
 	 * @return int
 	 */
 	protected function resolve_homepage_search_form_directory_id( array $allowed_directory_ids ): int {
-		foreach ( [ 'directory_type_id', 'default_directory_type_id', 'default_directory_type', 'directory_type' ] as $request_key ) {
+		foreach ( [ 'directory_type_id', 'directory_type', 'default_directory_type_id', 'default_directory_type' ] as $request_key ) {
 			if ( ! isset( $_POST[ $request_key ] ) ) {
 				continue;
 			}
