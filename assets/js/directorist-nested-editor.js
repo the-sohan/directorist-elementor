@@ -466,13 +466,38 @@
 	}
 
 	function getSettingValue( settings, key, fallback ) {
-		if ( ! settings || typeof settings.get !== 'function' ) {
+		if ( ! settings ) {
 			return fallback;
 		}
 
-		const value = settings.get( key );
+		const value = typeof settings.get === 'function'
+			? settings.get( key )
+			: settings[ key ];
 
 		return undefined === value || null === value ? fallback : value;
+	}
+
+	function normalizeDirectoryIds( value ) {
+		if ( 'string' === typeof value ) {
+			value = value.split( ',' );
+		}
+
+		if ( ! Array.isArray( value ) ) {
+			return [];
+		}
+
+		const seen = new Set();
+
+		return value
+			.map( toInt )
+			.filter( function( directoryId ) {
+				if ( directoryId <= 0 || seen.has( directoryId ) ) {
+					return false;
+				}
+
+				seen.add( directoryId );
+				return true;
+			} );
 	}
 
 	function normalizeLoopColumns( value ) {
@@ -760,14 +785,45 @@
 		}
 	}
 
-	function getLoopDirectoryTabs( settings ) {
+	function getHomepageSearchChildSettings( container ) {
+		if ( HOME_SEARCH_LOOP_WIDGET !== getContainerType( container ) || ! container || ! container.model ) {
+			return null;
+		}
+
+		let childSettings = null;
+
+		walkElementModels( container.model, function( elementModel, depth ) {
+			if ( childSettings || depth <= 0 || ! elementModel || 'function' !== typeof elementModel.get ) {
+				return;
+			}
+
+			const elementType = elementModel.get( 'widgetType' ) || elementModel.get( 'elType' ) || '';
+
+			if ( HOME_SEARCH_WIDGET === elementType ) {
+				childSettings = elementModel.get( 'settings' ) || null;
+			}
+		} );
+
+		return childSettings;
+	}
+
+	function getLoopDirectoryIds( settings, container ) {
+		const childSettings = getHomepageSearchChildSettings( container );
+		const childDirectoryIds = normalizeDirectoryIds(
+			getSettingValue( childSettings, 'directory_type_ids', [] )
+		);
+
+		if ( childDirectoryIds.length ) {
+			return childDirectoryIds;
+		}
+
+		return normalizeDirectoryIds( getSettingValue( settings, 'directory_type_ids', [] ) );
+	}
+
+	function getLoopDirectoryTabs( settings, container ) {
 		const config = getEditorConfig();
 		const directoryOptions = config.directoryOptions || {};
-		const selectedDirectoryIds = Array.isArray( getSettingValue( settings, 'directory_type_ids', [] ) )
-			? getSettingValue( settings, 'directory_type_ids', [] )
-				.map( toInt )
-				.filter( ( directoryId ) => directoryId > 0 )
-			: [];
+		const selectedDirectoryIds = getLoopDirectoryIds( settings, container );
 		const seenDirectories = new Set();
 		const tabs = [];
 		const pushDirectoryTab = ( directoryId ) => {
@@ -799,21 +855,21 @@
 		return tabs;
 	}
 
-	function getLoopDefaultDirectoryOptions( settings ) {
+	function getLoopDefaultDirectoryOptions( settings, container ) {
 		const strings = getEditorConfig().strings || {};
 		const options = {
 			0: strings.firstSelectedDirectory || 'Use First Selected Directory',
 		};
 
-		getLoopDirectoryTabs( settings ).forEach( function( tab ) {
+		getLoopDirectoryTabs( settings, container ).forEach( function( tab ) {
 			options[ String( tab.id ) ] = tab.label;
 		} );
 
 		return options;
 	}
 
-	function resolveLoopActiveDirectoryId( settings ) {
-		const tabs = getLoopDirectoryTabs( settings );
+	function resolveLoopActiveDirectoryId( settings, container ) {
+		const tabs = getLoopDirectoryTabs( settings, container );
 		const activeDirectoryId = toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) );
 
 		if ( tabs.some( ( tab ) => tab.id === activeDirectoryId ) ) {
@@ -916,6 +972,10 @@
 
 	function buildLoopPayload( container ) {
 		const settings = getContainerSettings( container );
+		const elementType = getContainerType( container );
+		const elementData = HOME_SEARCH_LOOP_WIDGET === elementType && container && container.model
+			? serializeElementModel( container.model )
+			: null;
 
 		if ( ! settings ) {
 			return null;
@@ -923,8 +983,11 @@
 
 		return {
 			id: container && container.model ? container.model.get( 'id' ) : '',
-			elType: getContainerType( container ),
+			elType: elementType,
 			settings: serializeEditorValue( settings ),
+			elements: HOME_SEARCH_LOOP_WIDGET === elementType && elementData && Array.isArray( elementData.elements )
+				? elementData.elements
+				: [],
 		};
 	}
 
@@ -1014,7 +1077,7 @@
 		}
 
 		const loopSettings = getContainerSettings( loopEditingState.container );
-		const loopTabs = getLoopDirectoryTabs( loopSettings );
+		const loopTabs = getLoopDirectoryTabs( loopSettings, loopEditingState.container );
 		const directoryTabs = loopTabs.length
 			? loopTabs
 			: [ {
@@ -1092,7 +1155,7 @@
 		return {
 			container: loopContainer,
 			activeView: resolveLoopPreviewView( loopSettings ),
-			activeDirectoryId: resolveLoopActiveDirectoryId( loopSettings ),
+			activeDirectoryId: resolveLoopActiveDirectoryId( loopSettings, loopContainer ),
 		};
 	}
 
@@ -1102,8 +1165,8 @@
 		}
 
 		const settings = getContainerSettings( container );
-		const loopTabs = getLoopDirectoryTabs( settings );
-		const activeDirectoryId = resolveLoopActiveDirectoryId( settings );
+		const loopTabs = getLoopDirectoryTabs( settings, container );
+		const activeDirectoryId = resolveLoopActiveDirectoryId( settings, container );
 		const defaultDirectoryId = toInt( getSettingValue( settings, 'default_directory_type_id', 0 ) );
 		const storedActiveDirectoryId = toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) );
 		const defaultDirectoryVisible = loopTabs.some( ( tab ) => tab.id === defaultDirectoryId );
@@ -1169,7 +1232,7 @@
 			return;
 		}
 
-		const options = getLoopDefaultDirectoryOptions( getContainerSettings( container ) );
+		const options = getLoopDefaultDirectoryOptions( getContainerSettings( container ), container );
 
 		if ( JSON.stringify( controlModel.get( 'options' ) || {} ) !== JSON.stringify( options ) ) {
 			controlModel.set( 'options', options );
@@ -2493,6 +2556,78 @@
 		} );
 	}
 
+	function clearLoopDescendantBindings( view ) {
+		if ( ! view || 'function' !== typeof view.stopListening ) {
+			return;
+		}
+
+		const bindings = Array.isArray( view.__directoristLoopDescendantBindings )
+			? view.__directoristLoopDescendantBindings
+			: [];
+
+		bindings.forEach( function( binding ) {
+			if ( binding && binding.target && binding.event && binding.handler ) {
+				view.stopListening( binding.target, binding.event, binding.handler );
+			}
+		} );
+
+		view.__directoristLoopDescendantBindings = [];
+	}
+
+	function bindLoopDescendantBindings( view ) {
+		if ( ! view || ! view.model || 'function' !== typeof view.listenTo ) {
+			return;
+		}
+
+		clearLoopDescendantBindings( view );
+
+		if ( HOME_SEARCH_LOOP_WIDGET !== ( view.model.get( 'widgetType' ) || view.model.get( 'elType' ) || '' ) ) {
+			return;
+		}
+
+		const bindings = [];
+		const registerBinding = function( target, eventName, handler ) {
+			if ( ! target || ! eventName || 'function' !== typeof handler ) {
+				return;
+			}
+
+			view.listenTo( target, eventName, handler );
+			bindings.push( {
+				target: target,
+				event: eventName,
+				handler: handler,
+			} );
+		};
+
+		walkElementModels( view.model, function( elementModel, depth ) {
+			if ( depth <= 0 || ! elementModel || 'function' !== typeof elementModel.get ) {
+				return;
+			}
+
+			const settings = elementModel.get( 'settings' );
+			const elements = elementModel.get( 'elements' );
+			const elementType = elementModel.get( 'widgetType' ) || elementModel.get( 'elType' ) || '';
+
+			if ( HOME_SEARCH_WIDGET === elementType && settings ) {
+				registerBinding(
+					settings,
+					'change:directory_type_ids change:default_directory_type_id',
+					view.onDirectoristLoopDescendantSettingsChange
+				);
+			}
+
+			if ( elements ) {
+				registerBinding(
+					elements,
+					'add remove sort reset update',
+					view.onDirectoristLoopDescendantStructureChange
+				);
+			}
+		} );
+
+		view.__directoristLoopDescendantBindings = bindings;
+	}
+
 	function clearCardTemplateDescendantBindings( view ) {
 		const bindings = Array.isArray( view.__directoristDescendantBindings )
 			? view.__directoristDescendantBindings
@@ -3435,9 +3570,36 @@
 		}
 
 		const settings = getContainerSettings( container );
-		const activeDirectoryId = String( resolveLoopActiveDirectoryId( settings ) || '0' );
+		const activeDirectoryId = String( resolveLoopActiveDirectoryId( settings, container ) || '0' );
 		const activeView = resolveLoopPreviewView( settings );
 		const $root = view.$el;
+		const directoryTabs = getLoopDirectoryTabs( settings, container );
+		const $directoryTabs = $root.find( '.directorist-elementor-loop__directory-tabs' ).first();
+
+		if ( $directoryTabs.length ) {
+			const currentDirectoryIds = $directoryTabs
+				.find( '[data-direl-loop-directory]' )
+				.map( function() {
+					return String( $( this ).attr( 'data-direl-loop-directory' ) || '' );
+				} )
+				.get();
+			const nextDirectoryIds = directoryTabs.map( function( tab ) {
+				return String( tab.id );
+			} );
+
+			if ( currentDirectoryIds.join( ',' ) !== nextDirectoryIds.join( ',' ) ) {
+				$directoryTabs.empty();
+
+				directoryTabs.forEach( function( tab ) {
+					$( '<button />', {
+						type: 'button',
+						class: 'directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--directory',
+						'data-direl-loop-directory': String( tab.id ),
+						text: tab.label,
+					} ).appendTo( $directoryTabs );
+				} );
+			}
+		}
 
 		$root
 			.attr( 'data-direl-active-directory', activeDirectoryId )
@@ -3941,6 +4103,8 @@
 						this.onDirectoristLoopStateChange
 					);
 				}
+
+				bindLoopDescendantBindings( this );
 			},
 
 			events: function() {
@@ -3995,6 +4159,16 @@
 			},
 
 			onDirectoristLoopStateChange: function() {
+				bindLoopDescendantBindings( this );
+				syncLoopEditorState( this.getContainer() );
+			},
+
+			onDirectoristLoopDescendantSettingsChange: function() {
+				syncLoopEditorState( this.getContainer() );
+			},
+
+			onDirectoristLoopDescendantStructureChange: function() {
+				bindLoopDescendantBindings( this );
 				syncLoopEditorState( this.getContainer() );
 			},
 
@@ -4028,6 +4202,7 @@
 				}
 
 				applyLoopEditorRootState( this.getContainer() );
+				bindLoopDescendantBindings( this );
 				ensureLoopContentTabActive( this );
 				syncLoopEditorState( this.getContainer() );
 			},
@@ -4038,8 +4213,17 @@
 				}
 
 				applyLoopEditorRootState( this.getContainer() );
+				bindLoopDescendantBindings( this );
 				ensureLoopContentTabActive( this );
 				syncLoopEditorState( this.getContainer() );
+			},
+
+			onBeforeDestroy: function() {
+				clearLoopDescendantBindings( this );
+
+				if ( 'function' === typeof BaseView.prototype.onBeforeDestroy ) {
+					BaseView.prototype.onBeforeDestroy.apply( this, arguments );
+				}
 			},
 		} );
 

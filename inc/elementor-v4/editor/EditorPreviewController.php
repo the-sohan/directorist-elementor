@@ -440,8 +440,73 @@ class EditorPreviewController {
 		$settings['query_type'] = 'regular';
 		$settings['directorist_elementor_source'] = 'homepage-search-loop';
 		$settings['editor_notice'] = __( 'Compose this result template with Homepage Search, header, filters, pagination, and card template. Directory selection belongs to the Homepage Search widget.', 'directorist-elementor' );
+		$search_settings = $this->find_homepage_search_settings( is_array( $loop_payload['elements'] ?? null ) ? (array) $loop_payload['elements'] : [] );
+
+		if ( empty( $search_settings ) ) {
+			return $settings;
+		}
+
+		$directory_ids = $this->normalize_directory_ids( $search_settings['directory_type_ids'] ?? [] );
+		$default_id    = absint( $search_settings['default_directory_type_id'] ?? 0 );
+
+		if ( $default_id > 0 && ! empty( $directory_ids ) && ! in_array( $default_id, $directory_ids, true ) ) {
+			$default_id = (int) $directory_ids[0];
+		}
+
+		if ( $default_id <= 0 && ! empty( $directory_ids ) ) {
+			$default_id = (int) $directory_ids[0];
+		}
+
+		$settings['directory_type_ids']        = $directory_ids;
+		$settings['default_directory_type_id'] = $default_id;
 
 		return $settings;
+	}
+
+	/**
+	 * Find nested Homepage Search widget settings in an editor payload.
+	 *
+	 * @param array<int,mixed> $elements Raw Elementor child elements.
+	 * @return array<string,mixed>
+	 */
+	protected function find_homepage_search_settings( array $elements ): array {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			if ( 'directorist_homepage_search' === sanitize_key( (string) ( $element['widgetType'] ?? '' ) ) ) {
+				return is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
+			}
+
+			if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
+				$settings = $this->find_homepage_search_settings( $element['elements'] );
+
+				if ( ! empty( $settings ) ) {
+					return $settings;
+				}
+			}
+		}
+
+		return [];
+	}
+
+	/**
+	 * Normalize directory IDs from editor payload values.
+	 *
+	 * @param mixed $value Raw setting value.
+	 * @return array<int,int>
+	 */
+	protected function normalize_directory_ids( $value ): array {
+		if ( is_string( $value ) ) {
+			$value = array_filter( array_map( 'trim', explode( ',', $value ) ) );
+		}
+
+		if ( ! is_array( $value ) ) {
+			return [];
+		}
+
+		return array_values( array_unique( array_filter( array_map( 'absint', $value ) ) ) );
 	}
 
 	/**
