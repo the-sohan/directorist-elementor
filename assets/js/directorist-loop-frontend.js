@@ -169,7 +169,11 @@
 	}
 
 	function stopNativeEvent( event ) {
-		stopNativeEvent( event );
+		event.preventDefault();
+		event.stopPropagation();
+		if ( 'function' === typeof event.stopImmediatePropagation ) {
+			event.stopImmediatePropagation();
+		}
 	}
 
 	function isHomepageSearchResultContext( $search ) {
@@ -195,6 +199,18 @@
 	}
 
 	function redirectHomepageSearch( form, $search ) {
+		const searchElement = $search.get( 0 );
+		if ( searchElement && '1' === searchElement.dataset.direlHomeSearchRouting ) {
+			return;
+		}
+
+		if ( searchElement ) {
+			searchElement.dataset.direlHomeSearchRouting = '1';
+			window.setTimeout( function() {
+				delete searchElement.dataset.direlHomeSearchRouting;
+			}, 750 );
+		}
+
 		const targetUrl = String( $search.attr( 'data-home-search-result-url' ) || config.homeSearchResultUrl || '' );
 		const requestVars = appendHomepageSearchContext( collectFormRequestVars( form ), $search );
 
@@ -226,8 +242,10 @@
 		} );
 
 		const openedWindow = window.open( url.toString(), '_blank', 'noopener' );
-		if ( ! openedWindow ) {
-			window.location.assign( url.toString() );
+		if ( openedWindow ) {
+			try {
+				openedWindow.opener = null;
+			} catch ( error ) {}
 		}
 	}
 
