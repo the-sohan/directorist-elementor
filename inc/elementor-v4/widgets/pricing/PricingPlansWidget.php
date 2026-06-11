@@ -119,7 +119,11 @@ class PricingPlansWidget extends Container {
 		$config['defaults'] = array_merge(
 			is_array( $config['defaults'] ?? null ) ? $config['defaults'] : [],
 			[
-				'elements' => $default_children,
+				'elements'                             => $default_children,
+				'elements_title'                       => $this->get_default_children_title(),
+				'elements_placeholder_selector'        => $this->get_default_children_placeholder_selector(),
+				'child_container_placeholder_selector' => $this->get_default_children_container_placeholder_selector(),
+				'repeater_title_setting'               => $this->get_default_repeater_title_setting_key(),
 			]
 		);
 		$config['support_improved_repeaters'] = true;
