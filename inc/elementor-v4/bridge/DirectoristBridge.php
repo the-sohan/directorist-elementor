@@ -1268,6 +1268,16 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Get listing video URL.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_listing_video_url( int $listing_id ): string {
+		return $this->get_listing_meta_value( $listing_id, [ 'videourl', '_videourl' ] );
+	}
+
+	/**
 	 * Get normalized listing social links.
 	 *
 	 * @param int $listing_id Listing id.

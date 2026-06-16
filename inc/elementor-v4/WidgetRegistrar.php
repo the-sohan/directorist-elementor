@@ -56,6 +56,7 @@ use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardSocialInfoW
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardThumbnailWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardTitleWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardUserAvatarWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardVideoWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardViewCountWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardWebsiteWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardZipCodeWidget;
@@ -210,6 +211,7 @@ class WidgetRegistrar {
 			new ListingCardBadgeNewWidget(),
 			new ListingCardBadgePopularWidget(),
 			new ListingCardImagesSliderWidget(),
+			new ListingCardVideoWidget(),
 			new ListingCardThumbnailWidget(),
 			new ListingCardTitleWidget(),
 			new ListingCardExcerptWidget(),
