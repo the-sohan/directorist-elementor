@@ -220,6 +220,14 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			]
 		);
 
+		$repeater->add_control(
+			'wrapper_design',
+			[
+				'type'    => Controls_Manager::HIDDEN,
+				'default' => '',
+			]
+		);
+
 		$this->add_control(
 			'branches',
 			[
@@ -234,6 +242,17 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 
 		$this->end_controls_section();
 
+		$this->register_card_wrapper_style_controls();
+	}
+
+	/**
+	 * Register card wrapper style controls for the active branch.
+	 *
+	 * @return void
+	 */
+	protected function register_card_wrapper_style_controls(): void {
+		$selector = '{{WRAPPER}} .directorist-elementor-card-template__branch-style-proxy';
+
 		$this->start_controls_section(
 			'section_template_style_container',
 			[
@@ -246,7 +265,8 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			Group_Control_Background::get_type(),
 			[
 				'name'     => 'template_container_background',
-				'selector' => '{{WRAPPER}} .directorist-elementor-card-template__content',
+				'types'    => [ 'classic', 'gradient' ],
+				'selector' => $selector,
 			]
 		);
 
@@ -254,7 +274,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			Group_Control_Border::get_type(),
 			[
 				'name'     => 'template_container_border',
-				'selector' => '{{WRAPPER}} .directorist-elementor-card-template__content',
+				'selector' => $selector,
 			]
 		);
 
@@ -262,7 +282,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			Group_Control_Box_Shadow::get_type(),
 			[
 				'name'     => 'template_container_box_shadow',
-				'selector' => '{{WRAPPER}} .directorist-elementor-card-template__content',
+				'selector' => $selector,
 			]
 		);
 
@@ -273,7 +293,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', 'em', 'rem', '%' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-card-template__content' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					$selector => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -285,7 +305,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', '%' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-card-template__content' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					$selector => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -319,7 +339,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 					],
 				],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-card-template__content' => 'min-height: {{SIZE}}{{UNIT}};',
+					$selector => 'min-height: {{SIZE}}{{UNIT}};',
 				],
 			]
 		);
@@ -337,7 +357,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 					'clip'    => __( 'Clip', 'directorist-elementor' ),
 				],
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-card-template__content' => 'overflow: {{VALUE}};',
+					$selector => 'overflow: {{VALUE}};',
 				],
 			]
 		);
@@ -441,7 +461,7 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		printf(
 			'<div class="directorist-elementor-card-template__state"><p class="directorist-elementor-card-template__notice">%1$s</p><p class="directorist-elementor-card-template__active-view">%2$s</p></div>',
 			esc_html(
-				__( 'Compose grid, list, and map card templates separately. All visible cards share the same template schema and update together.', 'directorist-elementor' )
+				__( 'Compose grid, list, and map card templates separately. Card wrapper design controls apply only to their matching view.', 'directorist-elementor' )
 			),
 			esc_html( $this->get_editor_active_view_label( $active_view ) )
 		);
@@ -639,6 +659,12 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 			'data-direl-view'      => (string) ( $selected['_view'] ?? 'grid' ),
 			'data-direl-directory' => (string) ( $selected['_directory_type_id'] ?? 0 ),
 		];
+		$wrapper_style = $this->build_card_wrapper_style( $selected );
+
+		if ( '' !== $wrapper_style ) {
+			$attributes['style'] = $wrapper_style;
+		}
+
 		$selected_child = $children[ $selected_idx ] ?? null;
 		$selected_raw   = $this->get_selected_child_raw_data( $selected );
 
@@ -653,6 +679,395 @@ class ListingCardTemplateWidget extends AbstractDirectoristNestedWidget {
 		}
 
 		echo '</div>';
+	}
+
+	/**
+	 * Build inline CSS variables for the selected branch wrapper design.
+	 *
+	 * @param array<string,mixed> $selected Selected branch metadata.
+	 * @return string
+	 */
+	protected function build_card_wrapper_style( array $selected ): string {
+		$design = $this->decode_card_wrapper_design( $selected['wrapper_design'] ?? '' );
+
+		if ( empty( $design ) ) {
+			return '';
+		}
+
+		$styles = [];
+
+		$this->append_css_variable( $styles, '--direl-card-template-bg', $this->build_design_background( $design ) );
+		$this->append_css_variable( $styles, '--direl-card-template-border-color', $this->get_design_color( $design, 'template_container_border_color' ) );
+		$this->append_css_variable( $styles, '--direl-card-template-border-style', $this->get_design_keyword( $design, 'template_container_border_border', [ 'solid', 'double', 'dotted', 'dashed', 'groove' ] ) );
+		$this->append_css_variable( $styles, '--direl-card-template-overflow', $this->get_design_keyword( $design, 'template_container_overflow', [ 'visible', 'hidden', 'clip' ] ) );
+		$this->append_css_variable( $styles, '--direl-card-template-box-shadow', $this->build_design_box_shadow( $design ) );
+
+		foreach ( [ 'desktop' => '', 'tablet' => '_tablet', 'mobile' => '_mobile' ] as $device => $suffix ) {
+			$this->append_css_variable(
+				$styles,
+				'--direl-card-template-padding' . ( 'desktop' === $device ? '' : '-' . $device ),
+				$this->build_design_dimensions( $design[ 'template_container_padding' . $suffix ] ?? null )
+			);
+			$this->append_css_variable(
+				$styles,
+				'--direl-card-template-radius' . ( 'desktop' === $device ? '' : '-' . $device ),
+				$this->build_design_dimensions( $design[ 'template_container_border_radius' . $suffix ] ?? null )
+			);
+			$this->append_css_variable(
+				$styles,
+				'--direl-card-template-min-height' . ( 'desktop' === $device ? '' : '-' . $device ),
+				$this->build_design_size( $design[ 'template_container_min_height' . $suffix ] ?? null )
+			);
+			$this->append_css_variable(
+				$styles,
+				'--direl-card-template-border-width' . ( 'desktop' === $device ? '' : '-' . $device ),
+				$this->build_design_dimensions( $design[ 'template_container_border_width' . $suffix ] ?? null )
+			);
+		}
+
+		return implode( '', $styles );
+	}
+
+	/**
+	 * Decode wrapper design payload from a branch row.
+	 *
+	 * @param mixed $value Raw design value.
+	 * @return array<string,mixed>
+	 */
+	protected function decode_card_wrapper_design( $value ): array {
+		if ( is_array( $value ) ) {
+			return $value;
+		}
+
+		if ( ! is_string( $value ) || '' === trim( $value ) ) {
+			return [];
+		}
+
+		$decoded = json_decode( html_entity_decode( $value, ENT_QUOTES, 'UTF-8' ), true );
+
+		return is_array( $decoded ) ? $decoded : [];
+	}
+
+	/**
+	 * Append a CSS variable declaration.
+	 *
+	 * @param array<int,string> $styles Style declarations.
+	 * @param string            $name Variable name.
+	 * @param string            $value Variable value.
+	 * @return void
+	 */
+	protected function append_css_variable( array &$styles, string $name, string $value ): void {
+		if ( '' === $value ) {
+			return;
+		}
+
+		$styles[] = $name . ':' . esc_attr( $value ) . ';';
+	}
+
+	/**
+	 * Get a sanitized color from branch design data.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param string              $key Key.
+	 * @return string
+	 */
+	protected function get_design_color( array $design, string $key ): string {
+		$global_color = $this->get_design_global_color( $design, $key );
+
+		if ( '' !== $global_color ) {
+			return $global_color;
+		}
+
+		$value = (string) ( $design[ $key ] ?? '' );
+
+		return preg_match( '/^(#[0-9a-fA-F]{3,8}|rgba?\\([^)]+\\)|hsla?\\([^)]+\\)|var\\([^)]+\\))$/', $value )
+			? $value
+			: '';
+	}
+
+	/**
+	 * Resolve an Elementor global color reference to its CSS variable.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param string              $key Control key.
+	 * @return string
+	 */
+	protected function get_design_global_color( array $design, string $key ): string {
+		$globals = is_array( $design['__globals__'] ?? null ) ? (array) $design['__globals__'] : [];
+		$value   = (string) ( $globals[ $key ] ?? '' );
+
+		if ( '' === $value || 0 !== strpos( $value, 'globals/colors?id=' ) ) {
+			return '';
+		}
+
+		$id = sanitize_key( rawurldecode( substr( $value, strlen( 'globals/colors?id=' ) ) ) );
+
+		return '' !== $id ? 'var(--e-global-color-' . $id . ')' : '';
+	}
+
+	/**
+	 * Get a whitelisted keyword from branch design data.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param string              $key Key.
+	 * @param array<int,string>   $allowed Allowed values.
+	 * @return string
+	 */
+	protected function get_design_keyword( array $design, string $key, array $allowed ): string {
+		$value = sanitize_key( (string) ( $design[ $key ] ?? '' ) );
+
+		return in_array( $value, $allowed, true ) ? $value : '';
+	}
+
+	/**
+	 * Build a CSS background value from Elementor background data.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @return string
+	 */
+	protected function build_design_background( array $design ): string {
+		$type = sanitize_key( (string) ( $design['template_container_background_background'] ?? '' ) );
+
+		if ( 'gradient' === $type ) {
+			return $this->build_design_gradient_background( $design );
+		}
+
+		$color = $this->get_design_color( $design, 'template_container_background_color' );
+		$image = $this->get_design_image_url( $design['template_container_background_image'] ?? null );
+
+		if ( '' === $image ) {
+			return $color;
+		}
+
+		$position   = $this->get_design_background_position( $design );
+		$size       = $this->get_design_background_size( $design );
+		$repeat     = $this->get_design_keyword( $design, 'template_container_background_repeat', [ 'repeat', 'repeat-x', 'repeat-y', 'no-repeat' ] );
+		$attachment = $this->get_design_keyword( $design, 'template_container_background_attachment', [ 'scroll', 'fixed' ] );
+		$parts      = [];
+
+		if ( '' !== $color ) {
+			$parts[] = $color;
+		}
+
+		$parts[] = 'url("' . esc_url_raw( $image ) . '")';
+
+		if ( '' !== $position ) {
+			$parts[] = $position;
+		}
+
+		if ( '' !== $size ) {
+			$parts[] = '/ ' . $size;
+		}
+
+		if ( '' !== $repeat ) {
+			$parts[] = $repeat;
+		}
+
+		if ( '' !== $attachment ) {
+			$parts[] = $attachment;
+		}
+
+		return implode( ' ', $parts );
+	}
+
+	/**
+	 * Build a CSS gradient background value.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @return string
+	 */
+	protected function build_design_gradient_background( array $design ): string {
+		$color_a = $this->get_design_color( $design, 'template_container_background_color' );
+		$color_b = $this->get_design_color( $design, 'template_container_background_color_b' );
+
+		if ( '' === $color_a || '' === $color_b ) {
+			return '' !== $color_a ? $color_a : $color_b;
+		}
+
+		$stop_a = $this->sanitize_design_number( $design['template_container_background_color_stop']['size'] ?? $design['template_container_background_color_stop'] ?? 0 );
+		$stop_b = $this->sanitize_design_number( $design['template_container_background_color_b_stop']['size'] ?? $design['template_container_background_color_b_stop'] ?? 100 );
+
+		if ( 'radial' === sanitize_key( (string) ( $design['template_container_background_gradient_type'] ?? '' ) ) ) {
+			$position = $this->normalize_design_position( (string) ( $design['template_container_background_gradient_position'] ?? '' ) );
+
+			return sprintf(
+				'radial-gradient(at %s, %s %s%%, %s %s%%)',
+				'' !== $position ? $position : 'center center',
+				$color_a,
+				$stop_a,
+				$color_b,
+				$stop_b
+			);
+		}
+
+		$angle = $this->sanitize_design_number( $design['template_container_background_gradient_angle']['size'] ?? $design['template_container_background_gradient_angle'] ?? 180 );
+
+		return sprintf(
+			'linear-gradient(%sdeg, %s %s%%, %s %s%%)',
+			$angle,
+			$color_a,
+			$stop_a,
+			$color_b,
+			$stop_b
+		);
+	}
+
+	/**
+	 * Get a background image URL from Elementor media data.
+	 *
+	 * @param mixed $value Media value.
+	 * @return string
+	 */
+	protected function get_design_image_url( $value ): string {
+		if ( is_array( $value ) && ! empty( $value['url'] ) ) {
+			return esc_url_raw( (string) $value['url'] );
+		}
+
+		return '';
+	}
+
+	/**
+	 * Get a CSS background position.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @return string
+	 */
+	protected function get_design_background_position( array $design ): string {
+		return $this->normalize_design_position( (string) ( $design['template_container_background_position'] ?? '' ) );
+	}
+
+	/**
+	 * Normalize a CSS background/gradient position.
+	 *
+	 * @param string $value Raw position.
+	 * @return string
+	 */
+	protected function normalize_design_position( string $value ): string {
+		$value = strtolower( trim( str_replace( [ '_', '-' ], ' ', $value ) ) );
+		$allowed = [
+			'center center',
+			'center left',
+			'center right',
+			'top center',
+			'top left',
+			'top right',
+			'bottom center',
+			'bottom left',
+			'bottom right',
+		];
+
+		return in_array( $value, $allowed, true ) ? $value : '';
+	}
+
+	/**
+	 * Get a CSS background size.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @return string
+	 */
+	protected function get_design_background_size( array $design ): string {
+		$value = sanitize_key( (string) ( $design['template_container_background_size'] ?? '' ) );
+
+		return in_array( $value, [ 'auto', 'cover', 'contain' ], true ) ? $value : '';
+	}
+
+	/**
+	 * Build a CSS dimensions value from Elementor dimensions data.
+	 *
+	 * @param mixed $value Dimensions value.
+	 * @return string
+	 */
+	protected function build_design_dimensions( $value ): string {
+		if ( ! is_array( $value ) ) {
+			return '';
+		}
+
+		$unit = $this->sanitize_design_unit( (string) ( $value['unit'] ?? 'px' ), [ 'px', 'em', 'rem', '%' ] );
+
+		if ( '' === $unit ) {
+			return '';
+		}
+
+		$parts = [];
+
+		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
+			$raw = $value[ $side ] ?? '';
+
+			if ( '' === $raw && '0' !== (string) $raw ) {
+				return '';
+			}
+
+			$parts[] = $this->sanitize_design_number( $raw ) . $unit;
+		}
+
+		return implode( ' ', $parts );
+	}
+
+	/**
+	 * Build a CSS size value from Elementor slider data.
+	 *
+	 * @param mixed $value Slider value.
+	 * @return string
+	 */
+	protected function build_design_size( $value ): string {
+		if ( ! is_array( $value ) || ! isset( $value['size'] ) || '' === (string) $value['size'] ) {
+			return '';
+		}
+
+		$unit = $this->sanitize_design_unit( (string) ( $value['unit'] ?? 'px' ), [ 'px', 'em', 'rem', '%', 'vh' ] );
+
+		if ( '' === $unit ) {
+			return '';
+		}
+
+		return $this->sanitize_design_number( $value['size'] ) . $unit;
+	}
+
+	/**
+	 * Build a CSS box-shadow value from Elementor shadow data.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @return string
+	 */
+	protected function build_design_box_shadow( array $design ): string {
+		if ( 'yes' !== (string) ( $design['template_container_box_shadow_box_shadow_type'] ?? '' ) ) {
+			return '';
+		}
+
+		$color = $this->get_design_color( $design, 'template_container_box_shadow_box_shadow_color' );
+
+		if ( '' === $color ) {
+			$color = 'rgba(0,0,0,.15)';
+		}
+
+		$horizontal = $this->sanitize_design_number( $design['template_container_box_shadow_box_shadow_horizontal'] ?? 0 ) . 'px';
+		$vertical   = $this->sanitize_design_number( $design['template_container_box_shadow_box_shadow_vertical'] ?? 0 ) . 'px';
+		$blur       = $this->sanitize_design_number( $design['template_container_box_shadow_box_shadow_blur'] ?? 0 ) . 'px';
+		$spread     = $this->sanitize_design_number( $design['template_container_box_shadow_box_shadow_spread'] ?? 0 ) . 'px';
+		$position   = 'inset' === (string) ( $design['template_container_box_shadow_box_shadow_position'] ?? '' ) ? ' inset' : '';
+
+		return $horizontal . ' ' . $vertical . ' ' . $blur . ' ' . $spread . ' ' . $color . $position;
+	}
+
+	/**
+	 * Sanitize a CSS numeric value.
+	 *
+	 * @param mixed $value Raw number.
+	 * @return string
+	 */
+	protected function sanitize_design_number( $value ): string {
+		return (string) (float) $value;
+	}
+
+	/**
+	 * Sanitize a CSS unit.
+	 *
+	 * @param string            $unit Raw unit.
+	 * @param array<int,string> $allowed Allowed units.
+	 * @return string
+	 */
+	protected function sanitize_design_unit( string $unit, array $allowed ): string {
+		return in_array( $unit, $allowed, true ) ? $unit : '';
 	}
 
 	/**

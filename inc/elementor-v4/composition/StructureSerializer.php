@@ -55,6 +55,7 @@ class StructureSerializer {
 				'directory_type_id' => (string) absint( $branch['directory_type_id'] ?? 0 ),
 				'view_type'         => $view_type,
 				'label'             => $label,
+				'wrapper_design'    => is_string( $branch['wrapper_design'] ?? null ) ? (string) $branch['wrapper_design'] : '',
 				'is_default'        => ! empty( $branch['is_default'] ),
 				'_index'            => $index,
 			];
