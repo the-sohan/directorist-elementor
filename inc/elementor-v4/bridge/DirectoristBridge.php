@@ -969,6 +969,9 @@ class DirectoristBridge {
 				}
 
 				$current_widget_name = sanitize_key( (string) ( $field_data['widget_name'] ?? '' ) );
+				if ( '' === $current_widget_name ) {
+					$current_widget_name = sanitize_key( (string) ( $field_data['type'] ?? '' ) );
+				}
 
 				if ( '' !== $widget_name && $widget_name !== $current_widget_name ) {
 					continue;
@@ -1027,10 +1030,11 @@ class DirectoristBridge {
 	 * Get control options for a custom field widget type.
 	 *
 	 * @param string $widget_name Custom widget type.
+	 * @param int    $directory_type_id Optional directory type id.
 	 * @return array<string,string>
 	 */
-	public function get_custom_field_control_options( string $widget_name ): array {
-		$fields            = $this->get_custom_submission_fields( 0, $widget_name );
+	public function get_custom_field_control_options( string $widget_name, int $directory_type_id = 0 ): array {
+		$fields            = $this->get_custom_submission_fields( $directory_type_id, $widget_name );
 		$directory_ids     = array_unique( array_map( 'absint', array_column( $fields, 'directory_type_id' ) ) );
 		$has_many_dirs     = count( array_filter( $directory_ids ) ) > 1;
 		$options           = [];

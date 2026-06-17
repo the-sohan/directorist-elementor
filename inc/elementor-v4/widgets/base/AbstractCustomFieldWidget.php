@@ -39,6 +39,15 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 	abstract protected function get_custom_field_widget_name(): string;
 
 	/**
+	 * Get all Directorist custom widget types handled by this Elementor widget.
+	 *
+	 * @return array<int,string>
+	 */
+	protected function get_custom_field_widget_names(): array {
+		return [ $this->get_custom_field_widget_name() ];
+	}
+
+	/**
 	 * Register shared content controls for custom field widgets.
 	 *
 	 * @param string $section_id Elementor section id.
@@ -59,7 +68,10 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 			'supports_link'      => false,
 		];
 		$args     = array_merge( $defaults, $args );
-		$options  = DirectoristBridge::get_instance()->get_custom_field_control_options( $this->get_custom_field_widget_name() );
+		$options  = $this->get_custom_field_control_options();
+		$notice   = $this->get_custom_field_unavailable_notice(
+			__( 'No matching custom fields were found across your directory types yet.', 'directorist-elementor' )
+		);
 
 		$this->start_controls_section(
 			$section_id,
@@ -73,7 +85,7 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 				'custom_field_notice',
 				[
 					'type'            => Controls_Manager::RAW_HTML,
-					'raw'             => esc_html__( 'No matching custom fields were found across your directory types yet.', 'directorist-elementor' ),
+					'raw'             => $notice,
 					'content_classes' => 'elementor-panel-alert elementor-panel-alert-warning',
 				]
 			);
@@ -185,10 +197,81 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 	protected function get_selected_custom_field_definition(): array {
 		$settings = $this->get_settings_for_display();
 
-		return DirectoristBridge::get_instance()->resolve_custom_field_definition(
-			(string) ( $settings['custom_field'] ?? '' ),
-			$this->get_custom_field_widget_name()
+		$selection = (string) ( $settings['custom_field'] ?? '' );
+		$bridge    = DirectoristBridge::get_instance();
+
+		foreach ( $this->get_custom_field_widget_names() as $widget_name ) {
+			$field_definition = $bridge->resolve_custom_field_definition( $selection, $widget_name );
+
+			if ( ! empty( $field_definition ) ) {
+				return $field_definition;
+			}
+		}
+
+		return [];
+	}
+
+	/**
+	 * Get merged field dropdown options for this custom widget.
+	 *
+	 * @return array<string,string>
+	 */
+	protected function get_custom_field_control_options(): array {
+		$options           = [];
+		$bridge            = DirectoristBridge::get_instance();
+		$directory_type_id = $this->resolve_custom_field_control_directory_type_id();
+
+		foreach ( $this->get_custom_field_widget_names() as $widget_name ) {
+			$options = array_replace(
+				$options,
+				$bridge->get_custom_field_control_options( $widget_name, $directory_type_id )
+			);
+		}
+
+		return $options;
+	}
+
+	/**
+	 * Resolve the directory scope for custom field controls.
+	 *
+	 * @return int
+	 */
+	protected function resolve_custom_field_control_directory_type_id(): int {
+		$settings          = $this->get_settings_for_display();
+		$directory_type_id = absint( $settings['active_directory_type_id'] ?? $settings['directory_type_id'] ?? 0 );
+
+		if ( $directory_type_id > 0 ) {
+			return $directory_type_id;
+		}
+
+		$directory_type_id = absint(
+			$this->get_listing_context()['directory_type_id']
+			?? $this->get_loop_context()['active_directory']
+			?? 0
 		);
+
+		if ( $directory_type_id > 0 ) {
+			return $directory_type_id;
+		}
+
+		return $this->resolve_document_directory_type_id();
+	}
+
+	/**
+	 * Get the empty-options notice for custom field controls.
+	 *
+	 * @param string $fallback_notice Fallback notice for global/unscoped contexts.
+	 * @return string
+	 */
+	protected function get_custom_field_unavailable_notice( string $fallback_notice ): string {
+		if ( $this->resolve_custom_field_control_directory_type_id() > 0 ) {
+			return esc_html__(
+				'This custom field widget is not available for the current directory type because no matching field widget is configured in the submission form fields.',
+				'directorist-elementor'
+			);
+		}
+
+		return esc_html( $fallback_notice );
 	}
 
 	/**

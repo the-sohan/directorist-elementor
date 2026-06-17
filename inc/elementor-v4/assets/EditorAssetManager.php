@@ -107,6 +107,7 @@ class EditorAssetManager {
 				'strval',
 				DirectoristBridge::get_instance()->get_directory_slug_options()
 			),
+			'customFieldWidgetNamesByDirectory' => $this->get_custom_field_widget_names_by_directory(),
 			'viewLabels'       => [
 				'grid' => __( 'Grid', 'directorist-elementor' ),
 				'list' => __( 'List', 'directorist-elementor' ),
@@ -137,6 +138,54 @@ class EditorAssetManager {
 				],
 			],
 		];
+	}
+
+	/**
+	 * Build the custom field widget-name availability map per directory.
+	 *
+	 * @return array<string,array<int,string>>
+	 */
+	protected function get_custom_field_widget_names_by_directory(): array {
+		$bridge = DirectoristBridge::get_instance();
+		$map    = [];
+
+		foreach ( $bridge->get_directory_options() as $directory_type_id => $directory_label ) {
+			unset( $directory_label );
+
+			$directory_type_id = absint( $directory_type_id );
+			if ( $directory_type_id <= 0 ) {
+				continue;
+			}
+
+			$submission_form_fields = $bridge->get_submission_form_fields( $directory_type_id );
+			$fields                 = is_array( $submission_form_fields['fields'] ?? null )
+				? (array) $submission_form_fields['fields']
+				: ( is_array( $submission_form_fields ) ? $submission_form_fields : [] );
+			$widget_names           = [];
+
+			foreach ( $fields as $field_data ) {
+				if ( ! is_array( $field_data ) ) {
+					continue;
+				}
+
+				if ( 'custom' !== (string) ( $field_data['widget_group'] ?? '' ) ) {
+					continue;
+				}
+
+				$widget_name = sanitize_key( (string) ( $field_data['widget_name'] ?? '' ) );
+				if ( '' === $widget_name ) {
+					$widget_name = sanitize_key( (string) ( $field_data['type'] ?? '' ) );
+				}
+
+				if ( '' !== $widget_name ) {
+					$widget_names[] = $widget_name;
+				}
+			}
+
+			$map[ (string) $directory_type_id ] = array_values( array_unique( $widget_names ) );
+		}
+
+		return $map;
 	}
 
 	/**

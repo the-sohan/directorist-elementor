@@ -17,16 +17,36 @@
 	const PAGINATION_WIDGET = 'directorist_listings_pagination';
 	const CATEGORY_OTHERS = 'directorist-others-fields';
 	const CATEGORY_PRESET = 'directorist-listing-card-preset-fields';
+	const CATEGORY_CUSTOM = 'directorist-listing-card-custom-fields';
 	const CATEGORY_PRICING_PLAN = 'directorist-pricing-plan-fields';
 	const CATEGORY_AUTHOR = 'directorist-author-fields';
 	const DIRECTORIST_CATEGORIES = [
 		'directorist-listings-archive',
 		CATEGORY_OTHERS,
 		CATEGORY_PRESET,
-		'directorist-listing-card-custom-fields',
+		CATEGORY_CUSTOM,
 		CATEGORY_PRICING_PLAN,
 		CATEGORY_AUTHOR,
 	];
+	const CUSTOM_FIELD_WIDGET_NAMES = {
+		directorist_listing_card_custom_text: [ 'text' ],
+		directorist_listing_card_custom_textarea: [ 'textarea' ],
+		directorist_listing_card_custom_url: [ 'url' ],
+		directorist_listing_card_custom_number: [ 'number' ],
+		directorist_listing_card_custom_date: [ 'date' ],
+		directorist_listing_card_custom_time: [ 'time' ],
+		directorist_listing_card_custom_select: [ 'select' ],
+		directorist_listing_card_custom_radio: [ 'radio' ],
+		directorist_listing_card_custom_checkbox: [ 'checkbox' ],
+		directorist_listing_card_custom_color: [ 'color', 'color_picker' ],
+		directorist_listing_card_custom_file: [ 'file', 'file_upload' ],
+		directorist_listing_card_custom_html: [ 'html', 'wp_editor' ],
+		directorist_listing_card_custom_button: [ 'button' ],
+	};
+	const CUSTOM_FIELD_UNAVAILABLE_NOTICE =
+		'This custom field widget is not available for the current directory type because no matching field widget is configured in the submission form fields.';
+	const CUSTOM_FIELD_SELECTION_UNAVAILABLE_NOTICE =
+		'The selected custom field is not available for the current directory type.';
 	const RULES = {
 		[ LOOP_WIDGET ]: {
 			disallowHomeSearchDocument: true,
@@ -313,36 +333,55 @@
 		},
 		directorist_listing_card_custom_text: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_custom_textarea: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_custom_url: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_custom_number: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_custom_date: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_custom_time: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_custom_select: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_custom_radio: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_custom_checkbox: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_custom_color: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_listing_card_custom_file: {
 			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_custom_html: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_custom_button: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
 		},
 		directorist_single_listing_back: {
 			singleDocumentOnly: true,
@@ -690,6 +729,130 @@
 		return settings && 'function' === typeof settings.get ? settings : null;
 	}
 
+	function toPositiveInt( value ) {
+		const parsed = parseInt( value, 10 );
+
+		return Number.isNaN( parsed ) || parsed <= 0 ? 0 : parsed;
+	}
+
+	function getDirectoryIdFromDocumentType() {
+		const prefix = 'directorist-single-listing-directory-';
+		const documentType = String( getCurrentDocumentType() || '' );
+
+		if ( 0 !== documentType.indexOf( prefix ) ) {
+			return 0;
+		}
+
+		return toPositiveInt( documentType.slice( prefix.length ) );
+	}
+
+	function getActiveCardTemplateDirectoryId( selectedContainer ) {
+		const cardContainer = selectedContainer
+			? findAncestorWidgetContainer( selectedContainer, CARD_TEMPLATE_WIDGET )
+			: null;
+		const settings = getContainerSettingsModel( cardContainer );
+
+		if ( ! settings ) {
+			return 0;
+		}
+
+		const loopDirectoryId = getActiveLoopDirectoryId( cardContainer );
+
+		if ( loopDirectoryId > 0 ) {
+			return loopDirectoryId;
+		}
+
+		const activeDirectoryId = toPositiveInt( settings.get( 'active_directory_type_id' ) );
+
+		if ( activeDirectoryId > 0 ) {
+			return activeDirectoryId;
+		}
+
+		const defaultDirectoryId = toPositiveInt( settings.get( 'default_directory_type_id' ) );
+
+		if ( defaultDirectoryId > 0 ) {
+			return defaultDirectoryId;
+		}
+
+		const directoryTypeIds = settings.get( 'directory_type_ids' );
+
+		if ( Array.isArray( directoryTypeIds ) && directoryTypeIds.length ) {
+			return toPositiveInt( directoryTypeIds[ 0 ] );
+		}
+
+		return 0;
+	}
+
+	function getActiveLoopDirectoryId( selectedContainer ) {
+		const loopContainer = selectedContainer
+			? findAncestorWidgetContainer( selectedContainer, LOOP_WIDGETS )
+			: null;
+		const settings = getContainerSettingsModel( loopContainer );
+
+		if ( ! settings ) {
+			return 0;
+		}
+
+		const activeDirectoryId = toPositiveInt( settings.get( 'active_directory_type_id' ) );
+
+		if ( activeDirectoryId > 0 ) {
+			return activeDirectoryId;
+		}
+
+		const defaultDirectoryId = toPositiveInt( settings.get( 'default_directory_type_id' ) );
+
+		if ( defaultDirectoryId > 0 ) {
+			return defaultDirectoryId;
+		}
+
+		const directoryTypeIds = settings.get( 'directory_type_ids' );
+
+		if ( Array.isArray( directoryTypeIds ) && directoryTypeIds.length ) {
+			return toPositiveInt( directoryTypeIds[ 0 ] );
+		}
+
+		return 0;
+	}
+
+	function getActiveCustomFieldDirectoryId( selectedContainer ) {
+		const cardDirectoryId = getActiveCardTemplateDirectoryId( selectedContainer );
+
+		if ( cardDirectoryId > 0 ) {
+			return cardDirectoryId;
+		}
+
+		if ( isDirectoristDirectorySingleListingDocument() ) {
+			return getDirectoryIdFromDocumentType();
+		}
+
+		return 0;
+	}
+
+	function isCustomFieldWidgetAvailableForDirectory( widgetType, directoryTypeId ) {
+		const requiredWidgetNames = CUSTOM_FIELD_WIDGET_NAMES[ widgetType ];
+
+		if ( ! requiredWidgetNames || directoryTypeId <= 0 ) {
+			return true;
+		}
+
+		const config = window.directoristElementorV4Editor || {};
+		const namesByDirectory = config.customFieldWidgetNamesByDirectory || {};
+		const availableNames = Array.isArray( namesByDirectory[ String( directoryTypeId ) ] )
+			? namesByDirectory[ String( directoryTypeId ) ]
+			: [];
+		const availableNameMap = availableNames.reduce( ( map, widgetName ) => {
+			const normalized = String( widgetName || '' ).trim();
+
+			if ( normalized ) {
+				map[ normalized ] = true;
+			}
+
+			return map;
+		}, {} );
+
+		return requiredWidgetNames.some( ( widgetName ) => !! availableNameMap[ widgetName ] );
+	}
+
 	function hasBlockedAncestor( container, widgetType ) {
 		if ( ! widgetType ) {
 			return false;
@@ -721,6 +884,15 @@
 
 		if ( ! rule ) {
 			return true;
+		}
+
+		if (
+			! isCustomFieldWidgetAvailableForDirectory(
+				widgetType,
+				getActiveCustomFieldDirectoryId( selectedContainer )
+			)
+		) {
+			return false;
 		}
 
 		if ( rule.homeSearchDocumentOnly ) {
@@ -833,6 +1005,25 @@
 		}
 	}
 
+	function getPanelControlModel( controlName ) {
+		const pageView = getCurrentPanelPageView();
+
+		if (
+			! pageView ||
+			! pageView.collection ||
+			'function' !== typeof pageView.collection.findWhere
+		) {
+			return null;
+		}
+
+		try {
+			return pageView.collection.findWhere( { name: controlName } ) || null;
+		} catch ( error ) {
+			void error;
+			return null;
+		}
+	}
+
 	function setPanelControlVisibility( controlName, isVisible ) {
 		let controlView = null;
 
@@ -907,6 +1098,120 @@
 		} );
 	}
 
+	function getControlOptionsObject( controlModel ) {
+		if ( ! controlModel || 'function' !== typeof controlModel.get ) {
+			return {};
+		}
+
+		const options = controlModel.get( 'options' );
+
+		return options && 'object' === typeof options ? options : {};
+	}
+
+	function getOriginalControlOptions( controlModel ) {
+		if ( ! controlModel ) {
+			return {};
+		}
+
+		if ( ! controlModel._directoristOriginalOptions ) {
+			controlModel._directoristOriginalOptions = { ...getControlOptionsObject( controlModel ) };
+		}
+
+		return controlModel._directoristOriginalOptions;
+	}
+
+	function setControlOptions( controlModel, nextOptions ) {
+		if ( ! controlModel || 'function' !== typeof controlModel.set ) {
+			return;
+		}
+
+		const currentOptions = getControlOptionsObject( controlModel );
+
+		if ( JSON.stringify( currentOptions ) === JSON.stringify( nextOptions ) ) {
+			return;
+		}
+
+		controlModel.set( 'options', nextOptions );
+
+		const controlView = getPanelControlView( 'custom_field' );
+		if ( controlView && 'function' === typeof controlView.render ) {
+			controlView.render();
+		}
+	}
+
+	function syncCustomFieldNotice( showNotice, message = CUSTOM_FIELD_UNAVAILABLE_NOTICE ) {
+		const controlView = getPanelControlView( 'custom_field' );
+
+		if ( ! controlView || ! controlView.$el || ! controlView.$el.length ) {
+			return;
+		}
+
+		let notice = controlView.$el.prev( '.directorist-elementor-custom-field-directory-notice' );
+
+		if ( showNotice ) {
+			if ( ! notice.length ) {
+				notice = $( '<div />', {
+					class: 'directorist-elementor-custom-field-directory-notice elementor-panel-alert elementor-panel-alert-warning',
+				} );
+				controlView.$el.before( notice );
+			}
+			notice.text( message );
+			return;
+		}
+
+		if ( notice.length ) {
+			notice.remove();
+		}
+	}
+
+	function applyCustomFieldPanelAvailability( selectedContainer ) {
+		const widgetType = selectedContainer ? getContainerType( selectedContainer ) : '';
+
+		if ( ! CUSTOM_FIELD_WIDGET_NAMES[ widgetType ] ) {
+			syncCustomFieldNotice( false );
+			return;
+		}
+
+		const directoryTypeId = getActiveCustomFieldDirectoryId( selectedContainer );
+		const controlModel = getPanelControlModel( 'custom_field' );
+
+		if ( ! controlModel || directoryTypeId <= 0 ) {
+			if ( controlModel ) {
+				setControlOptions( controlModel, getOriginalControlOptions( controlModel ) );
+			}
+			syncCustomFieldNotice( false );
+			return;
+		}
+
+		const originalOptions = getOriginalControlOptions( controlModel );
+		const prefix = `${ directoryTypeId }|`;
+		const filteredOptions = Object.keys( originalOptions ).reduce( ( options, optionKey ) => {
+			if ( 0 === String( optionKey ).indexOf( prefix ) ) {
+				options[ optionKey ] = originalOptions[ optionKey ];
+			}
+
+			return options;
+		}, {} );
+		const hasMatchingOptions = Object.keys( filteredOptions ).length > 0;
+		const settings = getContainerSettingsModel( selectedContainer );
+		const selectedValue =
+			settings && 'function' === typeof settings.get
+				? String( settings.get( 'custom_field' ) || '' )
+				: '';
+		const hasSelectedOption =
+			! selectedValue ||
+			Object.prototype.hasOwnProperty.call( filteredOptions, selectedValue );
+
+		setControlOptions( controlModel, hasMatchingOptions ? filteredOptions : {} );
+		setPanelControlVisibility( 'custom_field', hasMatchingOptions );
+		syncCustomFieldNotice(
+			! hasMatchingOptions || ! hasSelectedOption,
+			hasMatchingOptions && ! hasSelectedOption
+				? CUSTOM_FIELD_SELECTION_UNAVAILABLE_NOTICE
+				: CUSTOM_FIELD_UNAVAILABLE_NOTICE
+		);
+	}
+
 	function applyContextRules() {
 		try {
 			const selectedContainer = getSelectedContainer();
@@ -934,6 +1239,7 @@
 			applyPaginationPanelVisibility( selectedContainer );
 			applyListingImagePanelVisibility( selectedContainer );
 			applyHomepageSearchPanelVisibility( selectedContainer );
+			applyCustomFieldPanelAvailability( selectedContainer );
 			suppressDirectorySingleConditionsUi();
 		} catch ( error ) {
 			if ( window.console && 'function' === typeof window.console.warn ) {

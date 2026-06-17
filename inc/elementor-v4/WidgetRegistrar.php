@@ -25,9 +25,11 @@ use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileNameWidget;
 use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileRatingWidget;
 use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileSocialLinksWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomCheckboxWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomButtonWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomColorWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomDateWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomFileWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomHtmlWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomNumberWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomRadioWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomSelectWidget;
@@ -229,6 +231,8 @@ class WidgetRegistrar {
 			new ListingCardCustomCheckboxWidget(),
 			new ListingCardCustomColorWidget(),
 			new ListingCardCustomFileWidget(),
+			new ListingCardCustomHtmlWidget(),
+			new ListingCardCustomButtonWidget(),
 			new SingleListingBackWidget(),
 			new SingleListingBookmarkWidget(),
 			new SingleListingShareWidget(),
