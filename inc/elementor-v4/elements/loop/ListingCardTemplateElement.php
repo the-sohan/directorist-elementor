@@ -1,0 +1,1613 @@
+<?php
+/**
+ * Listing card template element.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\ElementorV4\Elements\Loop;
+
+use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\CategoryRegistrar;
+use DirectoristElementor\ElementorV4\Composition\StructureDefaults;
+use DirectoristElementor\ElementorV4\Context\EditorContext;
+use DirectoristElementor\ElementorV4\Context\InstanceState;
+use DirectoristElementor\ElementorV4\Context\RenderContext;
+use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
+use DirectoristElementor\ElementorV4\Render\MapCardTemplateContext;
+use Elementor\Controls_Manager;
+use Elementor\Group_Control_Background;
+use Elementor\Group_Control_Border;
+use Elementor\Group_Control_Box_Shadow;
+use Elementor\Includes\Elements\Container;
+
+class ListingCardTemplateElement extends Container {
+
+	/**
+	 * Get element type.
+	 *
+	 * @return string
+	 */
+	public static function get_type() {
+		return 'directorist_listing_card_template';
+	}
+
+	/**
+	 * Get element slug.
+	 *
+	 * @return string
+	 */
+	public function get_name() {
+		return static::get_type();
+	}
+
+	/**
+	 * Get element title.
+	 *
+	 * @return string
+	 */
+	public function get_title(): string {
+		return __( 'Listing Card Template', 'directorist-elementor' );
+	}
+
+	/**
+	 * Get widget icon.
+	 *
+	 * @return string
+	 */
+	public function get_icon(): string {
+		return 'eicon-container-grid';
+	}
+
+	/**
+	 * Get keywords.
+	 *
+	 * @return array<int,string>
+	 */
+	public function get_keywords(): array {
+		return [ 'directorist', 'listing', 'card', 'template' ];
+	}
+
+	/**
+	 * Get default children elements.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function get_default_children_elements(): array {
+		return StructureDefaults::get_instance()->get_default_card_field_elements();
+	}
+
+	/**
+	 * Initial config for improved nested repeaters.
+	 *
+	 * @return array<string,mixed>
+	 */
+	protected function get_initial_config(): array {
+		$config           = parent::get_initial_config();
+		$default_children = $this->get_default_children_elements();
+
+		$config['show_in_panel'] = false;
+		$config['categories'] = [ CategoryRegistrar::CATEGORY_ARCHIVE ];
+		$config['title'] = $this->get_title();
+		$config['icon'] = $this->get_icon();
+		$config['include_in_widgets_config'] = true;
+		$config['default_children'] = $default_children;
+		$config['directorist_default_template_elements'] = $default_children;
+		$config['defaults'] = array_merge(
+			is_array( $config['defaults'] ?? null ) ? $config['defaults'] : [],
+			[
+				'elements' => $default_children,
+			]
+		);
+
+		return $config;
+	}
+
+	/**
+	 * Prevent inherited Container presets from leaking into the panel.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function get_panel_presets() {
+		return [];
+	}
+
+	/**
+	 * Keep Elementor's element cache from freezing card output.
+	 *
+	 * @return bool
+	 */
+	protected function is_dynamic_content(): bool {
+		return true;
+	}
+
+	/**
+	 * Align the element with optimized markup behavior.
+	 *
+	 * @return bool
+	 */
+	public function has_widget_inner_wrapper(): bool {
+		return false;
+	}
+
+	/**
+	 * Register controls.
+	 *
+	 * @return void
+	 */
+	protected function register_controls() {
+		$this->start_controls_section(
+			'section_template_status',
+			[
+				'label' => __( 'Status', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'template_status',
+			[
+				'type'            => Controls_Manager::RAW_HTML,
+				'raw'             => esc_html__( 'This widget renders the active directory and view card from Listings Loop. Add field and layout widgets here and Directorist keeps them isolated per directory and view.', 'directorist-elementor' ),
+				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
+			]
+		);
+
+		$this->add_control(
+			'active_template_key',
+			[
+				'type'    => Controls_Manager::HIDDEN,
+				'default' => '',
+			]
+		);
+
+		$this->add_control(
+			'scoped_templates',
+			[
+				'type'    => Controls_Manager::HIDDEN,
+				'default' => '{}',
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->register_card_wrapper_style_controls();
+		parent::register_controls();
+	}
+
+	/**
+	 * Register card wrapper style controls for the active template scope.
+	 *
+	 * @return void
+	 */
+	protected function register_card_wrapper_style_controls(): void {
+		$this->start_controls_section(
+			'section_template_style_container',
+			[
+				'label' => __( 'Card Wrapper', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'template_container_background',
+				'types'    => [ 'classic', 'gradient' ],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'template_container_border',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'template_container_box_shadow',
+			]
+		);
+
+		$this->add_responsive_control(
+			'template_container_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', 'rem', '%' ],
+			]
+		);
+
+		$this->add_responsive_control(
+			'template_container_border_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+			]
+		);
+
+		$this->add_responsive_control(
+			'template_container_min_height',
+			[
+				'label'      => __( 'Min Height', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem', '%', 'vh' ],
+				'range'      => [
+					'px'  => [
+						'min' => 0,
+						'max' => 1000,
+					],
+					'em'  => [
+						'min' => 0,
+						'max' => 80,
+					],
+					'rem' => [
+						'min' => 0,
+						'max' => 80,
+					],
+					'%'   => [
+						'min' => 0,
+						'max' => 100,
+					],
+					'vh'  => [
+						'min' => 0,
+						'max' => 100,
+					],
+				],
+			]
+		);
+
+		$this->add_control(
+			'template_container_overflow',
+			[
+				'label'     => __( 'Overflow', 'directorist-elementor' ),
+				'type'      => Controls_Manager::SELECT,
+				'default'   => '',
+				'options'   => [
+					''        => __( 'Default', 'directorist-elementor' ),
+					'visible' => __( 'Visible', 'directorist-elementor' ),
+					'hidden'  => __( 'Hidden', 'directorist-elementor' ),
+					'clip'    => __( 'Clip', 'directorist-elementor' ),
+				],
+			]
+		);
+
+		$this->end_controls_section();
+	}
+
+	/**
+	 * Print element content.
+	 *
+	 * @return void
+	 */
+	protected function print_content() {
+		$this->print_card_template_content();
+	}
+
+	/**
+	 * Compatibility renderer for direct render_content() calls.
+	 *
+	 * @return void
+	 */
+	protected function render() {
+		$this->print_card_template_content();
+	}
+
+	/**
+	 * Render the scoped listing card template content.
+	 *
+	 * @return void
+	 */
+	protected function print_card_template_content(): void {
+		$settings        = $this->get_settings_for_display();
+		$children        = array_values( $this->get_children() );
+		$loop_context    = RenderContext::get_instance()->current_loop_context();
+		$listing_context = RenderContext::get_instance()->current_listing_context();
+		$active_view     = sanitize_key( (string) ( $loop_context['active_view'] ?? EditorContext::get_instance()->resolve_preview_view_type( $settings ) ) );
+		$active_dir      = absint( $listing_context['directory_type_id'] ?? $loop_context['active_directory'] ?? EditorContext::get_instance()->resolve_preview_directory_type_id( $settings ) );
+		$scope_key       = $this->build_template_key( $active_dir, $active_view );
+		$instance_id     = InstanceState::get_instance()->normalize_instance_id( 'direl-card-template-' . $this->get_id() );
+		$attributes      = InstanceState::get_instance()->build_widget_root_attributes(
+			$instance_id,
+			'listing-card-template',
+			[
+				'class'               => [
+					'directorist-elementor-card-template',
+					$this->is_editor_context() ? 'directorist-elementor-card-template--editor' : '',
+					'directorist-elementor-card-template--' . sanitize_html_class( $active_view ),
+				],
+				'data-direl-template'  => $scope_key,
+				'data-direl-view'      => $active_view,
+				'data-direl-directory' => (string) $active_dir,
+			]
+		);
+
+		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
+
+		if ( $this->is_editor_context() && ! empty( $loop_context ) ) {
+			$this->render_editor_results_preview( $children, $settings, $loop_context );
+		} elseif ( $this->is_editor_context() ) {
+			$this->render_editor_composition( $children, $settings, $active_dir, $active_view );
+		} elseif ( ! empty( $listing_context ) ) {
+			$this->render_single_listing_card( $children, $settings, $active_dir, $active_view );
+		} elseif ( ! empty( $loop_context ) ) {
+			$this->render_loop_cards( $settings, $loop_context );
+		} else {
+			$this->render_single_listing_card( $children, $settings, $active_dir, $active_view );
+		}
+
+		echo '</div>';
+	}
+
+	/**
+	 * Render editor preview cards for the active loop scope.
+	 *
+	 * @param array<int,mixed>    $children Child elements.
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param array<string,mixed> $loop_context Active loop context.
+	 * @return void
+	 */
+	protected function render_editor_results_preview( array $children, array $settings, array $loop_context ): void {
+		$active_view = sanitize_key( (string) ( $loop_context['active_view'] ?? 'grid' ) );
+		$active_dir  = absint( $loop_context['active_directory'] ?? EditorContext::get_instance()->resolve_preview_directory_type_id( $settings ) );
+
+		printf(
+			'<div class="directorist-elementor-card-template__state"><p class="directorist-elementor-card-template__active-view">%s</p></div>',
+			esc_html( $this->get_template_display_title( $active_dir, $active_view ) )
+		);
+
+		$this->render_loop_cards( $settings, $loop_context );
+	}
+
+	/**
+	 * Render the active editable card in Elementor.
+	 *
+	 * @param array<int,mixed>    $children Child elements.
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param int                 $directory_type_id Directory type id.
+	 * @param string              $view_type View type.
+	 * @return void
+	 */
+	protected function render_editor_composition( array $children, array $settings, int $directory_type_id, string $view_type ): void {
+		$preview_listing_id = DirectoristBridge::get_instance()->get_default_preview_listing_id( $directory_type_id );
+
+		printf(
+			'<div class="directorist-elementor-card-template__state"><p class="directorist-elementor-card-template__notice">%1$s</p><p class="directorist-elementor-card-template__active-view">%2$s</p></div>',
+			esc_html(
+				__( 'This card template is scoped to the active directory and view from Listings Loop.', 'directorist-elementor' )
+			),
+			esc_html( $this->get_template_display_title( $directory_type_id, $view_type ) )
+		);
+
+		if ( $preview_listing_id <= 0 ) {
+			$this->render_single_listing_card( $children, $settings, $directory_type_id, $view_type );
+
+			return;
+		}
+
+		$listing_directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $preview_listing_id );
+
+		if ( $listing_directory_type_id > 0 ) {
+			$directory_type_id = $listing_directory_type_id;
+		}
+
+		RenderContext::get_instance()->push_listing_context( $preview_listing_id, 0, $directory_type_id );
+
+		try {
+			$this->render_single_listing_card( $children, $settings, $directory_type_id, $view_type );
+		} finally {
+			RenderContext::get_instance()->pop_listing_context();
+		}
+	}
+
+	/**
+	 * Render a single listing card when listing context is already set.
+	 *
+	 * @param array<int,mixed>    $children Child elements.
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param int                 $directory_type_id Directory type id.
+	 * @param string              $view_type View type.
+	 * @return void
+	 */
+	protected function render_single_listing_card( array $children, array $settings, int $directory_type_id, string $view_type ): void {
+		$scope_key  = $this->build_template_key( $directory_type_id, $view_type );
+		$attributes = [
+			'class'               => 'directorist-elementor-card-template__content',
+			'data-direl-template'  => $scope_key,
+			'data-direl-view'      => $view_type,
+			'data-direl-directory' => (string) $directory_type_id,
+		];
+		$template   = $this->get_scoped_template( $settings, $scope_key );
+		$style      = $this->build_card_wrapper_style( $template['settings'] ?? [] );
+
+		if ( '' !== $style ) {
+			$attributes['style'] = $style;
+		}
+
+		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
+
+		if ( is_array( $template ) && $this->raw_children_have_content( $template['elements'] ?? [] ) ) {
+			foreach ( (array) $template['elements'] as $child ) {
+				if ( is_array( $child ) ) {
+					$this->render_selected_child_raw_data( $child );
+				}
+			}
+		} elseif ( $this->has_composition_children( $children ) ) {
+			foreach ( $children as $child ) {
+				$this->render_selected_child_live_element( $child );
+			}
+		} else {
+			echo wp_kses_post( StructureDefaults::get_instance()->get_fallback_card_markup() );
+		}
+
+		echo '</div>';
+	}
+
+	/**
+	 * Build inline CSS variables for the selected template settings.
+	 *
+	 * @param array<string,mixed>|string $design Template settings payload.
+	 * @return string
+	 */
+	protected function build_card_wrapper_style( $design ): string {
+		$design = $this->decode_card_template_settings( $design );
+
+		if ( empty( $design ) ) {
+			return '';
+		}
+
+		$styles = [];
+
+		$this->append_css_variable( $styles, '--direl-card-template-border-color', $this->get_design_color_from_keys( $design, $this->get_border_design_keys( 'color' ) ) );
+		$this->append_css_variable( $styles, '--direl-card-template-border-style', $this->get_design_keyword_from_keys( $design, $this->get_border_design_keys( 'border' ), [ 'solid', 'double', 'dotted', 'dashed', 'groove' ] ) );
+		$this->append_css_variable( $styles, '--direl-card-template-overflow', $this->get_design_keyword_from_keys( $design, [ 'template_container_overflow', 'overflow', '_overflow' ], [ 'visible', 'hidden', 'clip' ] ) );
+		$this->append_css_variable( $styles, '--direl-card-template-box-shadow', $this->build_design_box_shadow( $design ) );
+
+		foreach ( [ 'desktop' => '', 'tablet' => '_tablet', 'mobile' => '_mobile' ] as $device => $suffix ) {
+			$this->append_css_variable(
+				$styles,
+				'--direl-card-template-bg' . ( 'desktop' === $device ? '' : '-' . $device ),
+				$this->build_design_background( $design, $suffix )
+			);
+			$this->append_css_variable(
+				$styles,
+				'--direl-card-template-padding' . ( 'desktop' === $device ? '' : '-' . $device ),
+				$this->build_design_dimensions( $this->get_responsive_design_value_from_keys( $design, [ 'template_container_padding', 'padding', '_padding' ], $suffix ) )
+			);
+			$this->append_css_variable(
+				$styles,
+				'--direl-card-template-margin' . ( 'desktop' === $device ? '' : '-' . $device ),
+				$this->build_design_dimensions( $this->get_responsive_design_value_from_keys( $design, [ 'margin', '_margin' ], $suffix ) )
+			);
+			$this->append_css_variable(
+				$styles,
+				'--direl-card-template-radius' . ( 'desktop' === $device ? '' : '-' . $device ),
+				$this->build_design_dimensions( $this->get_responsive_design_value_from_keys( $design, [ 'template_container_border_radius', 'border_radius', '_border_radius' ], $suffix ) )
+			);
+			$this->append_css_variable(
+				$styles,
+				'--direl-card-template-min-height' . ( 'desktop' === $device ? '' : '-' . $device ),
+				$this->build_design_size( $this->get_responsive_design_value_from_keys( $design, [ 'template_container_min_height', 'min_height', '_min_height' ], $suffix ) )
+			);
+			$this->append_css_variable(
+				$styles,
+				'--direl-card-template-border-width' . ( 'desktop' === $device ? '' : '-' . $device ),
+				$this->build_design_dimensions( $this->get_responsive_design_value_from_keys( $design, $this->get_border_design_keys( 'width' ), $suffix ) )
+			);
+		}
+
+		return implode( '', $styles );
+	}
+
+	/**
+	 * Decode template settings payload from scoped storage.
+	 *
+	 * @param mixed $value Raw settings value.
+	 * @return array<string,mixed>
+	 */
+	protected function decode_card_template_settings( $value ): array {
+		if ( is_array( $value ) ) {
+			return $value;
+		}
+
+		if ( ! is_string( $value ) || '' === trim( $value ) ) {
+			return [];
+		}
+
+		$decoded = json_decode( html_entity_decode( $value, ENT_QUOTES, 'UTF-8' ), true );
+
+		return is_array( $decoded ) ? $decoded : [];
+	}
+
+	/**
+	 * Append a CSS variable declaration.
+	 *
+	 * @param array<int,string> $styles Style declarations.
+	 * @param string            $name Variable name.
+	 * @param string            $value Variable value.
+	 * @return void
+	 */
+	protected function append_css_variable( array &$styles, string $name, string $value ): void {
+		if ( '' === $value ) {
+			return;
+		}
+
+		$styles[] = $name . ':' . esc_attr( $value ) . ';';
+	}
+
+	/**
+	 * Get a sanitized color from design data.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param string              $key Key.
+	 * @return string
+	 */
+	protected function get_design_color( array $design, string $key ): string {
+		$global_color = $this->get_design_global_color( $design, $key );
+
+		if ( '' !== $global_color ) {
+			return $global_color;
+		}
+
+		$value = (string) ( $design[ $key ] ?? '' );
+
+		return preg_match( '/^(#[0-9a-fA-F]{3,8}|rgba?\\([^)]+\\)|hsla?\\([^)]+\\)|var\\([^)]+\\))$/', $value )
+			? $value
+			: '';
+	}
+
+	/**
+	 * Check if a scoped Elementor value has meaningful visual data.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return bool
+	 */
+	protected function has_design_value( $value ): bool {
+		if ( null === $value || '' === $value || false === $value || 0 === $value || '0' === $value ) {
+			return false;
+		}
+
+		if ( is_array( $value ) ) {
+			$meaningful_keys = array_filter(
+				array_keys( $value ),
+				static function( $key ) {
+					return ! in_array( (string) $key, [ 'unit', 'isLinked', 'sizes' ], true );
+				}
+			);
+
+			if ( empty( $meaningful_keys ) ) {
+				return false;
+			}
+
+			foreach ( $meaningful_keys as $key ) {
+				if ( $this->has_design_value( $value[ $key ] ) ) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Return the first meaningful value from a list of possible Elementor keys.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param array<int,string>   $keys Possible keys.
+	 * @return mixed
+	 */
+	protected function get_design_value_from_keys( array $design, array $keys ) {
+		foreach ( $keys as $key ) {
+			if ( array_key_exists( $key, $design ) && $this->has_design_value( $design[ $key ] ) ) {
+				return $design[ $key ];
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Return the first meaningful responsive value from possible Elementor keys.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param array<int,string>   $keys Possible keys.
+	 * @param string              $suffix Responsive suffix.
+	 * @return mixed
+	 */
+	protected function get_responsive_design_value_from_keys( array $design, array $keys, string $suffix = '' ) {
+		foreach ( $keys as $key ) {
+			$value = $this->get_responsive_design_value( $design, $key, $suffix );
+
+			if ( $this->has_design_value( $value ) ) {
+				return $value;
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Resolve a color from possible scoped keys.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param array<int,string>   $keys Possible keys.
+	 * @return string
+	 */
+	protected function get_design_color_from_keys( array $design, array $keys ): string {
+		foreach ( $keys as $key ) {
+			$value = $this->get_design_color( $design, $key );
+
+			if ( '' !== $value ) {
+				return $value;
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Resolve a keyword from possible scoped keys.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param array<int,string>   $keys Possible keys.
+	 * @param array<int,string>   $allowed Allowed values.
+	 * @return string
+	 */
+	protected function get_design_keyword_from_keys( array $design, array $keys, array $allowed ): string {
+		$value = sanitize_key( (string) $this->get_design_value_from_keys( $design, $keys ) );
+
+		return in_array( $value, $allowed, true ) ? $value : '';
+	}
+
+	/**
+	 * Build background key aliases for Directorist and Elementor-native controls.
+	 *
+	 * @param string $property Property suffix.
+	 * @return array<int,string>
+	 */
+	protected function get_background_design_keys( string $property ): array {
+		return [
+			'template_container_background_' . $property,
+			'background_' . $property,
+			'_background_' . $property,
+		];
+	}
+
+	/**
+	 * Build border key aliases for Directorist and Elementor-native controls.
+	 *
+	 * @param string $property Property suffix.
+	 * @return array<int,string>
+	 */
+	protected function get_border_design_keys( string $property ): array {
+		return [
+			'template_container_border_' . $property,
+			'border_' . $property,
+			'_border_' . $property,
+		];
+	}
+
+	/**
+	 * Build box-shadow key aliases for Directorist and Elementor-native controls.
+	 *
+	 * @param string $property Property suffix.
+	 * @return array<int,string>
+	 */
+	protected function get_box_shadow_design_keys( string $property ): array {
+		return [
+			'template_container_box_shadow_box_shadow_' . $property,
+			'box_shadow_box_shadow_' . $property,
+			'_box_shadow_box_shadow_' . $property,
+		];
+	}
+
+	/**
+	 * Resolve an Elementor global color reference to its CSS variable.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param string              $key Control key.
+	 * @return string
+	 */
+	protected function get_design_global_color( array $design, string $key ): string {
+		$globals = is_array( $design['__globals__'] ?? null ) ? (array) $design['__globals__'] : [];
+		$value   = (string) ( $globals[ $key ] ?? '' );
+
+		if ( '' === $value ) {
+			return '';
+		}
+
+		if ( preg_match( '/^var\\(--e-global-color-[^)]+\\)$/', $value ) ) {
+			return $value;
+		}
+
+		if ( ! preg_match( '/(?:^|[?&])id=([^&]+)/', $value, $matches ) ) {
+			return '';
+		}
+
+		$id = sanitize_key( rawurldecode( (string) $matches[1] ) );
+
+		return '' !== $id ? 'var(--e-global-color-' . $id . ')' : '';
+	}
+
+	/**
+	 * Get a whitelisted keyword from design data.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param string              $key Key.
+	 * @param array<int,string>   $allowed Allowed values.
+	 * @return string
+	 */
+	protected function get_design_keyword( array $design, string $key, array $allowed ): string {
+		$value = sanitize_key( (string) ( $design[ $key ] ?? '' ) );
+
+		return in_array( $value, $allowed, true ) ? $value : '';
+	}
+
+	/**
+	 * Build a CSS background value from Elementor background data.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @return string
+	 */
+	protected function build_design_background( array $design, string $suffix = '' ): string {
+		$type = $this->get_design_keyword_from_keys( $design, $this->get_background_design_keys( 'background' ), [ 'classic', 'gradient' ] );
+
+		if ( 'gradient' === $type ) {
+			return $this->build_design_gradient_background( $design, $suffix );
+		}
+
+		$color = $this->get_design_color_from_keys( $design, $this->get_background_design_keys( 'color' ) );
+		$image = $this->get_design_image_url( $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'image' ), $suffix ) );
+
+		if ( '' === $image ) {
+			return $color;
+		}
+
+		$position   = $this->get_design_background_position( $design, $suffix );
+		$size       = $this->get_design_background_size( $design, $suffix );
+		$repeat     = $this->get_design_keyword_for_value( $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'repeat' ), $suffix ), [ 'repeat', 'repeat-x', 'repeat-y', 'no-repeat' ] );
+		$attachment = $this->get_design_keyword_from_keys( $design, $this->get_background_design_keys( 'attachment' ), [ 'scroll', 'fixed' ] );
+		$parts      = [];
+
+		if ( '' !== $color ) {
+			$parts[] = $color;
+		}
+
+		$parts[] = 'url("' . esc_url_raw( $image ) . '")';
+
+		if ( '' !== $position ) {
+			$parts[] = $position;
+		}
+
+		if ( '' !== $size ) {
+			$parts[] = '/ ' . $size;
+		}
+
+		if ( '' !== $repeat ) {
+			$parts[] = $repeat;
+		}
+
+		if ( '' !== $attachment ) {
+			$parts[] = $attachment;
+		}
+
+		return implode( ' ', $parts );
+	}
+
+	/**
+	 * Build a CSS gradient background value.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @return string
+	 */
+	protected function build_design_gradient_background( array $design, string $suffix = '' ): string {
+		$color_a = $this->get_design_color_from_keys( $design, $this->get_background_design_keys( 'color' ) );
+		$color_b = $this->get_design_color_from_keys( $design, $this->get_background_design_keys( 'color_b' ) );
+
+		if ( '' === $color_a || '' === $color_b ) {
+			return '' !== $color_a ? $color_a : $color_b;
+		}
+
+		$color_stop   = $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'color_stop' ), $suffix );
+		$color_b_stop = $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'color_b_stop' ), $suffix );
+		$stop_a       = $this->sanitize_design_number( is_array( $color_stop ) ? ( $color_stop['size'] ?? 0 ) : ( $color_stop ?: 0 ) );
+		$stop_b       = $this->sanitize_design_number( is_array( $color_b_stop ) ? ( $color_b_stop['size'] ?? 100 ) : ( $color_b_stop ?: 100 ) );
+
+		if ( 'radial' === $this->get_design_keyword_from_keys( $design, $this->get_background_design_keys( 'gradient_type' ), [ 'linear', 'radial' ] ) ) {
+			$position = $this->normalize_design_position( (string) $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'gradient_position' ), $suffix ) );
+
+			return sprintf(
+				'radial-gradient(at %s, %s %s%%, %s %s%%)',
+				'' !== $position ? $position : 'center center',
+				$color_a,
+				$stop_a,
+				$color_b,
+				$stop_b
+			);
+		}
+
+		$angle_value = $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'gradient_angle' ), $suffix );
+		$angle       = $this->sanitize_design_number( is_array( $angle_value ) ? ( $angle_value['size'] ?? 180 ) : ( $angle_value ?: 180 ) );
+
+		return sprintf(
+			'linear-gradient(%sdeg, %s %s%%, %s %s%%)',
+			$angle,
+			$color_a,
+			$stop_a,
+			$color_b,
+			$stop_b
+		);
+	}
+
+	/**
+	 * Get a background image URL from Elementor media data.
+	 *
+	 * @param mixed $value Media value.
+	 * @return string
+	 */
+	protected function get_design_image_url( $value ): string {
+		if ( is_array( $value ) && ! empty( $value['url'] ) ) {
+			return esc_url_raw( (string) $value['url'] );
+		}
+
+		return '';
+	}
+
+	/**
+	 * Get a CSS background position.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @return string
+	 */
+	protected function get_design_background_position( array $design, string $suffix = '' ): string {
+		$position = (string) $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'position' ), $suffix );
+
+		if ( 'initial' !== $position ) {
+			return $this->normalize_design_position( $position );
+		}
+
+		$x = $this->build_design_slider_size(
+			$this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'xpos' ), $suffix ),
+			[ 'px', 'em', 'rem', '%', 'vw' ]
+		);
+		$y = $this->build_design_slider_size(
+			$this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'ypos' ), $suffix ),
+			[ 'px', 'em', 'rem', '%', 'vh' ]
+		);
+
+		return '' !== $x && '' !== $y ? $x . ' ' . $y : '';
+	}
+
+	/**
+	 * Normalize a CSS background/gradient position.
+	 *
+	 * @param string $value Raw position.
+	 * @return string
+	 */
+	protected function normalize_design_position( string $value ): string {
+		$value = strtolower( trim( str_replace( [ '_', '-' ], ' ', $value ) ) );
+		$allowed = [
+			'center center',
+			'center left',
+			'center right',
+			'top center',
+			'top left',
+			'top right',
+			'bottom center',
+			'bottom left',
+			'bottom right',
+		];
+
+		return in_array( $value, $allowed, true ) ? $value : '';
+	}
+
+	/**
+	 * Get a CSS background size.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @return string
+	 */
+	protected function get_design_background_size( array $design, string $suffix = '' ): string {
+		$value = sanitize_key( (string) $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'size' ), $suffix ) );
+
+		if ( in_array( $value, [ 'auto', 'cover', 'contain' ], true ) ) {
+			return $value;
+		}
+
+		if ( 'initial' !== $value ) {
+			return '';
+		}
+
+		$width = $this->build_design_slider_size(
+			$this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'bg_width' ), $suffix ),
+			[ 'px', 'em', 'rem', '%', 'vw' ]
+		);
+
+		return '' !== $width ? $width . ' auto' : '';
+	}
+
+	/**
+	 * Resolve a responsive design value with desktop fallback.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @param string              $key Base key.
+	 * @param string              $suffix Device suffix.
+	 * @return mixed
+	 */
+	protected function get_responsive_design_value( array $design, string $key, string $suffix = '' ) {
+		$responsive_key = $key . $suffix;
+
+		if ( '' !== $suffix && array_key_exists( $responsive_key, $design ) && '' !== $design[ $responsive_key ] && null !== $design[ $responsive_key ] ) {
+			return $design[ $responsive_key ];
+		}
+
+		return $design[ $key ] ?? '';
+	}
+
+	/**
+	 * Get a whitelisted keyword for a raw value.
+	 *
+	 * @param mixed             $value Raw value.
+	 * @param array<int,string> $allowed Allowed values.
+	 * @return string
+	 */
+	protected function get_design_keyword_for_value( $value, array $allowed ): string {
+		$value = sanitize_key( (string) $value );
+
+		return in_array( $value, $allowed, true ) ? $value : '';
+	}
+
+	/**
+	 * Build a CSS size from an Elementor slider value.
+	 *
+	 * @param mixed             $value Slider value.
+	 * @param array<int,string> $allowed_units Allowed units.
+	 * @return string
+	 */
+	protected function build_design_slider_size( $value, array $allowed_units ): string {
+		if ( ! is_array( $value ) || ! isset( $value['size'] ) || '' === (string) $value['size'] ) {
+			return '';
+		}
+
+		$unit = $this->sanitize_design_unit( (string) ( $value['unit'] ?? 'px' ), $allowed_units );
+
+		return '' !== $unit ? $this->sanitize_design_number( $value['size'] ) . $unit : '';
+	}
+
+	/**
+	 * Build a CSS dimensions value from Elementor dimensions data.
+	 *
+	 * @param mixed $value Dimensions value.
+	 * @return string
+	 */
+	protected function build_design_dimensions( $value ): string {
+		if ( ! is_array( $value ) ) {
+			return '';
+		}
+
+		$unit = $this->sanitize_design_unit( (string) ( $value['unit'] ?? 'px' ), [ 'px', 'em', 'rem', '%' ] );
+
+		if ( '' === $unit ) {
+			return '';
+		}
+
+		$parts = [];
+
+		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
+			$raw = $value[ $side ] ?? '';
+
+			if ( '' === $raw && '0' !== (string) $raw ) {
+				return '';
+			}
+
+			$parts[] = $this->sanitize_design_number( $raw ) . $unit;
+		}
+
+		return implode( ' ', $parts );
+	}
+
+	/**
+	 * Build a CSS size value from Elementor slider data.
+	 *
+	 * @param mixed $value Slider value.
+	 * @return string
+	 */
+	protected function build_design_size( $value ): string {
+		if ( ! is_array( $value ) || ! isset( $value['size'] ) || '' === (string) $value['size'] ) {
+			return '';
+		}
+
+		$unit = $this->sanitize_design_unit( (string) ( $value['unit'] ?? 'px' ), [ 'px', 'em', 'rem', '%', 'vh' ] );
+
+		if ( '' === $unit ) {
+			return '';
+		}
+
+		return $this->sanitize_design_number( $value['size'] ) . $unit;
+	}
+
+	/**
+	 * Build a CSS box-shadow value from Elementor shadow data.
+	 *
+	 * @param array<string,mixed> $design Design data.
+	 * @return string
+	 */
+	protected function build_design_box_shadow( array $design ): string {
+		if ( 'yes' !== (string) $this->get_design_value_from_keys( $design, $this->get_box_shadow_design_keys( 'type' ) ) ) {
+			return '';
+		}
+
+		$color = $this->get_design_color_from_keys( $design, $this->get_box_shadow_design_keys( 'color' ) );
+
+		if ( '' === $color ) {
+			$color = 'rgba(0,0,0,.15)';
+		}
+
+		$horizontal = $this->sanitize_design_number( $this->get_design_value_from_keys( $design, $this->get_box_shadow_design_keys( 'horizontal' ) ) ?: 0 ) . 'px';
+		$vertical   = $this->sanitize_design_number( $this->get_design_value_from_keys( $design, $this->get_box_shadow_design_keys( 'vertical' ) ) ?: 0 ) . 'px';
+		$blur       = $this->sanitize_design_number( $this->get_design_value_from_keys( $design, $this->get_box_shadow_design_keys( 'blur' ) ) ?: 0 ) . 'px';
+		$spread     = $this->sanitize_design_number( $this->get_design_value_from_keys( $design, $this->get_box_shadow_design_keys( 'spread' ) ) ?: 0 ) . 'px';
+		$position   = 'inset' === (string) $this->get_design_value_from_keys( $design, $this->get_box_shadow_design_keys( 'position' ) ) ? ' inset' : '';
+
+		return $horizontal . ' ' . $vertical . ' ' . $blur . ' ' . $spread . ' ' . $color . $position;
+	}
+
+	/**
+	 * Sanitize a CSS numeric value.
+	 *
+	 * @param mixed $value Raw number.
+	 * @return string
+	 */
+	protected function sanitize_design_number( $value ): string {
+		return (string) (float) $value;
+	}
+
+	/**
+	 * Sanitize a CSS unit.
+	 *
+	 * @param string            $unit Raw unit.
+	 * @param array<int,string> $allowed Allowed units.
+	 * @return string
+	 */
+	protected function sanitize_design_unit( string $unit, array $allowed ): string {
+		return in_array( $unit, $allowed, true ) ? $unit : '';
+	}
+
+	/**
+	 * Render the current listing with the widget's map card composition.
+	 *
+	 * Directorist core map views build marker/popup payloads outside the normal
+	 * repeated card loop. This method lets the temporary map template overrides
+	 * reuse the same scoped Elementor rendering pipeline used
+	 * by grid/list cards.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function render_map_card_markup_for_listing( int $listing_id = 0 ): string {
+		$listing_id = absint( $listing_id );
+
+		if ( $listing_id <= 0 ) {
+			return '';
+		}
+
+		$settings          = $this->get_settings_for_display();
+		$children          = array_values( $this->get_children() );
+		$loop_context      = RenderContext::get_instance()->current_loop_context();
+		$listing_ids       = array_values( array_map( 'absint', (array) ( $loop_context['listing_ids'] ?? [] ) ) );
+		$listing_index     = array_search( $listing_id, $listing_ids, true );
+		$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
+
+		if ( empty( $loop_context ) ) {
+			return '';
+		}
+
+		RenderContext::get_instance()->push_listing_context(
+			$listing_id,
+			false !== $listing_index ? (int) $listing_index : 0,
+			$directory_type_id
+		);
+
+		ob_start();
+
+		try {
+			$this->render_single_listing_card( $children, $settings, $directory_type_id, 'map' );
+		} finally {
+			RenderContext::get_instance()->pop_listing_context();
+		}
+
+		return trim( (string) ob_get_clean() );
+	}
+
+	/**
+	 * Determine whether raw element data contains meaningful composition.
+	 *
+	 * @param array<string,mixed> $element_data Raw element data.
+	 * @return bool
+	 */
+	protected function has_raw_composition_content( array $element_data ): bool {
+		$el_type  = (string) ( $element_data['elType'] ?? '' );
+		$children = (array) ( $element_data['elements'] ?? [] );
+
+		if ( 'container' !== $el_type ) {
+			return true;
+		}
+
+		foreach ( $children as $child ) {
+			if ( is_array( $child ) && $this->has_raw_composition_content( $child ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Render a fresh Elementor element instance for a selected raw child.
+	 *
+	 * The same saved scope payload is reused across many listings, so runtime
+	 * rendering uses raw payloads rather than one live nested element tree.
+	 *
+	 * @param array<string,mixed> $selected_raw Selected raw element data.
+	 * @return void
+	 */
+	protected function render_selected_child_raw_data( array $selected_raw ): void {
+		$fresh_element = ElementTreeRenderService::get_instance()->create_element_instance( $selected_raw );
+
+		if ( $fresh_element && method_exists( $fresh_element, 'print_element' ) ) {
+			$fresh_element->print_element();
+		}
+	}
+
+	/**
+	 * Fallback renderer for the live nested child element.
+	 *
+	 * @param mixed $selected_child Selected child element.
+	 * @return void
+	 */
+	protected function render_selected_child_live_element( $selected_child ): void {
+		if ( method_exists( $selected_child, 'print_element' ) ) {
+			$selected_child->print_element();
+		}
+	}
+
+	/**
+	 * Determine whether raw child element list contains meaningful composition.
+	 *
+	 * @param array<int,mixed> $children Raw children.
+	 * @return bool
+	 */
+	protected function raw_children_have_content( array $children ): bool {
+		foreach ( $children as $child ) {
+			if ( is_array( $child ) && $this->has_raw_composition_content( $child ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Build the storage key for a directory/view card template.
+	 *
+	 * @param int    $directory_type_id Directory type id.
+	 * @param string $view_type View type.
+	 * @return string
+	 */
+	protected function build_template_key( int $directory_type_id, string $view_type ): string {
+		return 'dir-' . absint( $directory_type_id ) . '-' . sanitize_key( $view_type ?: 'grid' );
+	}
+
+	/**
+	 * Decode all scoped card templates from widget settings.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @return array<string,array<string,mixed>>
+	 */
+	protected function get_scoped_templates( array $settings ): array {
+		$raw = $settings['scoped_templates'] ?? '{}';
+
+		if ( is_string( $raw ) ) {
+			$decoded = json_decode( html_entity_decode( $raw, ENT_QUOTES, 'UTF-8' ), true );
+		} else {
+			$decoded = $raw;
+		}
+
+		if ( ! is_array( $decoded ) ) {
+			return [];
+		}
+
+		$templates = [];
+
+		foreach ( $decoded as $key => $template ) {
+			if ( ! is_string( $key ) || ! is_array( $template ) ) {
+				continue;
+			}
+
+			$template_settings = [];
+			$scope_identity    = $this->parse_template_key( $key );
+			$directory_type_id = absint( $template['directory_type_id'] ?? 0 );
+			$view_type         = sanitize_key( (string) ( $template['view_type'] ?? 'grid' ) );
+
+			if ( is_array( $template['settings'] ?? null ) ) {
+				$template_settings = (array) $template['settings'];
+			}
+
+			if ( $scope_identity['directory_type_id'] > 0 ) {
+				$directory_type_id = $scope_identity['directory_type_id'];
+			}
+
+			if ( '' !== $scope_identity['view_type'] ) {
+				$view_type = $scope_identity['view_type'];
+			}
+
+			$templates[ sanitize_key( $key ) ] = [
+				'directory_type_id' => $directory_type_id,
+				'view_type'         => $view_type,
+				'label'             => sanitize_text_field( (string) ( $template['label'] ?? '' ) ),
+				'settings'          => $template_settings,
+				'elements'          => array_values( array_filter( (array) ( $template['elements'] ?? [] ), 'is_array' ) ),
+			];
+		}
+
+		return $templates;
+	}
+
+	/**
+	 * Parse a scoped template key into its directory/view identity.
+	 *
+	 * @param string $scope_key Scoped template key.
+	 * @return array{directory_type_id:int,view_type:string}
+	 */
+	protected function parse_template_key( string $scope_key ): array {
+		if ( ! preg_match( '/^dir-(\d+)-(grid|list|map)$/', $scope_key, $matches ) ) {
+			return [
+				'directory_type_id' => 0,
+				'view_type'         => '',
+			];
+		}
+
+		return [
+			'directory_type_id' => absint( $matches[1] ),
+			'view_type'         => sanitize_key( $matches[2] ),
+		];
+	}
+
+	/**
+	 * Resolve a scoped template by storage key.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param string              $scope_key Scope key.
+	 * @return array<string,mixed>|null
+	 */
+	protected function get_scoped_template( array $settings, string $scope_key ): ?array {
+		$templates = $this->get_scoped_templates( $settings );
+		$scope_key = sanitize_key( $scope_key );
+
+		return isset( $templates[ $scope_key ] ) && is_array( $templates[ $scope_key ] )
+			? $templates[ $scope_key ]
+			: null;
+	}
+
+	/**
+	 * Render repeated cards at the template position inside Listings Loop.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param array<string,mixed> $loop_context Loop context.
+	 * @return void
+	 */
+	protected function render_loop_cards( array $settings, array $loop_context ): void {
+		$active_view = sanitize_key( (string) ( $loop_context['active_view'] ?? 'grid' ) );
+
+		if ( 'map' === $active_view ) {
+			$this->render_loop_map_view( $loop_context );
+
+			return;
+		}
+
+		$listing_ids    = array_values( array_map( 'absint', (array) ( $loop_context['listing_ids'] ?? [] ) ) );
+		$empty_message  = trim( (string) ( $loop_context['empty_message'] ?? '' ) );
+		$empty_message  = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
+		$pagination_type = sanitize_key( (string) ( $loop_context['pagination_type'] ?? 'numbered' ) );
+		$cards_classes   = [
+			'directorist-elementor-loop__cards',
+			'directorist-archive-items',
+			'directorist-archive-' . sanitize_html_class( $active_view ) . '-view',
+		];
+
+		if ( 'infinite_scroll' === $pagination_type ) {
+			$cards_classes[] = 'directorist-infinite-scroll';
+		}
+
+		if ( empty( $listing_ids ) ) {
+			echo wp_kses_post(
+				$this->render_placeholder(
+					__( 'Listing Card Template', 'directorist-elementor' ),
+					$empty_message,
+					$empty_message
+				)
+			);
+
+			return;
+		}
+
+		printf(
+			'<div class="%s">',
+			esc_attr( implode( ' ', $cards_classes ) )
+		);
+
+		$controller     = is_object( $loop_context['controller'] ?? null ) ? $loop_context['controller'] : null;
+		$previous_post  = $GLOBALS['post'] ?? null;
+
+		foreach ( $listing_ids as $index => $listing_id ) {
+			$listing_id = absint( $listing_id );
+
+			if ( $listing_id <= 0 ) {
+				continue;
+			}
+
+			$listing_post = get_post( $listing_id );
+
+			if ( $listing_post instanceof \WP_Post ) {
+				$GLOBALS['post'] = $listing_post;
+				setup_postdata( $listing_post );
+			}
+
+			if ( $controller && method_exists( $controller, 'set_loop_data' ) ) {
+				$controller->set_loop_data();
+			}
+
+			$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
+
+			RenderContext::get_instance()->push_listing_context( $listing_id, $index, $directory_type_id );
+
+			try {
+				echo '<article class="directorist-elementor-loop__item">';
+				$this->render_single_listing_card( [], $settings, $directory_type_id, $active_view );
+				echo '</article>';
+			} finally {
+				RenderContext::get_instance()->pop_listing_context();
+			}
+		}
+
+		if ( $previous_post instanceof \WP_Post ) {
+			$GLOBALS['post'] = $previous_post;
+			setup_postdata( $previous_post );
+		} else {
+			unset( $GLOBALS['post'] );
+			wp_reset_postdata();
+		}
+
+		echo '</div>';
+	}
+
+	/**
+	 * Render frontend map output through the active Directorist listings controller.
+	 *
+	 * @param array<string,mixed> $loop_context Active loop context.
+	 * @return void
+	 */
+	protected function render_loop_map_view( array $loop_context ): void {
+		$controller          = $loop_context['controller'] ?? null;
+		$asset_loader_class = null;
+		$map_template_context = MapCardTemplateContext::get_instance();
+
+		if ( class_exists( '\\Directorist\\Asset_Loader\\Asset_Loader' ) ) {
+			$asset_loader_class = '\\Directorist\\Asset_Loader\\Asset_Loader';
+		} elseif ( class_exists( '\\Directorist_Asset_Loader' ) ) {
+			$asset_loader_class = '\\Directorist_Asset_Loader';
+		}
+
+		echo '<div class="directorist-elementor-loop__map">';
+
+		if ( null !== $asset_loader_class ) {
+			if ( method_exists( $asset_loader_class, 'enqueue_map_styles' ) ) {
+				$asset_loader_class::enqueue_map_styles();
+			}
+
+			if ( method_exists( $asset_loader_class, 'enqueue_map_scripts' ) ) {
+				$asset_loader_class::enqueue_map_scripts();
+			}
+		}
+
+		if ( is_object( $controller ) && method_exists( $controller, 'render_map' ) ) {
+			$map_template_context->push( $this );
+
+			try {
+				ob_start();
+				$controller->render_map();
+				$map_markup = trim( (string) ob_get_clean() );
+
+				if ( '' !== $map_markup ) {
+					echo $map_markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				} else {
+					echo wp_kses_post(
+						$this->render_placeholder(
+							__( 'Map Preview', 'directorist-elementor' ),
+							__( 'The current loop scope did not return any map output.', 'directorist-elementor' )
+						)
+					);
+				}
+
+				if ( ! empty( $controller->show_pagination ) && method_exists( $controller, 'pagination' ) ) {
+					$controller->pagination();
+				}
+			} finally {
+				$map_template_context->pop();
+			}
+		} else {
+			echo wp_kses_post(
+				$this->render_placeholder(
+					__( 'Map Preview', 'directorist-elementor' ),
+					__( 'Map rendering is unavailable for the current loop context.', 'directorist-elementor' )
+				)
+			);
+		}
+
+		echo '</div>';
+	}
+
+	/**
+	 * Editor template.
+	 *
+	 * @return void
+	 */
+	protected function content_template() {
+		?>
+		<#
+			const previewView = settings.active_view_type || 'grid';
+			const activeTemplateKey = settings.active_template_key || '';
+			#>
+			<div class="directorist-elementor-card-template directorist-elementor-card-template--editor directorist-elementor-card-template--{{ previewView }}" data-direl-template="{{ activeTemplateKey }}" data-direl-view="{{ previewView }}">
+				<div class="directorist-elementor-card-template__preview-surface">
+					<div class="directorist-elementor-placeholder directorist-elementor-card-template__preview-loading">
+						<p class="directorist-elementor-placeholder__title"><?php echo esc_html__( 'Loading Preview', 'directorist-elementor' ); ?></p>
+						<p><?php echo esc_html__( 'Rendering listing cards for the current directory and view scope.', 'directorist-elementor' ); ?></p>
+					</div>
+				</div>
+				<div class="directorist-elementor-card-template__content directorist-elementor-card-template__content--editor directorist-elementor-card-template__storage" aria-hidden="true"></div>
+			</div>
+			<?php
+	}
+
+	/**
+	 * Get the editor-facing template title.
+	 *
+	 * @param int    $directory_type_id Directory type id.
+	 * @param string $view_type View type.
+	 * @return string
+	 */
+	protected function get_template_display_title( int $directory_type_id, string $view_type ): string {
+		$directory_label   = DirectoristBridge::get_instance()->get_directory_label( $directory_type_id );
+		$view_type         = sanitize_key( $view_type ?: 'grid' );
+
+		return sprintf(
+			'%1$s / %2$s',
+			$directory_label,
+			ucfirst( $view_type )
+		);
+	}
+
+	/**
+	 * Check editor request.
+	 *
+	 * @return bool
+	 */
+	protected function is_editor_context(): bool {
+		return EditorContext::get_instance()->is_editor_request();
+	}
+
+	/**
+	 * Format attribute array.
+	 *
+	 * @param array<string,mixed> $attributes Attributes.
+	 * @return string
+	 */
+	protected function format_html_attributes( array $attributes ): string {
+		$pairs = [];
+
+		foreach ( $attributes as $attribute_name => $attribute_value ) {
+			if ( null === $attribute_value || false === $attribute_value ) {
+				continue;
+			}
+
+			if ( is_array( $attribute_value ) ) {
+				$attribute_value = implode( ' ', array_filter( array_map( 'strval', $attribute_value ) ) );
+			}
+
+			$pairs[] = sprintf(
+				'%1$s="%2$s"',
+				esc_attr( $attribute_name ),
+				esc_attr( (string) $attribute_value )
+			);
+		}
+
+		return implode( ' ', $pairs );
+	}
+
+	/**
+	 * Render placeholder markup.
+	 *
+	 * @param string $title Title.
+	 * @param string $description Description.
+	 * @param string $meta Meta.
+	 * @return string
+	 */
+	protected function render_placeholder( string $title, string $description, string $meta = '' ): string {
+		$meta_markup = '' !== $meta
+			? sprintf( '<p class="directorist-elementor-placeholder__meta">%s</p>', esc_html( $meta ) )
+			: '';
+
+		return sprintf(
+			'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">%1$s</p><p>%2$s</p>%3$s</div>',
+			esc_html( $title ),
+			esc_html( $description ),
+			$meta_markup
+		);
+	}
+
+	/**
+	 * Determine whether child elements contain meaningful composition.
+	 *
+	 * @param array<int,mixed> $children Child elements.
+	 * @return bool
+	 */
+	protected function has_composition_children( array $children ): bool {
+		foreach ( $children as $child ) {
+			if ( $this->has_composition_content( $child ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Determine whether an element has real composition content.
+	 *
+	 * @param mixed $element Element instance.
+	 * @return bool
+	 */
+	protected function has_composition_content( $element ): bool {
+		if ( ! is_object( $element ) ) {
+			return false;
+		}
+
+		if ( ! $this->is_container_element( $element ) ) {
+			return true;
+		}
+
+		if ( ! method_exists( $element, 'get_children' ) ) {
+			return false;
+		}
+
+		foreach ( (array) $element->get_children() as $child ) {
+			if ( $this->has_composition_content( $child ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Check if an element is a container node.
+	 *
+	 * @param mixed $element Element instance.
+	 * @return bool
+	 */
+	protected function is_container_element( $element ): bool {
+		if ( ! is_object( $element ) || ! method_exists( $element, 'get_data' ) ) {
+			return false;
+		}
+
+		$data = (array) $element->get_data();
+
+		return 'container' === (string) ( $data['elType'] ?? '' ) || static::get_type() === (string) ( $data['elType'] ?? '' );
+	}
+
+}

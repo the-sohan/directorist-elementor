@@ -9,9 +9,7 @@ namespace DirectoristElementor\ElementorV4;
 
 use DirectoristElementor\ElementorV4\Assets\AssetManager;
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
-use DirectoristElementor\ElementorV4\Composition\BranchResolver;
 use DirectoristElementor\ElementorV4\Composition\StructureDefaults;
-use DirectoristElementor\ElementorV4\Composition\StructureSerializer;
 use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
@@ -79,8 +77,6 @@ class Bootstrap {
 		QueryArgsBuilder::get_instance();
 		ListingsQueryService::get_instance();
 		StructureDefaults::get_instance();
-		StructureSerializer::get_instance();
-		BranchResolver::get_instance();
 		LoopRenderService::get_instance();
 		ElementTreeRenderService::get_instance();
 		AuthorProfileRenderService::get_instance();

@@ -13,15 +13,6 @@ class StructureDefaults {
 	use Singleton;
 
 	/**
-	 * Get default branch configuration.
-	 *
-	 * @return array<int,array<string,string>>
-	 */
-	public function get_default_branches(): array {
-		return [];
-	}
-
-	/**
 	 * Get default nested child container structure.
 	 *
 	 * @return array<int,array<string,mixed>>
@@ -31,7 +22,7 @@ class StructureDefaults {
 	}
 
 	/**
-	 * Get default listing-card field widgets for newly created branches.
+	 * Get default listing-card field widgets for newly created card templates.
 	 *
 	 * @return array<int,array<string,mixed>>
 	 */

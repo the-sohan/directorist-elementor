@@ -62,7 +62,6 @@ use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardVideoWidget
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardViewCountWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardWebsiteWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardZipCodeWidget;
-use DirectoristElementor\ElementorV4\Widgets\Loop\ListingCardTemplateWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\HomepageSearchWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsFiltersWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsHeaderWidget;
@@ -181,7 +180,6 @@ class WidgetRegistrar {
 			new AuthorProfileSocialLinksWidget(),
 			new AuthorProfileButtonWidget(),
 			new AuthorProfileMessageButtonWidget(),
-			new ListingCardTemplateWidget(),
 			new CategoryCardImageWidget(),
 			new CategoryCardIconWidget(),
 			new CategoryCardTitleWidget(),

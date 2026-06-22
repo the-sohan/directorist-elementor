@@ -9,6 +9,7 @@ namespace DirectoristElementor\ElementorV4\Elements\Loop;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\CategoryRegistrar;
+use DirectoristElementor\ElementorV4\Composition\StructureDefaults;
 use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
@@ -155,8 +156,28 @@ class ListingsLoopElement extends Container {
 		return [
 			$this->get_default_child_widget( 'directorist_listings_search', __( 'Listings Search', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_listings_header', __( 'Listings Header', 'directorist-elementor' ) ),
-			$this->get_default_child_widget( 'directorist_listing_card_template', __( 'Listing Card Template', 'directorist-elementor' ) ),
+			$this->get_default_card_template_element(),
 			$this->get_default_child_widget( 'directorist_listings_pagination', __( 'Listings Pagination', 'directorist-elementor' ) ),
+		];
+	}
+
+	/**
+	 * Build a default listing card template element payload.
+	 *
+	 * @return array<string,mixed>
+	 */
+	protected function get_default_card_template_element(): array {
+		$title = __( 'Listing Card Template', 'directorist-elementor' );
+
+		return [
+			'elType'          => 'directorist_listing_card_template',
+			'settings'        => [
+				'_title' => $title,
+			],
+			'elements'        => StructureDefaults::get_instance()->get_default_card_field_elements(),
+			'editor_settings' => [
+				'title' => $title,
+			],
 		];
 	}
 

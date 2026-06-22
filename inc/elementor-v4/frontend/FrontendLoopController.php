@@ -268,11 +268,10 @@ class FrontendLoopController {
 			$settings['view_type']        = $active_view;
 		}
 
-		$active_directory_id = absint( $state['activeDirectoryId'] ?? 0 );
-
-		if ( $active_directory_id <= 0 ) {
-			$active_directory_id = $this->resolve_requested_directory_type_id( $request, $settings );
-		}
+		$requested_directory_id = $this->resolve_requested_directory_type_id( $request, $settings );
+		$active_directory_id    = $requested_directory_id > 0
+			? $requested_directory_id
+			: absint( $state['activeDirectoryId'] ?? 0 );
 
 		if ( $active_directory_id > 0 ) {
 			$settings['active_directory_type_id']  = $active_directory_id;

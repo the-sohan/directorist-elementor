@@ -118,7 +118,6 @@ class EditorAssetManager {
 				'directoryFallback'  => __( 'Directory', 'directorist-elementor' ),
 				'firstSelectedDirectory' => __( 'Use First Selected Directory', 'directorist-elementor' ),
 				'cardTemplateTitle'  => __( 'Listing Card Template', 'directorist-elementor' ),
-				'activeBranchPrefix' => __( 'Editing', 'directorist-elementor' ),
 				'editingGridCard'    => __( 'Editing Grid Card', 'directorist-elementor' ),
 				'editingListCard'    => __( 'Editing List Card', 'directorist-elementor' ),
 				'editingMapCard'     => __( 'Editing Map Card', 'directorist-elementor' ),

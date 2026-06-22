@@ -44,7 +44,13 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 			return $listing_id;
 		}
 
-		return $this->resolve_single_listing_fallback_id();
+		$listing_id = $this->resolve_single_listing_fallback_id();
+
+		if ( $listing_id > 0 ) {
+			return $listing_id;
+		}
+
+		return $this->resolve_editor_loop_preview_listing_id();
 	}
 
 	/**
@@ -62,7 +68,11 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 		$listing_id = $this->resolve_single_listing_fallback_id();
 
 		if ( $listing_id <= 0 ) {
-			return 0;
+			$listing_id = $this->resolve_editor_loop_preview_listing_id();
+		}
+
+		if ( $listing_id <= 0 ) {
+			return $this->resolve_editor_loop_preview_directory_type_id();
 		}
 
 		return DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
@@ -190,6 +200,83 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 	}
 
 	/**
+	 * Resolve a preview listing for isolated editor renders inside listing loops.
+	 *
+	 * Elementor can server-render nested card field widgets without the parent
+	 * card/loop render stack. In that case use the nearest saved loop settings
+	 * when available, then fall back to the current document directory or any
+	 * recent listing. The canvas remains Elementor-owned; this only supplies data.
+	 *
+	 * @return int
+	 */
+	protected function resolve_editor_loop_preview_listing_id(): int {
+		if ( ! $this->is_editor_context() ) {
+			return 0;
+		}
+
+		$directory_type_id = 0;
+		$loop_element      = $this->resolve_ancestor_loop_element();
+
+		if ( is_array( $loop_element ) ) {
+			$loop_settings = is_array( $loop_element['settings'] ?? null ) ? (array) $loop_element['settings'] : [];
+			$instance_id   = InstanceState::get_instance()->normalize_instance_id(
+				'direl-loop-' . sanitize_key( (string) ( $loop_element['id'] ?? 'preview' ) )
+			);
+			$runtime_state = LoopRenderService::get_instance()->build_runtime_state(
+				$loop_settings,
+				$instance_id,
+				true,
+				1
+			);
+			$listing_ids        = array_values( array_map( 'absint', (array) ( $runtime_state['listing_ids'] ?? [] ) ) );
+			$directory_type_id = absint( $runtime_state['active_directory'] ?? 0 );
+
+			if ( ! empty( $listing_ids[0] ) ) {
+				return absint( $listing_ids[0] );
+			}
+		}
+
+		if ( $directory_type_id <= 0 ) {
+			$directory_type_id = $this->resolve_document_directory_type_id();
+		}
+
+		return DirectoristBridge::get_instance()->get_default_preview_listing_id( $directory_type_id );
+	}
+
+	/**
+	 * Resolve the active preview directory for isolated editor renders.
+	 *
+	 * @return int
+	 */
+	protected function resolve_editor_loop_preview_directory_type_id(): int {
+		if ( ! $this->is_editor_context() ) {
+			return 0;
+		}
+
+		$loop_element = $this->resolve_ancestor_loop_element();
+
+		if ( is_array( $loop_element ) ) {
+			$loop_settings = is_array( $loop_element['settings'] ?? null ) ? (array) $loop_element['settings'] : [];
+			$instance_id   = InstanceState::get_instance()->normalize_instance_id(
+				'direl-loop-' . sanitize_key( (string) ( $loop_element['id'] ?? 'preview' ) )
+			);
+			$runtime_state = LoopRenderService::get_instance()->build_runtime_state(
+				$loop_settings,
+				$instance_id,
+				true,
+				1
+			);
+			$directory_type_id = absint( $runtime_state['active_directory'] ?? 0 );
+
+			if ( $directory_type_id > 0 ) {
+				return $directory_type_id;
+			}
+		}
+
+		return $this->resolve_document_directory_type_id();
+	}
+
+	/**
 	 * Execute a callback within the active loop context.
 	 *
 	 * In Elementor editor, child widgets can be server-rendered in isolation.
@@ -210,16 +297,7 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 			return false;
 		}
 
-		$current_document = \Elementor\Plugin::$instance->documents->get_current();
-
-		if ( ! $current_document || ! method_exists( $current_document, 'get_elements_data' ) ) {
-			return false;
-		}
-
-		$loop_element = $this->find_ancestor_loop_element(
-			(array) $current_document->get_elements_data(),
-			(string) $this->get_id()
-		);
+		$loop_element = $this->resolve_ancestor_loop_element();
 
 		if ( ! is_array( $loop_element ) ) {
 			return false;
@@ -254,6 +332,28 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Resolve the nearest ancestor Listings Loop element from the editor document.
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	protected function resolve_ancestor_loop_element(): ?array {
+		if ( ! $this->is_editor_context() || ! class_exists( '\\Elementor\\Plugin' ) ) {
+			return null;
+		}
+
+		$current_document = \Elementor\Plugin::$instance->documents->get_current();
+
+		if ( ! $current_document || ! method_exists( $current_document, 'get_elements_data' ) ) {
+			return null;
+		}
+
+		return $this->find_ancestor_loop_element(
+			(array) $current_document->get_elements_data(),
+			(string) $this->get_id()
+		);
 	}
 
 	/**

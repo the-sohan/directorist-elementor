@@ -237,7 +237,7 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 	 * @return int
 	 */
 	protected function resolve_custom_field_control_directory_type_id(): int {
-		$settings          = $this->get_settings_for_display();
+		$settings          = $this->get_raw_control_settings();
 		$directory_type_id = absint( $settings['active_directory_type_id'] ?? $settings['directory_type_id'] ?? 0 );
 
 		if ( $directory_type_id > 0 ) {
@@ -255,6 +255,31 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 		}
 
 		return $this->resolve_document_directory_type_id();
+	}
+
+	/**
+	 * Read widget settings without forcing Elementor display-settings parsing.
+	 *
+	 * Elementor requests widget-type control config without a concrete element
+	 * settings payload. Calling get_settings_for_display() in that path can pass
+	 * null into Elementor's sanitizer, so controls must read raw data defensively.
+	 *
+	 * @return array<string,mixed>
+	 */
+	protected function get_raw_control_settings(): array {
+		if ( method_exists( $this, 'get_raw_data' ) ) {
+			try {
+				$raw_data = $this->get_raw_data();
+			} catch ( \Throwable $throwable ) {
+				$raw_data = [];
+			}
+
+			if ( is_array( $raw_data['settings'] ?? null ) ) {
+				return (array) $raw_data['settings'];
+			}
+		}
+
+		return [];
 	}
 
 	/**

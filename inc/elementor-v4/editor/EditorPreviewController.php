@@ -110,7 +110,7 @@ class EditorPreviewController {
 				LoopRenderService::get_instance()->push_loop_context( $runtime_state );
 			}
 
-			$html = ElementTreeRenderService::get_instance()->render_widget_content( $card_payload );
+			$html = ElementTreeRenderService::get_instance()->render_element( $card_payload );
 
 			if ( '' === $html ) {
 				wp_send_json_error(

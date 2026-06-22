@@ -7,16 +7,16 @@
 
 namespace DirectoristElementor\ElementorV4\Render;
 
-use DirectoristElementor\ElementorV4\Widgets\Loop\ListingCardTemplateWidget;
+use DirectoristElementor\ElementorV4\Elements\Loop\ListingCardTemplateElement;
 use DirectoristElementor\Traits\Singleton;
 
 class MapCardTemplateContext {
 	use Singleton;
 
 	/**
-	 * Active card template widget stack.
+	 * Active card template element stack.
 	 *
-	 * @var array<int,ListingCardTemplateWidget>
+	 * @var array<int,ListingCardTemplateElement>
 	 */
 	protected array $widget_stack = [];
 
@@ -30,17 +30,17 @@ class MapCardTemplateContext {
 	}
 
 	/**
-	 * Push the active card template widget before Directorist renders map cards.
+	 * Push the active card template element before Directorist renders map cards.
 	 *
-	 * @param ListingCardTemplateWidget $widget Card template widget.
+	 * @param ListingCardTemplateElement $widget Card template element.
 	 * @return void
 	 */
-	public function push( ListingCardTemplateWidget $widget ): void {
+	public function push( ListingCardTemplateElement $widget ): void {
 		$this->widget_stack[] = $widget;
 	}
 
 	/**
-	 * Pop the active card template widget after Directorist finishes rendering.
+	 * Pop the active card template element after Directorist finishes rendering.
 	 *
 	 * @return void
 	 */
@@ -49,18 +49,18 @@ class MapCardTemplateContext {
 	}
 
 	/**
-	 * Get the currently active card template widget.
+	 * Get the currently active card template element.
 	 *
-	 * @return ListingCardTemplateWidget|null
+	 * @return ListingCardTemplateElement|null
 	 */
-	public function current_widget(): ?ListingCardTemplateWidget {
+	public function current_widget(): ?ListingCardTemplateElement {
 		$widget = end( $this->widget_stack );
 
-		return $widget instanceof ListingCardTemplateWidget ? $widget : null;
+		return $widget instanceof ListingCardTemplateElement ? $widget : null;
 	}
 
 	/**
-	 * Render map card markup from the active card template widget.
+	 * Render map card markup from the active card template element.
 	 *
 	 * @param int $listing_id Listing id.
 	 * @return string

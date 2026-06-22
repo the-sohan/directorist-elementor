@@ -77,7 +77,7 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 		return [
 			$this->get_default_child_widget( 'directorist_homepage_search', __( 'Homepage Search', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_listings_header', __( 'Listings Header', 'directorist-elementor' ) ),
-			$this->get_default_child_widget( 'directorist_listing_card_template', __( 'Listing Card Template', 'directorist-elementor' ) ),
+			$this->get_default_card_template_element(),
 			$this->get_default_child_widget( 'directorist_listings_pagination', __( 'Listings Pagination', 'directorist-elementor' ) ),
 		];
 	}

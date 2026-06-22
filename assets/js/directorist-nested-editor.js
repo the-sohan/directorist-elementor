@@ -18,15 +18,20 @@
 		'directorist_listings_filters',
 		'directorist_listings_pagination',
 	];
-	const DIRECTORIST_NESTED_WIDGETS = [ CARD_TEMPLATE_WIDGET, RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ];
+	const DIRECTORIST_NESTED_WIDGETS = [ RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ];
 
 	let elementTypesRegistered = false;
 	let panelPatchApplied = false;
 	let retryTimer = 0;
 	let navigatorObserver = null;
 	let navigatorSyncQueued = false;
+	let lastDirectoristCompositionTargetId = '';
+	let elementorRunPatchApplied = false;
+	const cardScopePersistTimers = new Map();
+	const cardPanelRestoreTimers = new Map();
 	const branchSyncLocks = new Set();
-	const cardWrapperDesignLocks = new Set();
+	const cardTemplateSettingsLocks = new Set();
+	const cardTemplateSettingsLockTimers = new Map();
 	const trackedCardTemplateContainers = new Map();
 	const trackedRelatedListingsContainers = new Map();
 	const trackedSingleMapContainers = new Map();
@@ -49,43 +54,19 @@
 		'directorist-elementor-card-template--map',
 	];
 	const cardWrapperProxyPrefix = 'template_container_';
-	const cardWrapperProxyKeys = [
-		'template_container_background_background',
-		'template_container_background_color',
-		'template_container_background_color_stop',
-		'template_container_background_color_b',
-		'template_container_background_color_b_stop',
-		'template_container_background_gradient_type',
-		'template_container_background_gradient_angle',
-		'template_container_background_gradient_position',
-		'template_container_background_image',
-		'template_container_background_position',
-		'template_container_background_attachment',
-		'template_container_background_repeat',
-		'template_container_background_size',
-		'template_container_border_border',
-		'template_container_border_width',
-		'template_container_border_width_tablet',
-		'template_container_border_width_mobile',
-		'template_container_border_color',
-		'template_container_box_shadow_box_shadow_type',
-		'template_container_box_shadow_box_shadow_horizontal',
-		'template_container_box_shadow_box_shadow_vertical',
-		'template_container_box_shadow_box_shadow_blur',
-		'template_container_box_shadow_box_shadow_spread',
-		'template_container_box_shadow_box_shadow_color',
-		'template_container_box_shadow_box_shadow_position',
-		'template_container_padding',
-		'template_container_padding_tablet',
-		'template_container_padding_mobile',
-		'template_container_border_radius',
-		'template_container_border_radius_tablet',
-		'template_container_border_radius_mobile',
-		'template_container_min_height',
-		'template_container_min_height_tablet',
-		'template_container_min_height_mobile',
-		'template_container_overflow',
-	];
+	const cardTemplateScopedSettingDenylist = {
+		active_template_key: true,
+		scoped_templates: true,
+		template_status: true,
+		_title: true,
+		__globals__: true,
+	};
+	const cardTemplateScopedControlTypeDenylist = {
+		section: true,
+		tab: true,
+		raw_html: true,
+		hidden: true,
+	};
 
 	const registeredElementTypes = {};
 	const viewCache = {};
@@ -115,7 +96,6 @@
 				directoryFallback: 'Directory',
 				firstSelectedDirectory: 'Use First Selected Directory',
 				cardTemplateTitle: 'Listing Card Template',
-				activeBranchPrefix: 'Editing',
 			},
 			preview: config.preview || {},
 		};
@@ -171,12 +151,12 @@
 		return $.extend( true, [], defaultChildren ).filter( isDefaultChildAvailable );
 	}
 
-	function getCardTemplateDefaultBranchElements() {
+	function getCardTemplateDefaultElements() {
 		const config = getElementTypeConfig( CARD_TEMPLATE_WIDGET );
 
 		return cloneDefaultChildren(
-			config.directorist_default_branch_elements ||
-			config.default_branch_elements ||
+			config.directorist_default_template_elements ||
+			config.default_template_elements ||
 			[]
 		);
 	}
@@ -730,7 +710,7 @@
 		return `${ prefix }:${ container && ( container.id || ( container.model ? container.model.cid : '' ) ) || '' }`;
 	}
 
-	function parseCardWrapperDesign( value ) {
+	function parseCardTemplateScopeSettings( value ) {
 		if ( ! value ) {
 			return {};
 		}
@@ -752,6 +732,123 @@
 		}
 	}
 
+	function cloneEditorValue( value ) {
+		if ( Array.isArray( value ) ) {
+			return $.extend( true, [], value );
+		}
+
+		if ( value && 'object' === typeof value ) {
+			return $.extend( true, {}, value );
+		}
+
+		return value;
+	}
+
+	function getElementControlDefinition( elementType, key ) {
+		const controls = getElementTypeConfig( elementType ).controls || {};
+
+		if ( controls[ key ] ) {
+			return controls[ key ];
+		}
+
+		if ( Array.isArray( controls ) ) {
+			return controls.find( function( control ) {
+				return control && control.name === key;
+			} ) || null;
+		}
+
+		return Object.keys( controls ).reduce( function( found, controlKey ) {
+			const control = controls[ controlKey ];
+
+			if ( found || ! control || control.name !== key ) {
+				return found;
+			}
+
+			return control;
+		}, null );
+	}
+
+	function getCardTemplateScopedSettingDefaultValue( key ) {
+		const control = getElementControlDefinition( CARD_TEMPLATE_WIDGET, key ) ||
+			( '_' === String( key || '' ).charAt( 0 )
+				? getElementControlDefinition( CARD_TEMPLATE_WIDGET, String( key ).slice( 1 ) )
+				: null );
+
+		if ( control && Object.prototype.hasOwnProperty.call( control, 'default' ) ) {
+			return cloneEditorValue( control.default );
+		}
+
+		if ( control && Object.prototype.hasOwnProperty.call( control, 'default_value' ) ) {
+			return cloneEditorValue( control.default_value );
+		}
+
+		return '';
+	}
+
+	function normalizeCardTemplateScopedSettingValue( key, value ) {
+		const defaultValue = getCardTemplateScopedSettingDefaultValue( key );
+
+		if ( undefined === value || null === value ) {
+			return cloneEditorValue( defaultValue );
+		}
+
+		if ( Array.isArray( defaultValue ) ) {
+			return Array.isArray( value )
+				? cloneEditorValue( value )
+				: cloneEditorValue( defaultValue );
+		}
+
+		if ( defaultValue && 'object' === typeof defaultValue ) {
+			return value && 'object' === typeof value && ! Array.isArray( value )
+				? cloneEditorValue( value )
+				: cloneEditorValue( defaultValue );
+		}
+
+		if ( value && 'object' === typeof value ) {
+			return cloneEditorValue( defaultValue );
+		}
+
+		return value;
+	}
+
+	function isEmptyCardTemplateScopedValue( value ) {
+		if ( undefined === value || null === value || '' === value ) {
+			return true;
+		}
+
+		if ( false === value || 0 === value ) {
+			return true;
+		}
+
+		if ( Array.isArray( value ) ) {
+			return ! value.length || value.every( isEmptyCardTemplateScopedValue );
+		}
+
+		if ( value && 'object' === typeof value ) {
+			const meaningfulKeys = Object.keys( value ).filter( function( key ) {
+				return -1 === [ 'unit', 'isLinked', 'sizes' ].indexOf( key );
+			} );
+
+			if ( ! meaningfulKeys.length ) {
+				return true;
+			}
+
+			return meaningfulKeys.every( function( key ) {
+				return isEmptyCardTemplateScopedValue( value[ key ] );
+			} );
+		}
+
+		return false;
+	}
+
+	function isCardTemplateScopedSettingDefaultValue( key, value ) {
+		if ( isEmptyCardTemplateScopedValue( value ) ) {
+			return true;
+		}
+
+		return JSON.stringify( value ) === JSON.stringify( getCardTemplateScopedSettingDefaultValue( key ) );
+	}
+
 	function areCardWrapperValuesEqual( currentValue, nextValue ) {
 		return JSON.stringify( currentValue ?? '' ) === JSON.stringify( nextValue ?? '' );
 	}
@@ -760,151 +857,173 @@
 		return 'string' === typeof key && 0 === key.indexOf( cardWrapperProxyPrefix );
 	}
 
-	function hasCardWrapperGlobalChange( settings, changedKeys ) {
-		return -1 !== changedKeys.indexOf( '__globals__' );
-	}
-
-	function getActiveCardBranchModel( container ) {
-		const settings = getContainerSettings( container );
-		const branches =
-			settings && typeof settings.get === 'function'
-				? settings.get( 'branches' )
-				: null;
-
-		if ( ! branches || 'function' !== typeof branches.at ) {
-			return null;
+	function isCardTemplateScopedSettingKey( key ) {
+		if ( 'string' !== typeof key || ! key || cardTemplateScopedSettingDenylist[ key ] ) {
+			return false;
 		}
 
-		return branches.at( resolveCardBranchIndex( container ) ) || null;
+		if ( isCardWrapperProxyKey( key ) || '__dynamic__' === key ) {
+			return true;
+		}
+
+		const control = getElementControlDefinition( CARD_TEMPLATE_WIDGET, key );
+
+		if ( control ) {
+			return ! cardTemplateScopedControlTypeDenylist[ control.type ];
+		}
+
+		if ( '_' === key.charAt( 0 ) ) {
+			return true;
+		}
+
+		return /^(background|background_hover|background_overlay|border|border_hover|box_shadow|box_shadow_hover|css_filters|css_filters_hover|shape_divider|motion_fx|transform|animation|container|content|boxed|width|height|min_height|flex|grid|padding|margin|overflow|position|z_index|hide_|html_tag|link|custom_css|css_classes|handle_slideshow_asset_loading)/.test( key );
 	}
 
-	function extractCardWrapperProxyDesign( settings ) {
+	function normalizeCardTemplateGlobalBindings( value ) {
+		const bindings = {};
+
+		if ( ! value || 'object' !== typeof value || Array.isArray( value ) ) {
+			return bindings;
+		}
+
+		Object.keys( value ).forEach( function( key ) {
+			if ( value[ key ] ) {
+				bindings[ key ] = value[ key ];
+			}
+		} );
+
+		return bindings;
+	}
+
+	function getCardTemplateGlobalBindings( settings ) {
+		const source = settings && 'function' === typeof settings.toJSON
+			? settings.toJSON()
+			: ( settings && settings.attributes ? settings.attributes : {} );
+		const currentGlobals = getSettingValue( settings, '__globals__', null );
+
+		if ( currentGlobals && 'object' === typeof currentGlobals && ! Array.isArray( currentGlobals ) ) {
+			return normalizeCardTemplateGlobalBindings( currentGlobals );
+		}
+
+		return normalizeCardTemplateGlobalBindings( source && source.__globals__ );
+	}
+
+	function getCardTemplateChangedGlobalBindings( settings ) {
+		return normalizeCardTemplateGlobalBindings(
+			settings &&
+			settings.changed &&
+			settings.changed.__globals__
+		);
+	}
+
+	function getCardTemplatePreviousGlobalBindings( settings ) {
+		return normalizeCardTemplateGlobalBindings(
+			settings &&
+			'function' === typeof settings.previous
+				? settings.previous( '__globals__' )
+				: null
+		);
+	}
+
+	function getCardTemplateScopeGlobalBindings( templateSettings ) {
+		const source = parseCardTemplateScopeSettings( templateSettings );
+
+		return normalizeCardTemplateGlobalBindings( source.__globals__ );
+	}
+
+	function getCardTemplateScopedSettingKeys( settings, templateSettings ) {
+		const keys = {};
+		const source = settings && 'function' === typeof settings.toJSON
+			? settings.toJSON()
+			: ( settings && settings.attributes ? settings.attributes : {} );
+		const nextSettings = parseCardTemplateScopeSettings( templateSettings );
+		const currentGlobals = getCardTemplateGlobalBindings( settings );
+		const templateGlobals = getCardTemplateScopeGlobalBindings( nextSettings );
+
+		Object.keys( source || {} ).forEach( function( key ) {
+			if (
+				isCardTemplateScopedSettingKey( key ) &&
+				! isCardTemplateScopedSettingDefaultValue( key, source[ key ] )
+			) {
+				keys[ key ] = true;
+			}
+		} );
+
+		Object.keys( nextSettings || {} ).forEach( function( key ) {
+			if ( isCardTemplateScopedSettingKey( key ) ) {
+				keys[ key ] = true;
+			}
+		} );
+
+		Object.keys( currentGlobals || {} ).forEach( function( key ) {
+			if ( isCardTemplateScopedSettingKey( key ) ) {
+				keys[ key ] = true;
+			}
+		} );
+
+		Object.keys( templateGlobals || {} ).forEach( function( key ) {
+			if ( isCardTemplateScopedSettingKey( key ) ) {
+				keys[ key ] = true;
+			}
+		} );
+
+		return Object.keys( keys );
+	}
+
+	function hasCardWrapperGlobalChange( settings, changedKeys ) {
+		if ( -1 === changedKeys.indexOf( '__globals__' ) ) {
+			return false;
+		}
+
+		const currentGlobals = getCardTemplateGlobalBindings( settings );
+		const changedGlobals = getCardTemplateChangedGlobalBindings( settings );
+		const previousGlobals = getCardTemplatePreviousGlobalBindings( settings );
+		const globalKeys = {};
+
+		[ currentGlobals, changedGlobals, previousGlobals ].forEach( function( globals ) {
+			Object.keys( globals || {} ).forEach( function( key ) {
+				globalKeys[ key ] = true;
+			} );
+		} );
+
+		return Object.keys( globalKeys ).some( isCardTemplateScopedSettingKey );
+	}
+
+	function extractCardTemplateScopeSettings( settings ) {
 		if ( ! settings ) {
 			return {};
 		}
 
-		const design = {};
+		const templateSettings = {};
 		const source = 'function' === typeof settings.toJSON
 			? settings.toJSON()
 			: ( settings.attributes || {} );
-		const globals = source && source.__globals__ && 'object' === typeof source.__globals__
-			? source.__globals__
-			: {};
+		const globals = getCardTemplateGlobalBindings( settings );
 
 		Object.keys( source || {} ).forEach( function( key ) {
 			const value = source[ key ];
 
 			if (
-				isCardWrapperProxyKey( key ) &&
-				undefined !== value &&
-				null !== value &&
-				'' !== value
+				isCardTemplateScopedSettingKey( key ) &&
+				! isCardTemplateScopedSettingDefaultValue( key, value )
 			) {
-				design[ key ] = value;
+				templateSettings[ key ] = cloneEditorValue( value );
 			}
 		} );
 
 		Object.keys( globals ).forEach( function( key ) {
 			const value = globals[ key ];
 
-			if ( isCardWrapperProxyKey( key ) && value ) {
-				if ( ! design.__globals__ ) {
-					design.__globals__ = {};
+			if ( isCardTemplateScopedSettingKey( key ) && value ) {
+				if ( ! templateSettings.__globals__ ) {
+					templateSettings.__globals__ = {};
 				}
 
-				design.__globals__[ key ] = value;
+				templateSettings.__globals__[ key ] = value;
 			}
 		} );
 
-		return design;
-	}
-
-	function hydrateCardWrapperProxyFromActiveBranch( container ) {
-		const settings = getContainerSettings( container );
-
-		if ( ! settings || 'function' !== typeof settings.setExternalChange ) {
-			return false;
-		}
-
-		const branchModel = getActiveCardBranchModel( container );
-		const design = parseCardWrapperDesign(
-			branchModel && 'function' === typeof branchModel.get
-				? branchModel.get( 'wrapper_design' )
-				: ''
-		);
-		const lockKey = getContainerLockKey( container, 'card-wrapper-design' );
-
-		if ( ! lockKey ) {
-			return false;
-		}
-
-		cardWrapperDesignLocks.add( lockKey );
-		let changed = false;
-
-		try {
-			cardWrapperProxyKeys.forEach( function( key ) {
-				const nextValue = Object.prototype.hasOwnProperty.call( design, key )
-					? design[ key ]
-					: '';
-
-				if ( ! areCardWrapperValuesEqual( getSettingValue( settings, key, '' ), nextValue ) ) {
-					settings.setExternalChange( key, nextValue );
-					changed = true;
-				}
-			} );
-
-			const sourceGlobals = 'function' === typeof settings.get
-				? settings.get( '__globals__' )
-				: {};
-			const nextGlobals = $.extend( {}, sourceGlobals && 'object' === typeof sourceGlobals ? sourceGlobals : {} );
-			const designGlobals = design.__globals__ && 'object' === typeof design.__globals__
-				? design.__globals__
-				: {};
-
-			cardWrapperProxyKeys.forEach( function( key ) {
-				if ( Object.prototype.hasOwnProperty.call( designGlobals, key ) && designGlobals[ key ] ) {
-					nextGlobals[ key ] = designGlobals[ key ];
-				} else if ( Object.prototype.hasOwnProperty.call( nextGlobals, key ) ) {
-					delete nextGlobals[ key ];
-				}
-			} );
-
-			const currentGlobals = sourceGlobals && 'object' === typeof sourceGlobals ? sourceGlobals : {};
-
-			if ( JSON.stringify( currentGlobals ) !== JSON.stringify( nextGlobals ) ) {
-				settings.setExternalChange( '__globals__', nextGlobals );
-				changed = true;
-			}
-		} finally {
-			cardWrapperDesignLocks.delete( lockKey );
-		}
-
-		return changed;
-	}
-
-	function persistActiveCardWrapperDesign( container ) {
-		const settings = getContainerSettings( container );
-		const branchModel = getActiveCardBranchModel( container );
-		const lockKey = getContainerLockKey( container, 'card-wrapper-design' );
-
-		if (
-			! settings ||
-			! branchModel ||
-			'function' !== typeof branchModel.set ||
-			cardWrapperDesignLocks.has( lockKey )
-		) {
-			return false;
-		}
-
-		const serialized = JSON.stringify( extractCardWrapperProxyDesign( settings ) );
-
-		if ( branchModel.get( 'wrapper_design' ) === serialized ) {
-			return false;
-		}
-
-		branchModel.set( 'wrapper_design', serialized );
-
-		return true;
+		return templateSettings;
 	}
 
 	function getEditorPostId() {
@@ -949,6 +1068,38 @@
 			: null;
 	}
 
+	function getPanelEditorActiveTab( pageView ) {
+		if ( pageView && pageView.activeTab ) {
+			return pageView.activeTab;
+		}
+
+		const editSettings =
+			pageView &&
+			pageView.model &&
+			'function' === typeof pageView.model.get
+				? pageView.model.get( 'editSettings' )
+				: null;
+		const panelSettings = editSettings && 'function' === typeof editSettings.get
+			? editSettings.get( 'panel' )
+			: null;
+
+		return panelSettings && panelSettings.activeTab ? panelSettings.activeTab : 'content';
+	}
+
+	function syncPanelEditorActiveTabClass( tab ) {
+		const page = document.querySelector( '#elementor-panel-page-editor' );
+
+		if ( ! page || ! tab ) {
+			return;
+		}
+
+		page
+			.querySelectorAll( '.elementor-panel-navigation-tab' )
+			.forEach( function( item ) {
+				item.classList.toggle( 'elementor-active', item.getAttribute( 'data-tab' ) === tab );
+			} );
+	}
+
 	function refreshCardTemplateControlPanel( container ) {
 		const selectedContainer = getSelectedEditorContainer();
 
@@ -967,15 +1118,166 @@
 			! pageView ||
 			! containerView ||
 			'function' !== typeof pageView.getOption ||
-			pageView.getOption( 'editedElementView' ) !== containerView ||
-			'function' !== typeof pageView.render
+			pageView.getOption( 'editedElementView' ) !== containerView
 		) {
 			return;
 		}
 
 		window.requestAnimationFrame( function() {
-			pageView.render();
+			const currentSelectedContainer = getSelectedEditorContainer();
+
+			if ( ! currentSelectedContainer || currentSelectedContainer.id !== container.id ) {
+				return;
+			}
+
+			syncPanelEditorActiveTabClass( getPanelEditorActiveTab( pageView ) );
 		} );
+	}
+
+	function captureCardTemplatePanelState( container ) {
+		const selectedContainer = getSelectedEditorContainer();
+
+		if (
+			CARD_TEMPLATE_WIDGET !== getContainerType( container ) ||
+			! selectedContainer ||
+			selectedContainer.id !== container.id
+		) {
+			return null;
+		}
+
+		const pageView = getCurrentPanelPageView();
+		const containerView = getContainerView( container );
+
+		if (
+			! pageView ||
+			! containerView ||
+			'function' !== typeof pageView.getOption ||
+			pageView.getOption( 'editedElementView' ) !== containerView
+		) {
+			return null;
+		}
+
+		const activeTab = getPanelEditorActiveTab( pageView );
+
+		return {
+			activeTab: -1 !== [ 'content', 'style', 'layout', 'advanced' ].indexOf( activeTab )
+				? activeTab
+				: '',
+		};
+	}
+
+	function restoreCardTemplatePanelState( container, state ) {
+		if ( ! state || ! state.activeTab ) {
+			refreshCardTemplateControlPanel( container );
+			return false;
+		}
+
+		const selectedContainer = getSelectedEditorContainer();
+		const pageView = getCurrentPanelPageView();
+		const containerView = getContainerView( container );
+
+		if (
+			! selectedContainer ||
+			selectedContainer.id !== container.id ||
+			! pageView ||
+			! containerView ||
+			'function' !== typeof pageView.getOption ||
+			pageView.getOption( 'editedElementView' ) !== containerView
+		) {
+			return false;
+		}
+
+		if ( 'function' === typeof pageView.activateTab ) {
+			try {
+				stabilizePanelControlDestroyables( pageView );
+				pageView.activateTab( state.activeTab );
+			} catch ( error ) {
+				return false;
+			}
+		}
+
+		syncPanelEditorActiveTabClass( state.activeTab );
+
+		return true;
+	}
+
+	function stabilizePanelControlDestroyables( pageView ) {
+		if (
+			! pageView ||
+			! pageView.children ||
+			'function' !== typeof pageView.children.each
+		) {
+			return;
+		}
+
+		pageView.children.each( function( childView ) {
+			if (
+				childView &&
+				'function' === typeof childView.onBeforeDestroy &&
+				-1 !== String( childView.onBeforeDestroy ).indexOf( 'colorPicker.destroy' ) &&
+				(
+					! childView.colorPicker ||
+					'function' !== typeof childView.colorPicker.destroy
+				)
+			) {
+				childView.colorPicker = {
+					destroy: function() {},
+				};
+			}
+		} );
+	}
+
+	function prepareCardTemplatePanelForStructureSwap( container, state ) {
+		if ( ! state || ! state.activeTab || 'layout' === state.activeTab ) {
+			return;
+		}
+
+		const selectedContainer = getSelectedEditorContainer();
+		const pageView = getCurrentPanelPageView();
+		const containerView = getContainerView( container );
+
+		if (
+			! selectedContainer ||
+			selectedContainer.id !== container.id ||
+			! pageView ||
+			! containerView ||
+			'function' !== typeof pageView.getOption ||
+			'function' !== typeof pageView.activateTab ||
+			pageView.getOption( 'editedElementView' ) !== containerView
+		) {
+			return;
+		}
+
+		try {
+			stabilizePanelControlDestroyables( pageView );
+			pageView.activateTab( 'layout' );
+		} catch ( error ) {}
+	}
+
+	function scheduleCardTemplatePanelStateRestore( container, state ) {
+		const lockKey = getContainerLockKey( container, 'card-template-panel' );
+		const delays = [ 120, 280, 520 ];
+
+		if ( cardPanelRestoreTimers.has( lockKey ) ) {
+			cardPanelRestoreTimers.get( lockKey ).forEach( function( timer ) {
+				window.clearTimeout( timer );
+			} );
+		}
+
+		cardPanelRestoreTimers.set(
+			lockKey,
+			delays.map( function( delay, index ) {
+				return window.setTimeout( function() {
+					window.requestAnimationFrame( function() {
+						const restored = restoreCardTemplatePanelState( container, state );
+
+						if ( restored || index === delays.length - 1 ) {
+							cardPanelRestoreTimers.delete( lockKey );
+						}
+					} );
+				}, delay );
+			} )
+		);
 	}
 
 	function ensureLoopContentTabActive( view ) {
@@ -1302,76 +1604,877 @@
 		);
 	}
 
-	function getBranchDisplayTitle( branch ) {
-		if ( ! branch ) {
-			return '';
-		}
-
-		return `${ getDirectoryLabel( branch.directory_type_id ) } / ${ getViewLabel( branch.view_type ) }`;
-	}
-
 	function buildCardBranchKey( directoryTypeId, viewType ) {
 		return `dir-${ toInt( directoryTypeId ) }-${ String( viewType || 'grid' ) }`;
-	}
-
-	function buildDesiredCardBranch( directoryTypeId, viewType ) {
-		return {
-			branch_key: buildCardBranchKey( directoryTypeId, viewType ),
-			directory_type_id: String( toInt( directoryTypeId ) ),
-			view_type: String( viewType || 'grid' ),
-			label: `${ getDirectoryLabel( directoryTypeId ) } / ${ getViewLabel( viewType ) }`,
-		};
-	}
-
-	function getDesiredCardBranches( container ) {
-		const loopEditingState = getLoopEditingState( container );
-
-		if ( ! loopEditingState ) {
-			return [];
-		}
-
-		const loopSettings = getContainerSettings( loopEditingState.container );
-		const loopTabs = getLoopDirectoryTabs( loopSettings, loopEditingState.container );
-		const directoryTabs = loopTabs.length
-			? loopTabs
-			: [ {
-				id: loopEditingState.activeDirectoryId,
-				label: getDirectoryLabel( loopEditingState.activeDirectoryId ),
-			} ];
-		const views = [ 'grid', 'list', 'map' ];
-		const branches = [];
-
-		directoryTabs.forEach( ( tab ) => {
-			views.forEach( ( viewType ) => {
-				branches.push( buildDesiredCardBranch( tab.id, viewType ) );
-			} );
-		} );
-
-		return branches;
 	}
 
 	function getScopeDisplayTitle( directoryTypeId, viewType ) {
 		return `${ getDirectoryLabel( directoryTypeId ) } / ${ getViewLabel( viewType ) }`;
 	}
 
-	function getActiveCardScopeTitle( container, activeBranch ) {
+	function getCardTemplateScopeState( container ) {
 		const loopEditingState = getLoopEditingState( container );
 
 		if ( loopEditingState ) {
-			return getScopeDisplayTitle(
-				loopEditingState.activeDirectoryId,
-				loopEditingState.activeView
-			);
+			return {
+				key: buildCardBranchKey( loopEditingState.activeDirectoryId, loopEditingState.activeView ),
+				directoryTypeId: String( toInt( loopEditingState.activeDirectoryId ) ),
+				viewType: String( loopEditingState.activeView || 'grid' ),
+				label: getScopeDisplayTitle( loopEditingState.activeDirectoryId, loopEditingState.activeView ),
+			};
 		}
 
-		if ( activeBranch ) {
-			return getScopeDisplayTitle(
-				toInt( activeBranch._directory_type_id || activeBranch.directory_type_id ),
-				String( activeBranch._view || activeBranch.view_type || 'grid' )
-			);
+		const settings = getContainerSettings( container );
+		const activeKey = String( getSettingValue( settings, 'active_template_key', '' ) || '' );
+		const activeDirectoryId = toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) );
+		const activeView = resolveLoopPreviewView( settings );
+		const key = activeKey || buildCardBranchKey( activeDirectoryId, activeView );
+
+		return {
+			key,
+			directoryTypeId: String( activeDirectoryId ),
+			viewType: String( activeView || 'grid' ),
+			label: getScopeDisplayTitle( activeDirectoryId, activeView ),
+		};
+	}
+
+	function parseCardTemplateScopes( value ) {
+		if ( value && 'object' === typeof value && ! Array.isArray( value ) ) {
+			return $.extend( true, {}, value );
+		}
+
+		if ( 'string' !== typeof value || ! value.trim() ) {
+			return {};
+		}
+
+		try {
+			const parsed = JSON.parse( value );
+
+			return parsed && 'object' === typeof parsed && ! Array.isArray( parsed ) ? parsed : {};
+		} catch ( error ) {
+			return {};
+		}
+	}
+
+	function getCardTemplateScopes( container ) {
+		const settings = getContainerSettings( container );
+
+		return parseCardTemplateScopes( getSettingValue( settings, 'scoped_templates', '{}' ) );
+	}
+
+	function setCardTemplateScopes( container, scopes ) {
+		setSettingValue( container, 'scoped_templates', JSON.stringify( scopes || {} ) );
+	}
+
+	function normalizeCardTemplateScope( scope, fallbackState ) {
+		const source = scope && 'object' === typeof scope && ! Array.isArray( scope ) ? scope : {};
+		const fallback = fallbackState || {};
+		const directoryTypeId = String( toInt( source.directory_type_id ?? fallback.directoryTypeId ?? 0 ) );
+		const viewType = normalizeLoopView( source.view_type || fallback.viewType || 'grid' ) || 'grid';
+
+		return {
+			directory_type_id: directoryTypeId,
+			view_type: viewType,
+			label: String( source.label || fallback.label || getScopeDisplayTitle( directoryTypeId, viewType ) ),
+			settings: parseCardTemplateScopeSettings( source.settings ),
+			elements: Array.isArray( source.elements ) ? $.extend( true, [], source.elements ) : [],
+		};
+	}
+
+	function normalizeCardTemplateScopeForState( scope, state ) {
+		const normalized = normalizeCardTemplateScope( scope, state );
+		const directoryTypeId = String( toInt( state && state.directoryTypeId ) );
+		const viewType = normalizeLoopView( state && state.viewType || 'grid' ) || 'grid';
+
+		normalized.directory_type_id = directoryTypeId;
+		normalized.view_type = viewType;
+		normalized.label = String(
+			state && state.label
+				? state.label
+				: getScopeDisplayTitle( directoryTypeId, viewType )
+		);
+
+		return normalized;
+	}
+
+	function serializeCardTemplateChildren( container ) {
+		const elements =
+			container &&
+			container.model &&
+			'function' === typeof container.model.get
+				? container.model.get( 'elements' )
+				: null;
+		const children = [];
+
+		if ( elements && 'function' === typeof elements.forEach ) {
+			elements.forEach( function( childModel ) {
+				const child = serializeElementModel( childModel );
+
+				if ( child ) {
+					children.push( child );
+				}
+			} );
+		}
+
+		return children;
+	}
+
+	function persistCardTemplateActiveScope( container, scopeState, options ) {
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
+			return false;
+		}
+
+		options = options || {};
+
+		const lockKey = getContainerLockKey( container, 'card-template-scope' );
+
+		if ( branchSyncLocks.has( lockKey ) && ! scopeState ) {
+			return false;
+		}
+
+		const state = scopeState || getCardTemplateScopeState( container );
+
+		if ( ! state || ! state.key ) {
+			return false;
+		}
+
+		const scopes = getCardTemplateScopes( container );
+		const settings = getContainerSettings( container );
+		const existingScope = normalizeCardTemplateScopeForState( scopes[ state.key ], {
+			directoryTypeId: state.directoryTypeId,
+			viewType: state.viewType,
+			label: state.label,
+		} );
+
+		if (
+			! options.force &&
+			! scopeState &&
+			isCardTemplateScopeMissingLiveSettings( settings, existingScope.settings || {} )
+		) {
+			hydrateCardTemplateScopeSettings( container, existingScope.settings || {} );
+			applyCardTemplateSettingsToEditor( container );
+			return false;
+		}
+
+		const nextScope = normalizeCardTemplateScope( {
+			directory_type_id: state.directoryTypeId,
+			view_type: state.viewType,
+			label: state.label,
+			settings: extractCardTemplateScopeSettings( settings ),
+			elements: serializeCardTemplateChildren( container ),
+		}, state );
+		const currentSerialized = JSON.stringify( scopes[ state.key ] || {} );
+		const nextSerialized = JSON.stringify( nextScope );
+
+		if ( currentSerialized === nextSerialized ) {
+			return false;
+		}
+
+		scopes[ state.key ] = nextScope;
+		setCardTemplateScopes( container, scopes );
+
+		return true;
+	}
+
+	function scheduleCardTemplateActiveScopePersist( container, delay, options ) {
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		options = options || {};
+
+		const lockKey = getContainerLockKey( container, 'card-template-scope' );
+
+		if ( cardScopePersistTimers.has( lockKey ) ) {
+			window.clearTimeout( cardScopePersistTimers.get( lockKey ) );
+		}
+
+		cardScopePersistTimers.set(
+			lockKey,
+			window.setTimeout( function() {
+				cardScopePersistTimers.delete( lockKey );
+
+				if ( branchSyncLocks.has( lockKey ) ) {
+					scheduleCardTemplateActiveScopePersist( container, delay || 120, options );
+					return;
+				}
+
+				persistCardTemplateActiveScope( container, null, options );
+			}, delay || 120 )
+		);
+	}
+
+	function isOnlyCardTemplateStorageChange( changedKeys ) {
+		return (
+			Array.isArray( changedKeys ) &&
+			changedKeys.length > 0 &&
+			changedKeys.every( function( key ) {
+				return -1 !== [ 'active_template_key', 'scoped_templates' ].indexOf( key );
+			} )
+		);
+	}
+
+	function releaseCardTemplateSettingsLock( lockKey ) {
+		if ( cardTemplateSettingsLockTimers.has( lockKey ) ) {
+			window.clearTimeout( cardTemplateSettingsLockTimers.get( lockKey ) );
+		}
+
+		cardTemplateSettingsLockTimers.set(
+			lockKey,
+			window.setTimeout( function() {
+				cardTemplateSettingsLockTimers.delete( lockKey );
+				cardTemplateSettingsLocks.delete( lockKey );
+			}, 900 )
+		);
+	}
+
+	function hydrateCardTemplateScopeSettings( container, templateSettings ) {
+		const settings = getContainerSettings( container );
+
+		if ( ! settings || 'function' !== typeof settings.setExternalChange ) {
+			return false;
+		}
+
+		const lockKey = getContainerLockKey( container, 'card-template-settings' );
+		const nextSettings = parseCardTemplateScopeSettings( templateSettings );
+		const scopedKeys = getCardTemplateScopedSettingKeys( settings, nextSettings );
+		let changed = false;
+
+		cardTemplateSettingsLocks.add( lockKey );
+
+		try {
+			scopedKeys.forEach( function( key ) {
+				const nextValue = Object.prototype.hasOwnProperty.call( nextSettings, key )
+					? normalizeCardTemplateScopedSettingValue( key, nextSettings[ key ] )
+					: getCardTemplateScopedSettingDefaultValue( key );
+
+				if ( ! areCardWrapperValuesEqual( getSettingValue( settings, key, '' ), nextValue ) ) {
+					settings.setExternalChange( key, nextValue );
+					changed = true;
+				}
+			} );
+
+			const currentGlobals = getCardTemplateGlobalBindings( settings );
+			const nextGlobals = $.extend( {}, currentGlobals && 'object' === typeof currentGlobals ? currentGlobals : {} );
+			const templateGlobals = getCardTemplateScopeGlobalBindings( nextSettings );
+
+			scopedKeys.forEach( function( key ) {
+				if ( Object.prototype.hasOwnProperty.call( templateGlobals, key ) && templateGlobals[ key ] ) {
+					nextGlobals[ key ] = templateGlobals[ key ];
+				} else if ( Object.prototype.hasOwnProperty.call( nextGlobals, key ) ) {
+					delete nextGlobals[ key ];
+				}
+			} );
+
+			if ( JSON.stringify( currentGlobals ) !== JSON.stringify( nextGlobals ) ) {
+				settings.setExternalChange( '__globals__', nextGlobals );
+				changed = true;
+			}
+		} finally {
+			releaseCardTemplateSettingsLock( lockKey );
+		}
+
+		return changed;
+	}
+
+	function isCardTemplateScopeMissingLiveSettings( settings, templateSettings ) {
+		const nextSettings = parseCardTemplateScopeSettings( templateSettings );
+		const templateGlobals = getCardTemplateScopeGlobalBindings( nextSettings );
+		const currentGlobals = getCardTemplateGlobalBindings( settings );
+		const globalKeys = {};
+
+		[ currentGlobals, templateGlobals ].forEach( function( globals ) {
+			Object.keys( globals || {} ).forEach( function( key ) {
+				if ( isCardTemplateScopedSettingKey( key ) ) {
+					globalKeys[ key ] = true;
+				}
+			} );
+		} );
+
+		const hasGlobalMismatch = Object.keys( globalKeys ).some( function( key ) {
+			return String( currentGlobals[ key ] || '' ) !== String( templateGlobals[ key ] || '' );
+		} );
+
+		if ( hasGlobalMismatch ) {
+			return true;
+		}
+
+		return getCardTemplateScopedSettingKeys( settings, nextSettings ).some( function( key ) {
+			if ( '__globals__' === key || ! isCardTemplateScopedSettingKey( key ) ) {
+				return false;
+			}
+
+			const targetValue = Object.prototype.hasOwnProperty.call( nextSettings, key )
+				? normalizeCardTemplateScopedSettingValue( key, nextSettings[ key ] )
+				: getCardTemplateScopedSettingDefaultValue( key );
+			const currentValue = getSettingValue( settings, key, getCardTemplateScopedSettingDefaultValue( key ) );
+
+			return ! areCardWrapperValuesEqual( currentValue, targetValue );
+		} );
+	}
+
+	function sanitizeCardDesignNumber( value ) {
+		const number = parseFloat( value );
+
+		return Number.isNaN( number ) ? '0' : String( number );
+	}
+
+	function getCardDesignUnit( value, allowedUnits ) {
+		const unit = value && 'object' === typeof value
+			? String( value.unit || 'px' )
+			: 'px';
+
+		return -1 !== allowedUnits.indexOf( unit ) ? unit : '';
+	}
+
+	function buildCardDesignDimensions( value ) {
+		if ( ! value || 'object' !== typeof value ) {
+			return '';
+		}
+
+		const unit = getCardDesignUnit( value, [ 'px', 'em', 'rem', '%' ] );
+
+		if ( ! unit ) {
+			return '';
+		}
+
+		const parts = [];
+
+		for ( const side of [ 'top', 'right', 'bottom', 'left' ] ) {
+			const raw = value[ side ];
+
+			if ( '' === raw || undefined === raw || null === raw ) {
+				return '';
+			}
+
+			parts.push( `${ sanitizeCardDesignNumber( raw ) }${ unit }` );
+		}
+
+		return parts.join( ' ' );
+	}
+
+	function buildCardDesignSize( value ) {
+		if ( ! value || 'object' !== typeof value || '' === String( value.size ?? '' ) ) {
+			return '';
+		}
+
+		const unit = getCardDesignUnit( value, [ 'px', 'em', 'rem', '%', 'vh' ] );
+
+		return unit ? `${ sanitizeCardDesignNumber( value.size ) }${ unit }` : '';
+	}
+
+	function getResponsiveCardDesignValue( design, key, suffix ) {
+		const responsiveKey = `${ key }${ suffix || '' }`;
+
+		if (
+			suffix &&
+			Object.prototype.hasOwnProperty.call( design, responsiveKey ) &&
+			undefined !== design[ responsiveKey ] &&
+			null !== design[ responsiveKey ] &&
+			'' !== design[ responsiveKey ]
+		) {
+			return design[ responsiveKey ];
+		}
+
+		return design[ key ] ?? '';
+	}
+
+	function getCardDesignValueFromKeys( design, keys ) {
+		for ( const key of keys ) {
+			if (
+				Object.prototype.hasOwnProperty.call( design, key ) &&
+				! isEmptyCardTemplateScopedValue( design[ key ] )
+			) {
+				return design[ key ];
+			}
 		}
 
 		return '';
+	}
+
+	function getResponsiveCardDesignValueFromKeys( design, keys, suffix ) {
+		for ( const key of keys ) {
+			const value = getResponsiveCardDesignValue( design, key, suffix );
+
+			if ( ! isEmptyCardTemplateScopedValue( value ) ) {
+				return value;
+			}
+		}
+
+		return '';
+	}
+
+	function getCardDesignKeywordForValue( value, allowedValues ) {
+		value = String( value || '' ).toLowerCase().replace( /[^a-z0-9_-]/g, '' );
+
+		return -1 !== allowedValues.indexOf( value ) ? value : '';
+	}
+
+	function buildCardDesignSliderSize( value, allowedUnits ) {
+		if ( ! value || 'object' !== typeof value || '' === String( value.size ?? '' ) ) {
+			return '';
+		}
+
+		const unit = getCardDesignUnit( value, allowedUnits );
+
+		return unit ? `${ sanitizeCardDesignNumber( value.size ) }${ unit }` : '';
+	}
+
+	function getCardDesignGlobalColor( design, key ) {
+		const globals = design && design.__globals__ && 'object' === typeof design.__globals__
+			? design.__globals__
+			: {};
+		const value = String( globals[ key ] || '' );
+
+		if ( 0 !== value.indexOf( 'globals/colors?id=' ) ) {
+			return '';
+		}
+
+		const id = decodeURIComponent( value.slice( 'globals/colors?id='.length ) ).replace( /[^a-zA-Z0-9_-]/g, '' );
+
+		return id ? `var(--e-global-color-${ id })` : '';
+	}
+
+	function getCardDesignColor( design, key ) {
+		const globalColor = getCardDesignGlobalColor( design, key );
+
+		if ( globalColor ) {
+			return globalColor;
+		}
+
+		const value = String( design[ key ] || '' );
+
+		return /^(#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\)|var\([^)]+\))$/.test( value )
+			? value
+			: '';
+	}
+
+	function getCardDesignColorFromKeys( design, keys ) {
+		for ( const key of keys ) {
+			const value = getCardDesignColor( design, key );
+
+			if ( value ) {
+				return value;
+			}
+		}
+
+		return '';
+	}
+
+	function getCardDesignKeyword( design, key, allowedValues ) {
+		const value = String( design[ key ] || '' ).toLowerCase().replace( /[^a-z0-9_-]/g, '' );
+
+		return -1 !== allowedValues.indexOf( value ) ? value : '';
+	}
+
+	function getCardDesignKeywordFromKeys( design, keys, allowedValues ) {
+		return getCardDesignKeywordForValue( getCardDesignValueFromKeys( design, keys ), allowedValues );
+	}
+
+	function getCardBackgroundDesignKeys( property ) {
+		return [
+			`template_container_background_${ property }`,
+			`background_${ property }`,
+			`_background_${ property }`,
+		];
+	}
+
+	function getCardBorderDesignKeys( property ) {
+		return [
+			`template_container_border_${ property }`,
+			`border_${ property }`,
+			`_border_${ property }`,
+		];
+	}
+
+	function getCardBoxShadowDesignKeys( property ) {
+		return [
+			`template_container_box_shadow_box_shadow_${ property }`,
+			`box_shadow_box_shadow_${ property }`,
+			`_box_shadow_box_shadow_${ property }`,
+		];
+	}
+
+	function normalizeCardDesignPosition( value ) {
+		const normalized = String( value || '' ).toLowerCase().replace( /[_-]/g, ' ' ).trim();
+		const allowed = [
+			'center center',
+			'center left',
+			'center right',
+			'top center',
+			'top left',
+			'top right',
+			'bottom center',
+			'bottom left',
+			'bottom right',
+		];
+
+		return -1 !== allowed.indexOf( normalized ) ? normalized : '';
+	}
+
+	function getCardDesignImageUrl( value ) {
+		return value && 'object' === typeof value && value.url ? String( value.url ) : '';
+	}
+
+	function buildCardDesignGradientBackground( design, suffix ) {
+		const colorA = getCardDesignColorFromKeys( design, getCardBackgroundDesignKeys( 'color' ) );
+		const colorB = getCardDesignColorFromKeys( design, getCardBackgroundDesignKeys( 'color_b' ) );
+
+		if ( ! colorA || ! colorB ) {
+			return colorA || colorB;
+		}
+
+		const stopA = sanitizeCardDesignNumber(
+			getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'color_stop' ), suffix ) &&
+				'object' === typeof getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'color_stop' ), suffix )
+				? getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'color_stop' ), suffix ).size
+				: ( getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'color_stop' ), suffix ) || 0 )
+		);
+		const stopB = sanitizeCardDesignNumber(
+			getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'color_b_stop' ), suffix ) &&
+				'object' === typeof getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'color_b_stop' ), suffix )
+				? getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'color_b_stop' ), suffix ).size
+				: ( getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'color_b_stop' ), suffix ) || 100 )
+		);
+
+		if ( 'radial' === getCardDesignKeywordFromKeys( design, getCardBackgroundDesignKeys( 'gradient_type' ), [ 'linear', 'radial' ] ) ) {
+			const position = normalizeCardDesignPosition(
+				getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'gradient_position' ), suffix )
+			) || 'center center';
+
+			return `radial-gradient(at ${ position }, ${ colorA } ${ stopA }%, ${ colorB } ${ stopB }%)`;
+		}
+
+		const angleValue = getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'gradient_angle' ), suffix );
+		const angle = sanitizeCardDesignNumber(
+			angleValue && 'object' === typeof angleValue
+				? angleValue.size
+				: ( angleValue || 180 )
+		);
+
+		return `linear-gradient(${ angle }deg, ${ colorA } ${ stopA }%, ${ colorB } ${ stopB }%)`;
+	}
+
+	function buildCardDesignBackgroundPosition( design, suffix ) {
+		const position = String( getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'position' ), suffix ) || '' );
+
+		if ( 'initial' !== position ) {
+			return normalizeCardDesignPosition( position );
+		}
+
+		const x = buildCardDesignSliderSize(
+			getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'xpos' ), suffix ),
+			[ 'px', 'em', 'rem', '%', 'vw' ]
+		);
+		const y = buildCardDesignSliderSize(
+			getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'ypos' ), suffix ),
+			[ 'px', 'em', 'rem', '%', 'vh' ]
+		);
+
+		return x && y ? `${ x } ${ y }` : '';
+	}
+
+	function buildCardDesignBackgroundSize( design, suffix ) {
+		const size = getCardDesignKeywordForValue(
+			getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'size' ), suffix ),
+			[ 'auto', 'cover', 'contain', 'initial' ]
+		);
+
+		if ( -1 !== [ 'auto', 'cover', 'contain' ].indexOf( size ) ) {
+			return size;
+		}
+
+		if ( 'initial' !== size ) {
+			return '';
+		}
+
+		const width = buildCardDesignSliderSize(
+			getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'bg_width' ), suffix ),
+			[ 'px', 'em', 'rem', '%', 'vw' ]
+		);
+
+		return width ? `${ width } auto` : '';
+	}
+
+	function buildCardDesignBackground( design, suffix ) {
+		if ( 'gradient' === getCardDesignKeywordFromKeys( design, getCardBackgroundDesignKeys( 'background' ), [ 'classic', 'gradient' ] ) ) {
+			return buildCardDesignGradientBackground( design, suffix );
+		}
+
+		const color = getCardDesignColorFromKeys( design, getCardBackgroundDesignKeys( 'color' ) );
+		const image = getCardDesignImageUrl( getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'image' ), suffix ) );
+
+		if ( ! image ) {
+			return color;
+		}
+
+		const parts = [];
+		const position = buildCardDesignBackgroundPosition( design, suffix );
+		const size = buildCardDesignBackgroundSize( design, suffix );
+		const repeat = getCardDesignKeywordForValue(
+			getResponsiveCardDesignValueFromKeys( design, getCardBackgroundDesignKeys( 'repeat' ), suffix ),
+			[ 'repeat', 'repeat-x', 'repeat-y', 'no-repeat' ]
+		);
+		const attachment = getCardDesignKeywordFromKeys( design, getCardBackgroundDesignKeys( 'attachment' ), [ 'scroll', 'fixed' ] );
+
+		if ( color ) {
+			parts.push( color );
+		}
+
+		parts.push( `url("${ image.replace( /"/g, '\\"' ) }")` );
+
+		if ( position ) {
+			parts.push( position );
+		}
+
+		if ( size ) {
+			parts.push( `/ ${ size }` );
+		}
+
+		if ( repeat ) {
+			parts.push( repeat );
+		}
+
+		if ( attachment ) {
+			parts.push( attachment );
+		}
+
+		return parts.join( ' ' );
+	}
+
+	function buildCardDesignBoxShadow( design ) {
+		if ( 'yes' !== String( getCardDesignValueFromKeys( design, getCardBoxShadowDesignKeys( 'type' ) ) || '' ) ) {
+			return '';
+		}
+
+		const color = getCardDesignColorFromKeys( design, getCardBoxShadowDesignKeys( 'color' ) ) || 'rgba(0,0,0,.15)';
+		const horizontal = `${ sanitizeCardDesignNumber( getCardDesignValueFromKeys( design, getCardBoxShadowDesignKeys( 'horizontal' ) ) || 0 ) }px`;
+		const vertical = `${ sanitizeCardDesignNumber( getCardDesignValueFromKeys( design, getCardBoxShadowDesignKeys( 'vertical' ) ) || 0 ) }px`;
+		const blur = `${ sanitizeCardDesignNumber( getCardDesignValueFromKeys( design, getCardBoxShadowDesignKeys( 'blur' ) ) || 0 ) }px`;
+		const spread = `${ sanitizeCardDesignNumber( getCardDesignValueFromKeys( design, getCardBoxShadowDesignKeys( 'spread' ) ) || 0 ) }px`;
+		const position = 'inset' === String( getCardDesignValueFromKeys( design, getCardBoxShadowDesignKeys( 'position' ) ) || '' ) ? ' inset' : '';
+
+		return `${ horizontal } ${ vertical } ${ blur } ${ spread } ${ color }${ position }`;
+	}
+
+	function buildCardTemplateCssVariables( templateSettings ) {
+		const design = parseCardTemplateScopeSettings( templateSettings );
+
+		if ( ! Object.keys( design ).length ) {
+			return {};
+		}
+
+		const variables = {
+			'--direl-card-template-border-color': getCardDesignColorFromKeys( design, getCardBorderDesignKeys( 'color' ) ),
+			'--direl-card-template-border-style': getCardDesignKeywordFromKeys( design, getCardBorderDesignKeys( 'border' ), [ 'solid', 'double', 'dotted', 'dashed', 'groove' ] ),
+			'--direl-card-template-overflow': getCardDesignKeywordFromKeys( design, [ 'template_container_overflow', 'overflow', '_overflow' ], [ 'visible', 'hidden', 'clip' ] ),
+			'--direl-card-template-box-shadow': buildCardDesignBoxShadow( design ),
+		};
+
+		[
+			[ '', '' ],
+			[ '-tablet', '_tablet' ],
+			[ '-mobile', '_mobile' ],
+		].forEach( function( pair ) {
+			const variableSuffix = pair[ 0 ];
+			const settingSuffix = pair[ 1 ];
+
+			variables[ `--direl-card-template-bg${ variableSuffix }` ] = buildCardDesignBackground( design, settingSuffix );
+			variables[ `--direl-card-template-padding${ variableSuffix }` ] = buildCardDesignDimensions(
+				getResponsiveCardDesignValueFromKeys( design, [ 'template_container_padding', 'padding', '_padding' ], settingSuffix )
+			);
+			variables[ `--direl-card-template-margin${ variableSuffix }` ] = buildCardDesignDimensions(
+				getResponsiveCardDesignValueFromKeys( design, [ 'margin', '_margin' ], settingSuffix )
+			);
+			variables[ `--direl-card-template-radius${ variableSuffix }` ] = buildCardDesignDimensions(
+				getResponsiveCardDesignValueFromKeys( design, [ 'template_container_border_radius', 'border_radius', '_border_radius' ], settingSuffix )
+			);
+			variables[ `--direl-card-template-min-height${ variableSuffix }` ] = buildCardDesignSize(
+				getResponsiveCardDesignValueFromKeys( design, [ 'template_container_min_height', 'min_height', '_min_height' ], settingSuffix )
+			);
+			variables[ `--direl-card-template-border-width${ variableSuffix }` ] = buildCardDesignDimensions(
+				getResponsiveCardDesignValueFromKeys( design, getCardBorderDesignKeys( 'width' ), settingSuffix )
+			);
+		} );
+
+		return variables;
+	}
+
+	function applyCardTemplateSettingsToEditor( container ) {
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const $contents = view && view.$el
+			? view.$el.find( '.directorist-elementor-card-template__content' )
+			: $();
+		const elements = $contents.length ? $contents.get() : [];
+
+		if ( ! elements.length ) {
+			return;
+		}
+
+		const variables = buildCardTemplateCssVariables( extractCardTemplateScopeSettings( getContainerSettings( container ) ) );
+		const variableNames = [
+			'--direl-card-template-bg',
+			'--direl-card-template-bg-tablet',
+			'--direl-card-template-bg-mobile',
+			'--direl-card-template-border-color',
+			'--direl-card-template-border-style',
+			'--direl-card-template-overflow',
+			'--direl-card-template-box-shadow',
+			'--direl-card-template-padding',
+			'--direl-card-template-padding-tablet',
+			'--direl-card-template-padding-mobile',
+			'--direl-card-template-margin',
+			'--direl-card-template-margin-tablet',
+			'--direl-card-template-margin-mobile',
+			'--direl-card-template-radius',
+			'--direl-card-template-radius-tablet',
+			'--direl-card-template-radius-mobile',
+			'--direl-card-template-min-height',
+			'--direl-card-template-min-height-tablet',
+			'--direl-card-template-min-height-mobile',
+			'--direl-card-template-border-width',
+			'--direl-card-template-border-width-tablet',
+			'--direl-card-template-border-width-mobile',
+		];
+
+		variableNames.forEach( function( name ) {
+			const value = variables[ name ] || '';
+
+			elements.forEach( function( element ) {
+				if ( value ) {
+					element.style.setProperty( name, value );
+				} else {
+					element.style.removeProperty( name );
+				}
+			} );
+		} );
+	}
+
+	function replaceCardTemplateChildren( container, elements ) {
+		if (
+			! container ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return;
+		}
+
+		getChildContainers( container ).slice().reverse().forEach( function( childContainer ) {
+			window.$e.run( 'document/elements/delete', {
+				container: childContainer,
+				force: true,
+			} );
+		} );
+
+		( Array.isArray( elements ) ? elements : [] ).forEach( function( element, index ) {
+			window.$e.run( 'document/elements/create', {
+				container,
+				model: buildElementModelWithIds( element ),
+				options: {
+					edit: false,
+					at: index,
+				},
+			} );
+		} );
+	}
+
+	function syncCardTemplateScope( container ) {
+		if (
+			CARD_TEMPLATE_WIDGET !== getContainerType( container ) ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return;
+		}
+
+		const settings = getContainerSettings( container );
+		const desired = getCardTemplateScopeState( container );
+		const currentKey = String( getSettingValue( settings, 'active_template_key', '' ) || '' );
+		const lockKey = getContainerLockKey( container, 'card-template-scope' );
+
+		if ( ! desired.key || branchSyncLocks.has( lockKey ) ) {
+			return;
+		}
+
+		branchSyncLocks.add( lockKey );
+
+		try {
+			if ( ! currentKey ) {
+				const initialScopes = getCardTemplateScopes( container );
+				const initialScope = normalizeCardTemplateScopeForState( initialScopes[ desired.key ], {
+					directoryTypeId: desired.directoryTypeId,
+					viewType: desired.viewType,
+					label: desired.label,
+				} );
+
+				setSettingValue( container, 'active_template_key', desired.key );
+
+				if ( isCardTemplateScopeMissingLiveSettings( settings, initialScope.settings || {} ) ) {
+					hydrateCardTemplateScopeSettings( container, initialScope.settings || {} );
+					applyCardTemplateSettingsToEditor( container );
+					return;
+				}
+
+				persistCardTemplateActiveScope( container, desired );
+				return;
+			}
+
+			if ( currentKey === desired.key ) {
+				const currentScopes = getCardTemplateScopes( container );
+				const currentScope = normalizeCardTemplateScopeForState( currentScopes[ desired.key ], {
+					directoryTypeId: desired.directoryTypeId,
+					viewType: desired.viewType,
+					label: desired.label,
+				} );
+
+				if ( isCardTemplateScopeMissingLiveSettings( settings, currentScope.settings || {} ) ) {
+					hydrateCardTemplateScopeSettings( container, currentScope.settings || {} );
+					applyCardTemplateSettingsToEditor( container );
+					return;
+				}
+
+				persistCardTemplateActiveScope( container, desired );
+				return;
+			}
+
+			const scopes = getCardTemplateScopes( container );
+			const panelState = captureCardTemplatePanelState( container );
+			const previousScope = normalizeCardTemplateScope( scopes[ currentKey ], desired );
+			const previousState = {
+				key: currentKey,
+				directoryTypeId: previousScope.directory_type_id || desired.directoryTypeId,
+				viewType: previousScope.view_type || desired.viewType,
+				label: previousScope.label || desired.label,
+			};
+
+			persistCardTemplateActiveScope( container, previousState );
+
+			const targetScope = normalizeCardTemplateScopeForState( getCardTemplateScopes( container )[ desired.key ], {
+				directoryTypeId: desired.directoryTypeId,
+				viewType: desired.viewType,
+				label: desired.label,
+			} );
+			const latestScopes = getCardTemplateScopes( container );
+
+			if ( JSON.stringify( latestScopes[ desired.key ] || {} ) !== JSON.stringify( targetScope ) ) {
+				latestScopes[ desired.key ] = targetScope;
+				setCardTemplateScopes( container, latestScopes );
+			}
+
+			setSettingValue( container, 'active_template_key', desired.key );
+			hydrateCardTemplateScopeSettings( container, targetScope.settings || {} );
+			prepareCardTemplatePanelForStructureSwap( container, panelState );
+			replaceCardTemplateChildren( container, targetScope.elements || [] );
+			scheduleCardTemplatePanelStateRestore( container, panelState );
+		} finally {
+			window.setTimeout( function() {
+				branchSyncLocks.delete( lockKey );
+			}, 0 );
+		}
 	}
 
 	function getCardTemplateNavigatorTitle( title ) {
@@ -1382,18 +2485,6 @@
 		}
 
 		return `${ config.strings.cardTemplateTitle || 'Listing Card Template' } · ${ title }`;
-	}
-
-	function getBranchNavigatorTitle( title, isActive ) {
-		const config = getEditorConfig();
-
-		if ( ! title ) {
-			return '';
-		}
-
-		return isActive
-			? `${ config.strings.activeBranchPrefix || 'Editing' }: ${ title }`
-			: title;
 	}
 
 	function getLoopEditingState( container ) {
@@ -1588,49 +2679,48 @@
 		return $( `#elementor-navigator .elementor-navigator__element[data-id="${ modelId }"]` ).first();
 	}
 
+	function updateNavigatorElementTitle( $element, title ) {
+		if ( ! $element || ! $element.length || ! title ) {
+			return;
+		}
+
+		const $title = $element
+			.find(
+				[
+					'.elementor-navigator__element__title__text',
+					'.elementor-navigator__element__title span',
+					'.elementor-navigator__item__title',
+				].join( ',' )
+			)
+			.first();
+
+		if ( $title.length ) {
+			$title.text( title );
+		}
+
+		$element
+			.attr( 'aria-label', title )
+			.attr( 'title', title );
+	}
+
 	function syncCardTemplateNavigatorProjection( container, attempt ) {
 		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
 			return;
 		}
 
-		const settings = getContainerSettings( container );
-		const branches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
-		const activeBranchIndex = resolveCardBranchIndex( container );
+		const scopeState = getCardTemplateScopeState( container );
 		const containerModelId =
 			container && container.model && 'function' === typeof container.model.get
 				? container.model.get( 'id' )
 				: '';
 		const $cardNavigatorElement = getNavigatorElement( containerModelId );
-		let missingNavigatorItems = false;
+		const title = getCardTemplateNavigatorTitle( scopeState.label );
 
 		if ( $cardNavigatorElement.length ) {
 			$cardNavigatorElement
 				.addClass( 'directorist-elementor-navigator-card-template' )
-				.attr( 'data-direl-active-branch', String( activeBranchIndex ) );
-		}
-
-		branches.forEach( ( branch, index ) => {
-			const childContainer = getChildContainerAtIndex( container, index );
-			const childModelId = childContainer && childContainer.model
-				? childContainer.model.get( 'id' )
-				: '';
-			const $navigatorElement = getNavigatorElement( childModelId );
-
-			if ( ! $navigatorElement.length ) {
-				missingNavigatorItems = true;
-				return;
-			}
-
-			$navigatorElement
-				.toggleClass( 'directorist-elementor-panel-hidden', index !== activeBranchIndex )
-				.toggleClass( 'directorist-elementor-navigator-bridge', index === activeBranchIndex )
-				.attr( 'aria-hidden', index === activeBranchIndex ? 'false' : 'true' );
-		} );
-
-		if ( missingNavigatorItems && ( attempt || 0 ) < 4 ) {
-			window.requestAnimationFrame( function() {
-				syncCardTemplateNavigatorProjection( container, ( attempt || 0 ) + 1 );
-			} );
+				.attr( 'data-direl-template', scopeState.key );
+			updateNavigatorElementTitle( $cardNavigatorElement, title );
 		}
 	}
 
@@ -1829,29 +2919,6 @@
 		return true;
 	}
 
-	function resolveCardBranchIndex( container ) {
-		const settings = getContainerSettings( container );
-		const branches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
-		const loopEditingState = getLoopEditingState( container );
-		const activeView = loopEditingState
-			? loopEditingState.activeView
-			: resolveLoopPreviewView( settings );
-		const activeDirectoryId = loopEditingState
-			? loopEditingState.activeDirectoryId
-			: toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) );
-		if ( ! branches.length ) {
-			return 0;
-		}
-
-		const matchIndex = branches.findIndex(
-			( branch ) =>
-				toInt( branch.directory_type_id ) === activeDirectoryId &&
-				String( branch.view_type || 'grid' ) === activeView
-		);
-
-		return -1 !== matchIndex ? matchIndex : 0;
-	}
-
 	function hasChildElements( container ) {
 		if ( ! container || ! container.model || 'function' !== typeof container.model.get ) {
 			return false;
@@ -1927,57 +2994,6 @@
 		}
 
 		return true;
-	}
-
-	function seedCardBranchDefaultsWhenReady( container, branchIndex, attemptsLeft ) {
-		if (
-			CARD_TEMPLATE_WIDGET !== getContainerType( container ) ||
-			! window.$e ||
-			'function' !== typeof window.$e.run
-		) {
-			return;
-		}
-
-		const remainingAttempts = Number.isInteger( attemptsLeft ) ? attemptsLeft : 8;
-		const branchContainer = getChildContainerAtIndex( container, branchIndex );
-
-		if ( ! branchContainer || ! branchContainer.model ) {
-			if ( remainingAttempts > 0 ) {
-				window.setTimeout( function() {
-					seedCardBranchDefaultsWhenReady( container, branchIndex, remainingAttempts - 1 );
-				}, 40 );
-			}
-
-			return;
-		}
-
-		if ( hasChildElements( branchContainer ) ) {
-			return;
-		}
-
-		const defaultElements = getCardTemplateDefaultBranchElements();
-
-		if ( ! defaultElements.length ) {
-			return;
-		}
-
-		defaultElements.forEach( function( element, index ) {
-			window.$e.run( 'document/elements/create', {
-				container: branchContainer,
-				model: element,
-				options: {
-					edit: false,
-					at: index,
-				},
-			} );
-		} );
-
-		syncCardTemplateEditorState( container );
-		queuePreviewRequest(
-			`card:${ container.id || '' }`,
-			() => requestCardTemplatePreview( container ),
-			40
-		);
 	}
 
 	function seedPricingPlanDefaultsWhenReady( container, planIndex, attemptsLeft ) {
@@ -2480,130 +3496,6 @@
 		);
 	}
 
-	function syncCardTemplateBranches( container ) {
-		if (
-			CARD_TEMPLATE_WIDGET !== getContainerType( container ) ||
-			! window.$e ||
-			typeof window.$e.run !== 'function'
-		) {
-			return;
-		}
-
-		const settings = getContainerSettings( container );
-		const branchesCollection =
-			settings && typeof settings.get === 'function'
-				? settings.get( 'branches' )
-				: null;
-		const desiredBranches = getDesiredCardBranches( container );
-		const lockKey = container.id || ( container.model ? container.model.cid : '' );
-
-		if (
-			! lockKey ||
-			branchSyncLocks.has( lockKey ) ||
-			! desiredBranches.length ||
-			! branchesCollection ||
-			typeof branchesCollection.at !== 'function'
-		) {
-			return;
-		}
-
-		branchSyncLocks.add( lockKey );
-
-		try {
-			const desiredKeys = new Set( desiredBranches.map( ( branch ) => branch.branch_key ) );
-			const preservedKeys = new Set();
-			const insertedBranchKeys = new Set();
-			let currentBranches = normalizeRepeaterItems( branchesCollection );
-
-			for ( let index = currentBranches.length - 1; index >= 0; index-- ) {
-				const branchKey = String( currentBranches[ index ]?.branch_key || '' );
-
-				if ( ! desiredKeys.has( branchKey ) || preservedKeys.has( branchKey ) ) {
-					window.$e.run( 'document/repeater/remove', {
-						container: container,
-						name: 'branches',
-						index: index,
-					} );
-
-					continue;
-				}
-
-				preservedKeys.add( branchKey );
-			}
-
-			desiredBranches.forEach( ( desiredBranch, desiredIndex ) => {
-				currentBranches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
-
-				let currentIndex = currentBranches.findIndex(
-					( branch ) => String( branch.branch_key || '' ) === desiredBranch.branch_key
-				);
-
-				if ( -1 === currentIndex ) {
-					window.$e.run( 'document/repeater/insert', {
-						container: container,
-						name: 'branches',
-						model: desiredBranch,
-						options: {
-							at: desiredIndex,
-						},
-					} );
-
-					insertedBranchKeys.add( desiredBranch.branch_key );
-					currentIndex = desiredIndex;
-				} else if ( currentIndex !== desiredIndex ) {
-					window.$e.run( 'document/repeater/move', {
-						container: container,
-						name: 'branches',
-						sourceIndex: currentIndex,
-						targetIndex: desiredIndex,
-					} );
-
-					currentIndex = desiredIndex;
-				}
-
-				const branchModel = settings.get( 'branches' )?.at( currentIndex );
-
-				if ( branchModel && typeof branchModel.set === 'function' ) {
-					const patch = {};
-
-					[ 'branch_key', 'directory_type_id', 'view_type', 'label' ].forEach( ( key ) => {
-						if ( branchModel.get( key ) !== desiredBranch[ key ] ) {
-							patch[ key ] = desiredBranch[ key ];
-						}
-					} );
-
-					if ( Object.keys( patch ).length ) {
-						branchModel.set( patch );
-					}
-				}
-			} );
-
-			if ( insertedBranchKeys.size ) {
-				currentBranches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
-
-				insertedBranchKeys.forEach( function( branchKey ) {
-					const branchIndex = currentBranches.findIndex(
-						( branch ) => String( branch.branch_key || '' ) === branchKey
-					);
-
-					if ( -1 !== branchIndex ) {
-						seedCardBranchDefaultsWhenReady( container, branchIndex );
-					}
-				} );
-			}
-		} finally {
-			branchSyncLocks.delete( lockKey );
-		}
-	}
-
-	function getActiveCardBranchContainer( container ) {
-		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
-			return null;
-		}
-
-		return getChildContainerAtIndex( container, resolveCardBranchIndex( container ) );
-	}
-
 	function getFirstChildContainer( container ) {
 		if (
 			! container ||
@@ -2661,15 +3553,9 @@
 
 		const cardTemplateAncestor = getClosestAncestorWidget( container, CARD_TEMPLATE_WIDGET );
 		if ( cardTemplateAncestor ) {
-			if ( CARD_TEMPLATE_WIDGET === getContainerType( cardTemplateAncestor ) ) {
-				syncCardTemplateBranches( cardTemplateAncestor );
-			}
+			syncCardTemplateScope( cardTemplateAncestor );
 
-			return (
-				getActiveCardBranchContainer( cardTemplateAncestor ) ||
-				getFirstChildContainer( cardTemplateAncestor ) ||
-				null
-			);
+			return cardTemplateAncestor;
 		}
 
 		const relatedListingsAncestor = getClosestAncestorWidget( container, RELATED_LISTINGS_WIDGET );
@@ -2720,9 +3606,9 @@
 		}
 
 		if ( CARD_TEMPLATE_WIDGET === getContainerType( container ) ) {
-			syncCardTemplateBranches( container );
+			syncCardTemplateScope( container );
 
-			return getActiveCardBranchContainer( container ) || getFirstChildContainer( container );
+			return container;
 		}
 
 		if ( RELATED_LISTINGS_WIDGET === getContainerType( container ) ) {
@@ -3040,42 +3926,21 @@
 
 		trackCardTemplateContainer( container );
 
-		const settings = getContainerSettings( container );
-		const branches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
-		const activeBranchIndex = resolveCardBranchIndex( container );
-		const activeBranch = branches[ activeBranchIndex ] || branches[ 0 ] || null;
-		const activeScopeTitle = getActiveCardScopeTitle( container, activeBranch );
+		const scopeState = getCardTemplateScopeState( container );
 
 		updateModelEditorSettings(
 			container.model,
 			{
-				title: getCardTemplateNavigatorTitle( activeScopeTitle ),
+				title: getCardTemplateNavigatorTitle( scopeState.label ),
 			}
 		);
-
-		branches.forEach( ( branch, index ) => {
-			const childContainer = getChildContainerAtIndex( container, index );
-			const branchTitle = index === activeBranchIndex
-				? activeScopeTitle
-				: getBranchDisplayTitle( branch );
-
-			if ( childContainer && childContainer.model ) {
-				updateModelEditorSettings(
-					childContainer.model,
-					{
-						title: getBranchNavigatorTitle( branchTitle, index === activeBranchIndex ),
-						is_hidden: index !== activeBranchIndex,
-					}
-				);
-			}
-		} );
 
 		window.requestAnimationFrame( function() {
 			syncCardTemplateNavigatorProjection( container, 0 );
 		} );
 	}
 
-	function syncCardTemplateCanvasState( container ) {
+	function syncCardTemplateEditorDomState( container ) {
 		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
 			return;
 		}
@@ -3086,69 +3951,68 @@
 			return;
 		}
 
-		const settings = getContainerSettings( container );
-		const branches = normalizeRepeaterItems( getSettingValue( settings, 'branches', [] ) );
-		const activeBranchIndex = resolveCardBranchIndex( container );
-		const activeBranch = branches[ activeBranchIndex ] || branches[ 0 ] || null;
-		const activeScopeTitle = getActiveCardScopeTitle( container, activeBranch );
-		const activeView = getLoopEditingState( container )
-			? getLoopEditingState( container ).activeView
-			: String( activeBranch?._view || activeBranch?.view_type || 'grid' );
+		const scopeState = getCardTemplateScopeState( container );
+		const activeView = scopeState.viewType || 'grid';
 		const $root = view.$el;
 
 		$root
 			.removeClass( cardTemplateViewClasses.join( ' ' ) )
 			.addClass( `directorist-elementor-card-template--${ activeView }` )
 			.attr( 'data-direl-view', activeView )
-			.attr( 'data-direl-active-branch', String( activeBranchIndex ) )
-			.attr( 'data-direl-active-branch-title', activeScopeTitle );
+			.attr( 'data-direl-template', scopeState.key )
+			.attr( 'data-direl-directory', scopeState.directoryTypeId );
 
 		$root
-			.find( '.directorist-elementor-card-template__branch' )
-			.each( function( index ) {
-				const branch = branches[ index ] || null;
-				const isActive = index === activeBranchIndex;
-				const branchTitle = isActive
-					? activeScopeTitle
-					: getBranchDisplayTitle( branch );
+			.find( '.directorist-elementor-card-template' )
+			.first()
+			.removeClass( cardTemplateViewClasses.join( ' ' ) )
+			.addClass( `directorist-elementor-card-template--${ activeView }` )
+			.attr( 'data-direl-view', activeView )
+			.attr( 'data-direl-template', scopeState.key )
+			.attr( 'data-direl-directory', scopeState.directoryTypeId );
 
-				$( this )
-					.toggleClass( 'is-active', isActive )
-					.toggleClass( 'is-inactive', ! isActive )
-					.attr( 'data-direl-branch-active', isActive ? 'true' : 'false' )
-					.attr( 'data-direl-branch-title', branchTitle )
-					.find( '.directorist-elementor-card-template__branch-meta' )
-					.text( branchTitle );
-			} );
+		$root
+			.find( '.directorist-elementor-card-template__content--editor' )
+			.first()
+			.attr( 'data-direl-view', activeView )
+			.attr( 'data-direl-template', scopeState.key )
+			.attr( 'data-direl-directory', scopeState.directoryTypeId );
 
 		$root
 			.find( '.directorist-elementor-card-template__active-view' )
-			.text( getCardActiveViewLabel( activeView ) );
+			.text( scopeState.label );
+
+		applyCardTemplateSettingsToEditor( container );
 	}
 
-	function syncCardTemplateEditorState( container ) {
+	function syncCardTemplateEditorState( container, options ) {
 		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
 			return;
 		}
 
+		options = options || {};
 		trackCardTemplateContainer( container );
+		lastDirectoristCompositionTargetId =
+			container && container.model && 'function' === typeof container.model.get
+				? String( container.model.get( 'id' ) || '' )
+				: lastDirectoristCompositionTargetId;
 
 		window.requestAnimationFrame( function() {
-			syncCardTemplateBranches( container );
-			if ( hydrateCardWrapperProxyFromActiveBranch( container ) ) {
-				refreshCardTemplateControlPanel( container );
+			if ( ! options.skipScope ) {
+				syncCardTemplateScope( container );
 			}
+
 			syncEditorDeviceModeForContainer( container );
-			window.$e.run( 'document/repeater/select', {
-				container: container,
-				index: resolveCardBranchIndex( container ),
-				options: {
-					useHistory: false,
-				},
-			} );
 			syncCardTemplateNavigatorState( container );
-			syncCardTemplateCanvasState( container );
+			syncCardTemplateEditorDomState( container );
 			syncCardTemplateNavigatorProjection( container, 0 );
+			queuePreviewRequest(
+				`card:${ container.id || '' }`,
+				function() {
+					requestCardTemplatePreview( container );
+				},
+				80
+			);
 		} );
 	}
 
@@ -3182,6 +4046,7 @@
 			}
 
 			syncLoopCanvasState( container );
+			syncLoopDescendantCardTemplates( container );
 		} );
 	}
 
@@ -3200,6 +4065,10 @@
 			return;
 		}
 
+		bindCardTemplatePreviewSurfaceClick( container );
+		syncCardTemplateScope( container );
+		persistCardTemplateActiveScope( container );
+
 		$previewSurface.attr( 'data-direl-preview-state', 'loading' );
 
 		sendPreviewRequest(
@@ -3217,6 +4086,7 @@
 			$previewSurface
 				.attr( 'data-direl-preview-state', 'ready' )
 				.html( response.data.html || '' );
+			bindCardTemplatePreviewSurfaceClick( container );
 			syncEditorDeviceModeForContainer( container );
 		} ).fail( function() {
 			$previewSurface
@@ -4143,22 +5013,63 @@
 			panelElementView.model.set( 'settings', custom.preset_settings );
 		}
 
-		const modelData =
+		const modelData = buildElementModelWithIds(
 			typeof panelElementView.model.toJSON === 'function'
 				? panelElementView.model.toJSON()
-				: panelElementView.model.attributes || {};
+				: panelElementView.model.attributes || {}
+		);
 		const existingChildIds = getChildElementIds( targetContainer );
 
-		window.$e.run( 'preview/drop', {
+		window.$e.run( 'document/elements/create', {
 			container: targetContainer,
 			options: {
 				scrollIntoView: true,
+				edit: true,
+				at: existingChildIds.length,
 			},
 			model: modelData,
 		} );
 
 		dispatchElementAddedEvent( modelData );
 		selectInsertedChildWhenReady( targetContainer, existingChildIds );
+
+		return true;
+	}
+
+	function rememberCompositionTargetFromContainer( container ) {
+		container = normalizeContainer( container );
+
+		if ( ! container || ! container.model || 'function' !== typeof container.model.get ) {
+			return;
+		}
+
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		lastDirectoristCompositionTargetId = String( container.model.get( 'id' ) || '' );
+	}
+
+	function patchElementorRunSelectionMemory() {
+		if (
+			elementorRunPatchApplied ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return !! elementorRunPatchApplied;
+		}
+
+		const originalRun = window.$e.run.bind( window.$e );
+
+		window.$e.run = function( command, args ) {
+			if ( 'document/elements/select' === command && args && args.container ) {
+				rememberCompositionTargetFromContainer( args.container );
+			}
+
+			return originalRun.apply( window.$e, arguments );
+		};
+
+		elementorRunPatchApplied = true;
 
 		return true;
 	}
@@ -4220,6 +5131,20 @@
 				}
 			}
 
+			const widgetType =
+				this.model && 'function' === typeof this.model.get
+					? this.model.get( 'widgetType' )
+					: '';
+
+			if ( lastDirectoristCompositionTargetId && ! isLoopWidget( widgetType ) ) {
+				const rememberedContainer = getContainerByModelId( lastDirectoristCompositionTargetId );
+				const targetContainer = ensureCompositionTarget( rememberedContainer );
+
+				if ( targetContainer ) {
+					return dropPanelElementIntoContainer( this, targetContainer );
+				}
+			}
+
 			return originalAddToPage.apply( this, arguments );
 		};
 
@@ -4250,7 +5175,7 @@
 			return '.directorist-elementor-single-map, .directorist-elementor-single-map__state, .directorist-elementor-single-map__preview-surface, .directorist-elementor-single-map__surface, .directorist-elementor-single-map__popup-card';
 		}
 
-		return '.directorist-elementor-card-template, .directorist-elementor-card-template__state, .directorist-elementor-card-template__branches, .directorist-elementor-card-template__preview-cards, .directorist-elementor-card-template__preview-card';
+		return '.directorist-elementor-card-template, .directorist-elementor-card-template__state, .directorist-elementor-card-template__preview-surface, .directorist-elementor-loop__cards, .directorist-elementor-loop__item, .directorist-elementor-card-template__content';
 	}
 
 	function getContainerByModelId( modelId ) {
@@ -4269,6 +5194,9 @@
 		const widgetType = getContainerType( container );
 		const view = getContainerView( container );
 		let previewSelector = '.directorist-elementor-card-template__preview-surface';
+		const targetElement = eventTarget && 1 === eventTarget.nodeType
+			? eventTarget
+			: ( eventTarget && eventTarget.parentElement ? eventTarget.parentElement : null );
 
 		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
 			previewSelector = '.directorist-elementor-related-listings__preview-surface';
@@ -4284,11 +5212,13 @@
 				? view.$el.find( previewSelector ).get( 0 )
 				: null;
 
-		if ( ! previewSurface || ! eventTarget || ! previewSurface.contains( eventTarget ) ) {
+		if ( ! previewSurface || ! targetElement || ! previewSurface.contains( targetElement ) ) {
 			return null;
 		}
 
-		let activeCompositionContainer = getActiveCardBranchContainer( container );
+		let activeCompositionContainer = CARD_TEMPLATE_WIDGET === widgetType
+			? container
+			: null;
 
 		if ( RELATED_LISTINGS_WIDGET === widgetType ) {
 			activeCompositionContainer = getRelatedListingsTemplateContainer( container );
@@ -4305,7 +5235,7 @@
 			'function' === typeof activeCompositionContainer.model.get
 				? String( activeCompositionContainer.model.get( 'id' ) || '' )
 				: '';
-		const previewElement = eventTarget.closest( '.elementor-element[data-id]' );
+		const previewElement = targetElement.closest( '.elementor-element[data-id]' );
 
 		if ( previewElement && previewSurface.contains( previewElement ) ) {
 			const previewModelId = String( previewElement.getAttribute( 'data-id' ) || '' );
@@ -4318,6 +5248,43 @@
 		}
 
 		return container;
+	}
+
+	function bindCardTemplatePreviewSurfaceClick( container ) {
+		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
+			return;
+		}
+
+		const view = getContainerView( container );
+		const surface = view && view.$el
+			? view.$el.find( '.directorist-elementor-card-template__preview-surface' ).get( 0 )
+			: null;
+
+		if ( ! surface || surface.__directoristCardTemplatePreviewCaptureBound ) {
+			return;
+		}
+
+		surface.__directoristCardTemplatePreviewCaptureBound = true;
+		surface.addEventListener(
+			'click',
+			function( event ) {
+				const previewClickContainer = resolvePreviewClickContainer( container, event.target );
+
+				if ( ! previewClickContainer ) {
+					return;
+				}
+
+				event.preventDefault();
+				event.stopPropagation();
+
+				if ( 'function' === typeof event.stopImmediatePropagation ) {
+					event.stopImmediatePropagation();
+				}
+
+				selectContainer( previewClickContainer );
+			},
+			true
+		);
 	}
 
 	function createLoopElementViewClass( BaseView, loopWidgetType ) {
@@ -4495,6 +5462,53 @@
 		const selector = getProxySelector( CARD_TEMPLATE_WIDGET );
 
 		return BaseView.extend( {
+			getTemplate: function() {
+				return Marionette.TemplateCache.get( `#tmpl-elementor-${ CARD_TEMPLATE_WIDGET }-content` );
+			},
+
+			getChildViewContainer: function() {
+				const selector = this.isBoxedWidth && this.isBoxedWidth()
+					? '> .e-con-inner > .directorist-elementor-card-template > .directorist-elementor-card-template__content--editor'
+					: '> .directorist-elementor-card-template > .directorist-elementor-card-template__content--editor';
+
+				const $container = this.$el.find( selector );
+
+				return $container.length
+					? $container
+					: this.$el.find( '.directorist-elementor-card-template__content--editor' ).first();
+			},
+
+			getCorrectContainerElement: function() {
+				return this.getChildViewContainer();
+			},
+
+			getDroppableOptions: function() {
+				const options =
+					'function' === typeof BaseView.prototype.getDroppableOptions
+						? BaseView.prototype.getDroppableOptions.apply( this, arguments )
+						: {};
+
+				options.items = '> .elementor-element, > .elementor-empty-view .elementor-first-add';
+
+				return options;
+			},
+
+			droppableDestroy: function() {
+				const $container = this.getCorrectContainerElement();
+
+				if ( $container && $container.length ) {
+					$container.html5Droppable( 'destroy' );
+				}
+			},
+
+			droppableInitialize: function() {
+				const $container = this.getCorrectContainerElement();
+
+				if ( $container && $container.length ) {
+					$container.html5Droppable( this.getDroppableOptions() );
+				}
+			},
+
 			initialize: function() {
 				if ( 'function' === typeof BaseView.prototype.initialize ) {
 					BaseView.prototype.initialize.apply( this, arguments );
@@ -4515,7 +5529,7 @@
 					this.listenTo(
 						elements,
 						'add remove sort reset update',
-						this.onDirectoristCardTemplateStateChange
+						this.onDirectoristCardTemplateStructureChange
 					);
 				}
 
@@ -4564,43 +5578,64 @@
 				const changedKeys = settings && settings.changed
 					? Object.keys( settings.changed )
 					: [];
-				const hasWrapperChange = changedKeys.some( isCardWrapperProxyKey ) || hasCardWrapperGlobalChange( settings, changedKeys );
+				const hasWrapperChange = changedKeys.some( isCardTemplateScopedSettingKey ) || hasCardWrapperGlobalChange( settings, changedKeys );
+				const settingsLockKey = getContainerLockKey( this.getContainer(), 'card-template-settings' );
+
+				if ( isOnlyCardTemplateStorageChange( changedKeys ) ) {
+					if ( -1 !== changedKeys.indexOf( 'active_template_key' ) ) {
+						syncCardTemplateEditorState( this.getContainer(), { skipScope: true } );
+					}
+
+					return;
+				}
 
 				if ( hasWrapperChange ) {
-					persistActiveCardWrapperDesign( this.getContainer() );
-				} else if (
-					! changedKeys.length ||
-					-1 !== changedKeys.indexOf( 'active_directory_type_id' ) ||
-					-1 !== changedKeys.indexOf( 'active_view_type' ) ||
-					-1 !== changedKeys.indexOf( 'branches' )
-				) {
-					if ( hydrateCardWrapperProxyFromActiveBranch( this.getContainer() ) ) {
-						refreshCardTemplateControlPanel( this.getContainer() );
+					if ( cardTemplateSettingsLocks.has( settingsLockKey ) ) {
+						applyCardTemplateSettingsToEditor( this.getContainer() );
+						queuePreviewRequest(
+							`card:${ this.getContainer().id || '' }`,
+							() => requestCardTemplatePreview( this.getContainer() ),
+							80
+						);
+						return;
 					}
+
+					persistCardTemplateActiveScope( this.getContainer(), null, { force: true } );
+					applyCardTemplateSettingsToEditor( this.getContainer() );
+					queuePreviewRequest(
+						`card:${ this.getContainer().id || '' }`,
+						() => requestCardTemplatePreview( this.getContainer() ),
+						80
+					);
+					return;
 				}
 
 				bindCardTemplateDescendantBindings( this );
 				syncCardTemplateEditorState( this.getContainer() );
-				queuePreviewRequest(
-					`card:${ this.getContainer().id || '' }`,
-					() => requestCardTemplatePreview( this.getContainer() )
-				);
+			},
+
+			onDirectoristCardTemplateStructureChange: function() {
+				bindCardTemplateDescendantBindings( this );
+				scheduleCardTemplateActiveScopePersist( this.getContainer(), 0, { force: true } );
+				syncCardTemplateEditorState( this.getContainer(), { skipScope: true } );
 			},
 
 			onDirectoristCardTemplateDescendantSettingsChange: function() {
+				scheduleCardTemplateActiveScopePersist( this.getContainer(), 120, { force: true } );
 				queuePreviewRequest(
 					`card:${ this.getContainer().id || '' }`,
 					() => requestCardTemplatePreview( this.getContainer() ),
-					60
+					80
 				);
 			},
 
 			onDirectoristCardTemplateDescendantStructureChange: function() {
 				bindCardTemplateDescendantBindings( this );
+				scheduleCardTemplateActiveScopePersist( this.getContainer(), 0, { force: true } );
 				queuePreviewRequest(
 					`card:${ this.getContainer().id || '' }`,
 					() => requestCardTemplatePreview( this.getContainer() ),
-					40
+					80
 				);
 			},
 
@@ -5577,6 +6612,108 @@
 		return viewCache[ `type:${ loopWidgetType }` ];
 	}
 
+	function createCardTemplateElementTypeClass( BaseTypeInstance ) {
+		if ( viewCache[ `type:${ CARD_TEMPLATE_WIDGET }` ] ) {
+			return viewCache[ `type:${ CARD_TEMPLATE_WIDGET }` ];
+		}
+
+		const BaseConstructor = BaseTypeInstance.constructor;
+		const BaseView = BaseTypeInstance.getView();
+		const BaseModel = BaseTypeInstance.getModel();
+		const CardTemplateView = createNestedViewClass( BaseView );
+		const CardTemplateModel = BaseModel.extend( {
+			defaults: function() {
+				const parentDefaults =
+					'function' === typeof BaseModel.prototype.defaults
+						? BaseModel.prototype.defaults()
+						: ( BaseModel.prototype.defaults || {} );
+
+				return $.extend( true, {}, parentDefaults, {
+					defaultEditSettings: $.extend(
+						true,
+						{},
+						parentDefaults.defaultEditSettings || {},
+						{
+							defaultEditRoute: 'content',
+						}
+					),
+				} );
+			},
+
+			initialize: function() {
+				const elements = this.get( 'elements' ) || [];
+
+				this.config = getElementTypeConfig( CARD_TEMPLATE_WIDGET );
+				this.set( 'supportRepeaterChildren', true );
+
+				if ( 0 === elements.length && isElementCreateTrace() ) {
+					this.onElementCreate();
+				}
+
+				if ( 'function' === typeof BaseModel.prototype.initialize ) {
+					BaseModel.prototype.initialize.apply( this, arguments );
+				}
+			},
+
+			getDefaultChildren: function() {
+				const config = this.config || getElementTypeConfig( CARD_TEMPLATE_WIDGET );
+				const defaultChildren =
+					config.default_children ||
+					( config.defaults && config.defaults.elements ) ||
+					[];
+
+				return cloneDefaultChildren( defaultChildren );
+			},
+
+			onElementCreate: function() {
+				this.set(
+					'elements',
+					this.getDefaultChildren().map( ( element ) => this.buildElement( element ) )
+				);
+			},
+
+			buildElement: function( element ) {
+				const childElements = Array.isArray( element.elements )
+					? element.elements.map( ( child ) => this.buildElement( child ) )
+					: [];
+
+				return {
+					elType: element.elType,
+					widgetType: element.widgetType,
+					id: elementorCommon.helpers.getUniqueId(),
+					settings: $.extend( true, {}, element.settings || {} ),
+					elements: childElements,
+					isInner: !! element.isInner,
+					isLocked: !! element.isLocked,
+					editor_settings: $.extend( true, {}, element.editor_settings || {} ),
+				};
+			},
+		} );
+
+		viewCache[ CARD_TEMPLATE_WIDGET ] = CardTemplateView;
+		viewCache[ `type:${ CARD_TEMPLATE_WIDGET }` ] = class DirectoristCardTemplateElementType extends BaseConstructor {
+			getType() {
+				return CARD_TEMPLATE_WIDGET;
+			}
+
+			getView() {
+				return CardTemplateView;
+			}
+
+			getEmptyView() {
+				return 'function' === typeof BaseTypeInstance.getEmptyView
+					? BaseTypeInstance.getEmptyView()
+					: CardTemplateView;
+			}
+
+			getModel() {
+				return CardTemplateModel;
+			}
+		};
+
+		return viewCache[ `type:${ CARD_TEMPLATE_WIDGET }` ];
+	}
+
 	function createPricingPlansElementTypeClass( BaseTypeInstance ) {
 		if ( viewCache[ `type:${ PRICING_PLANS_WIDGET }` ] ) {
 			return viewCache[ `type:${ PRICING_PLANS_WIDGET }` ];
@@ -5970,6 +7107,32 @@
 		return true;
 	}
 
+	function registerCardTemplateElementType() {
+		if ( registeredElementTypes[ CARD_TEMPLATE_WIDGET ] ) {
+			return true;
+		}
+
+		const BaseTypeInstance = getContainerElementTypeBase();
+
+		if (
+			! BaseTypeInstance ||
+			! window.elementor ||
+			! window.elementor.elementsManager ||
+			typeof window.elementor.elementsManager.registerElementType !== 'function'
+		) {
+			return false;
+		}
+
+		const ElementTypeClass = createCardTemplateElementTypeClass( BaseTypeInstance );
+
+		window.elementor.elementsManager.registerElementType(
+			new ElementTypeClass()
+		);
+		registeredElementTypes[ CARD_TEMPLATE_WIDGET ] = true;
+
+		return true;
+	}
+
 	function registerAuthorProfileElementType() {
 		if ( registeredElementTypes[ AUTHOR_PROFILE_WIDGET ] ) {
 			return true;
@@ -6034,15 +7197,17 @@
 
 	function ensureNestedCompositionSupport() {
 		const loopTypeReady = LOOP_WIDGETS.every( registerLoopElementType );
+		const cardTemplateTypeReady = registerCardTemplateElementType();
 		const pricingPlansTypeReady = registerPricingPlansElementType();
 		const authorProfileTypeReady = registerAuthorProfileElementType();
 		const nestedTypesReady = registerNestedElementTypes();
+		const commandPatchReady = patchElementorRunSelectionMemory();
 		const panelReady = patchPanelElementAddToPage();
 		const navigatorReady = initNavigatorObserver();
 
-		elementTypesRegistered = loopTypeReady && pricingPlansTypeReady && authorProfileTypeReady && nestedTypesReady;
+		elementTypesRegistered = loopTypeReady && cardTemplateTypeReady && pricingPlansTypeReady && authorProfileTypeReady && nestedTypesReady;
 
-		if ( elementTypesRegistered && panelReady && navigatorReady ) {
+		if ( elementTypesRegistered && commandPatchReady && panelReady && navigatorReady ) {
 			return;
 		}
 

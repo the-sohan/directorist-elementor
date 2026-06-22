@@ -297,7 +297,15 @@ abstract class AbstractExtensionWidget extends AbstractSingleListingWidget {
 			return;
 		}
 
-		$selector = $this->extension_style_selector( $selector );
+		$selector      = $this->extension_style_selector( $selector );
+		$svg_selector  = $this->extension_style_selector_append( $selector, ' svg' );
+		$mask_selector = implode(
+			', ',
+			[
+				$this->extension_style_selector_append( $selector, ' .directorist-icon-mask::after' ),
+				$this->extension_style_selector_append( $selector, '.directorist-icon-mask::after' ),
+			]
+		);
 
 		$this->start_controls_section(
 			$section_id,
