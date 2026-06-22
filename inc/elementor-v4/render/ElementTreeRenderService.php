@@ -25,6 +25,10 @@ class ElementTreeRenderService {
 			return null;
 		}
 
+		if ( $this->is_element_hidden( $element_data ) ) {
+			return null;
+		}
+
 		$normalized_data = $this->normalize_element_data( $element_data );
 
 		return ElementorPlugin::$instance->elements_manager->create_element_instance( $normalized_data );
@@ -87,8 +91,16 @@ class ElementTreeRenderService {
 			$normalized['widgetType'] = sanitize_key( (string) $element_data['widgetType'] );
 		}
 
+		if ( $this->is_element_hidden( $element_data ) ) {
+			$normalized['hidden'] = true;
+		}
+
 		foreach ( (array) ( $element_data['elements'] ?? [] ) as $child_data ) {
 			if ( ! is_array( $child_data ) ) {
+				continue;
+			}
+
+			if ( $this->is_element_hidden( $child_data ) ) {
 				continue;
 			}
 
@@ -96,6 +108,16 @@ class ElementTreeRenderService {
 		}
 
 		return $normalized;
+	}
+
+	/**
+	 * Determine whether an Elementor payload has been hidden from Navigator.
+	 *
+	 * @param array<string,mixed> $element_data Raw element data.
+	 * @return bool
+	 */
+	protected function is_element_hidden( array $element_data ): bool {
+		return true === ( $element_data['hidden'] ?? false ) || 'true' === (string) ( $element_data['hidden'] ?? '' );
 	}
 
 	/**

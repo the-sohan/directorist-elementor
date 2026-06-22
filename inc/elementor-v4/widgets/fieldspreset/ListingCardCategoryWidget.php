@@ -74,7 +74,7 @@ class ListingCardCategoryWidget extends AbstractIconTextFieldWidget {
 
 		$settings  = $this->get_settings_for_display();
 		$separator = isset( $settings['separator'] ) ? sanitize_text_field( (string) $settings['separator'] ) : ', ';
-		$value     = DirectoristBridge::get_instance()->get_listing_categories_label( $listing_id, '' !== $separator ? $separator : ', ' );
+		$value     = $this->get_linked_category_markup( $listing_id, '' !== $separator ? $separator : ', ' );
 
 		if ( '' === $value ) {
 			return;
@@ -88,7 +88,43 @@ class ListingCardCategoryWidget extends AbstractIconTextFieldWidget {
 			'',
 			'directorist-elementor-listing-card-field__link',
 			'yes' === ( $settings['show_icon'] ?? 'yes' ) ? $this->get_icon_markup( $settings['field_icon'] ?? [] ) : '',
-			'yes' === ( $settings['show_label'] ?? '' ) ? (string) ( $settings['label_text'] ?? '' ) : ''
+			'yes' === ( $settings['show_label'] ?? '' ) ? (string) ( $settings['label_text'] ?? '' ) : '',
+			true
 		);
+	}
+
+	/**
+	 * Build frontend category links for the current listing.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $separator Term separator.
+	 * @return string
+	 */
+	protected function get_linked_category_markup( int $listing_id, string $separator ): string {
+		$bridge = DirectoristBridge::get_instance();
+		$terms  = $bridge->get_listing_terms( $listing_id, $bridge->get_category_taxonomy() );
+
+		if ( empty( $terms ) ) {
+			return '';
+		}
+
+		$items = [];
+
+		foreach ( $terms as $term ) {
+			$url = get_term_link( $term );
+
+			if ( is_wp_error( $url ) ) {
+				$items[] = esc_html( (string) $term->name );
+				continue;
+			}
+
+			$items[] = sprintf(
+				'<a class="directorist-elementor-listing-card-field__link" href="%1$s">%2$s</a>',
+				esc_url( (string) $url ),
+				esc_html( (string) $term->name )
+			);
+		}
+
+		return implode( esc_html( $separator ), array_filter( $items ) );
 	}
 }

@@ -522,6 +522,7 @@
 	let didInit = false;
 	let initRetryTimer = 0;
 	let panelMutationObserver = null;
+	let lastSelectedContainer = null;
 
 	function releasePanelLoadingState() {
 		if (
@@ -560,10 +561,33 @@
 				: [];
 		const selected = Array.isArray( selection ) ? selection : [];
 		const selectedItem = selected[ 0 ] || null;
-
-		return selectedItem && selectedItem.view && 'function' === typeof selectedItem.view.getContainer
+		const selectedContainer = selectedItem && selectedItem.view && 'function' === typeof selectedItem.view.getContainer
 			? selectedItem.view.getContainer()
 			: null;
+
+		if ( selectedContainer ) {
+			lastSelectedContainer = selectedContainer;
+			return selectedContainer;
+		}
+
+		if (
+			lastSelectedContainer &&
+			lastSelectedContainer.model &&
+			'function' === typeof lastSelectedContainer.model.get &&
+			elementor &&
+			'function' === typeof elementor.getContainer
+		) {
+			const currentContainer = elementor.getContainer( lastSelectedContainer.model.get( 'id' ) );
+
+			if ( currentContainer ) {
+				lastSelectedContainer = currentContainer;
+				return currentContainer;
+			}
+		}
+
+		lastSelectedContainer = null;
+
+		return null;
 	}
 
 	function getCurrentPanelPageView() {

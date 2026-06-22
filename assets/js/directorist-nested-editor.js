@@ -25,8 +25,6 @@
 	let retryTimer = 0;
 	let navigatorObserver = null;
 	let navigatorSyncQueued = false;
-	let lastDirectoristCompositionTargetId = '';
-	let elementorRunPatchApplied = false;
 	const cardScopePersistTimers = new Map();
 	const cardPanelRestoreTimers = new Map();
 	const branchSyncLocks = new Set();
@@ -1518,6 +1516,10 @@
 			elements: elements,
 			isInner: !! model.get( 'isInner' ),
 		};
+
+		if ( true === model.get( 'hidden' ) ) {
+			elementData.hidden = true;
+		}
 
 		if ( model.get( 'widgetType' ) ) {
 			elementData.widgetType = model.get( 'widgetType' );
@@ -3826,6 +3828,12 @@
 					view.onDirectoristCardTemplateDescendantStructureChange
 				);
 			}
+
+			registerBinding(
+				elementModel,
+				'change:hidden',
+				view.onDirectoristCardTemplateDescendantStructureChange
+			);
 		} );
 
 		view.__directoristDescendantBindings = bindings;
@@ -3992,10 +4000,6 @@
 
 		options = options || {};
 		trackCardTemplateContainer( container );
-		lastDirectoristCompositionTargetId =
-			container && container.model && 'function' === typeof container.model.get
-				? String( container.model.get( 'id' ) || '' )
-				: lastDirectoristCompositionTargetId;
 
 		window.requestAnimationFrame( function() {
 			if ( ! options.skipScope ) {
@@ -5036,44 +5040,6 @@
 		return true;
 	}
 
-	function rememberCompositionTargetFromContainer( container ) {
-		container = normalizeContainer( container );
-
-		if ( ! container || ! container.model || 'function' !== typeof container.model.get ) {
-			return;
-		}
-
-		if ( CARD_TEMPLATE_WIDGET !== getContainerType( container ) ) {
-			return;
-		}
-
-		lastDirectoristCompositionTargetId = String( container.model.get( 'id' ) || '' );
-	}
-
-	function patchElementorRunSelectionMemory() {
-		if (
-			elementorRunPatchApplied ||
-			! window.$e ||
-			'function' !== typeof window.$e.run
-		) {
-			return !! elementorRunPatchApplied;
-		}
-
-		const originalRun = window.$e.run.bind( window.$e );
-
-		window.$e.run = function( command, args ) {
-			if ( 'document/elements/select' === command && args && args.container ) {
-				rememberCompositionTargetFromContainer( args.container );
-			}
-
-			return originalRun.apply( window.$e, arguments );
-		};
-
-		elementorRunPatchApplied = true;
-
-		return true;
-	}
-
 	function patchPanelElementAddToPage() {
 		if ( panelPatchApplied ) {
 			return true;
@@ -5125,20 +5091,6 @@
 						? selected.view.getContainer()
 						: null;
 				const targetContainer = ensureCompositionTarget( selectedContainer );
-
-				if ( targetContainer ) {
-					return dropPanelElementIntoContainer( this, targetContainer );
-				}
-			}
-
-			const widgetType =
-				this.model && 'function' === typeof this.model.get
-					? this.model.get( 'widgetType' )
-					: '';
-
-			if ( lastDirectoristCompositionTargetId && ! isLoopWidget( widgetType ) ) {
-				const rememberedContainer = getContainerByModelId( lastDirectoristCompositionTargetId );
-				const targetContainer = ensureCompositionTarget( rememberedContainer );
 
 				if ( targetContainer ) {
 					return dropPanelElementIntoContainer( this, targetContainer );
@@ -7201,13 +7153,12 @@
 		const pricingPlansTypeReady = registerPricingPlansElementType();
 		const authorProfileTypeReady = registerAuthorProfileElementType();
 		const nestedTypesReady = registerNestedElementTypes();
-		const commandPatchReady = patchElementorRunSelectionMemory();
 		const panelReady = patchPanelElementAddToPage();
 		const navigatorReady = initNavigatorObserver();
 
 		elementTypesRegistered = loopTypeReady && cardTemplateTypeReady && pricingPlansTypeReady && authorProfileTypeReady && nestedTypesReady;
 
-		if ( elementTypesRegistered && commandPatchReady && panelReady && navigatorReady ) {
+		if ( elementTypesRegistered && panelReady && navigatorReady ) {
 			return;
 		}
 

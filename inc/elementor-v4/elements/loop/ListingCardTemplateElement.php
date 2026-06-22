@@ -86,7 +86,7 @@ class ListingCardTemplateElement extends Container {
 		$config           = parent::get_initial_config();
 		$default_children = $this->get_default_children_elements();
 
-		$config['show_in_panel'] = false;
+		$config['show_in_panel'] = true;
 		$config['categories'] = [ CategoryRegistrar::CATEGORY_ARCHIVE ];
 		$config['title'] = $this->get_title();
 		$config['icon'] = $this->get_icon();
