@@ -135,6 +135,36 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 					'6' => '6',
 				],
 				'description' => __( 'Applied to grid view.', 'directorist-elementor' ),
+				'conditions'  => [
+					'relation' => 'and',
+					'terms'    => [
+						[
+							'relation' => 'or',
+							'terms'    => [
+								[
+									'name'     => 'active_view_type',
+									'operator' => '===',
+									'value'    => 'grid',
+								],
+								[
+									'relation' => 'and',
+									'terms'    => [
+										[
+											'name'     => 'active_view_type',
+											'operator' => '===',
+											'value'    => '',
+										],
+										[
+											'name'     => 'view_type',
+											'operator' => '===',
+											'value'    => 'grid',
+										],
+									],
+								],
+							],
+						],
+					],
+				],
 			]
 		);
 

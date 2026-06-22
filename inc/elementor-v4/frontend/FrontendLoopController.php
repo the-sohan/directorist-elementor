@@ -260,6 +260,7 @@ class FrontendLoopController {
 			$settings['query_mode'] = 'default';
 			$settings['query_type'] = 'regular';
 			$settings['directorist_elementor_source'] = 'homepage-search-loop';
+			$settings = $this->apply_homepage_search_child_settings( $settings, $loop_data );
 		}
 
 		$active_view = sanitize_key( (string) ( $state['activeView'] ?? '' ) );
@@ -281,6 +282,72 @@ class FrontendLoopController {
 		$loop_data['settings'] = $settings;
 
 		return $loop_data;
+	}
+
+	/**
+	 * Apply directory behavior from the nested Homepage Search widget.
+	 *
+	 * Homepage Search Loop keeps directory selection on its Homepage Search
+	 * child. Frontend AJAX rerenders load the saved loop element directly, so
+	 * the loop settings must be hydrated from that child before request state is
+	 * normalized.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @param array<string,mixed> $loop_data Raw loop element data.
+	 * @return array<string,mixed>
+	 */
+	protected function apply_homepage_search_child_settings( array $settings, array $loop_data ): array {
+		$search_settings = $this->find_homepage_search_settings(
+			is_array( $loop_data['elements'] ?? null ) ? (array) $loop_data['elements'] : []
+		);
+
+		if ( empty( $search_settings ) ) {
+			return $settings;
+		}
+
+		$directory_ids = $this->normalize_directory_ids( $search_settings['directory_type_ids'] ?? [] );
+		$default_id    = absint( $search_settings['default_directory_type_id'] ?? 0 );
+
+		if ( $default_id > 0 && ! empty( $directory_ids ) && ! in_array( $default_id, $directory_ids, true ) ) {
+			$default_id = (int) $directory_ids[0];
+		}
+
+		if ( $default_id <= 0 && ! empty( $directory_ids ) ) {
+			$default_id = (int) $directory_ids[0];
+		}
+
+		$settings['directory_type_ids']        = $directory_ids;
+		$settings['default_directory_type_id'] = $default_id;
+
+		return $settings;
+	}
+
+	/**
+	 * Find the first Homepage Search widget settings in a raw Elementor branch.
+	 *
+	 * @param array<int,mixed> $elements Raw Elementor child elements.
+	 * @return array<string,mixed>
+	 */
+	protected function find_homepage_search_settings( array $elements ): array {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			if ( 'directorist_homepage_search' === sanitize_key( (string) ( $element['widgetType'] ?? '' ) ) ) {
+				return is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
+			}
+
+			if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
+				$settings = $this->find_homepage_search_settings( $element['elements'] );
+
+				if ( ! empty( $settings ) ) {
+					return $settings;
+				}
+			}
+		}
+
+		return [];
 	}
 
 	/**
