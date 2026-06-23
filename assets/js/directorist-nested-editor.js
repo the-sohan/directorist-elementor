@@ -553,6 +553,12 @@
 		}
 
 		const activeView = resolveLoopPreviewView( settings );
+		const activeDirectoryId = resolveLoopActiveDirectoryId( settings, container );
+		const modelId = container && container.model && 'function' === typeof container.model.get
+			? String( container.model.get( 'id' ) || '' )
+			: '';
+		const editorPostId = getEditorPostId();
+		const instanceId = modelId ? `direl-loop-${ modelId }` : '';
 		let columnsDesktop = normalizeLoopColumns( getSettingValue( settings, 'columns', 3 ) );
 		let columnsTablet = resolveResponsiveLoopColumns( settings, 'columns_tablet', columnsDesktop );
 		let columnsMobile = resolveResponsiveLoopColumns( settings, 'columns_mobile', columnsTablet );
@@ -571,7 +577,16 @@
 			.toggleClass( 'directorist-elementor-homepage-search-loop', HOME_SEARCH_LOOP_WIDGET === containerType )
 			.removeClass( loopViewClasses.join( ' ' ) )
 			.addClass( `directorist-elementor-loop--${ activeView }` )
-			.attr( 'data-direl-view', activeView );
+			.attr( {
+				'data-direl-view': activeView,
+				'data-direl-directory': activeDirectoryId > 0 ? String( activeDirectoryId ) : '',
+				'data-direl-loop-id': modelId,
+				'data-direl-post-id': editorPostId > 0 ? String( editorPostId ) : '',
+				'data-direl-request-post-id': editorPostId > 0 ? String( editorPostId ) : '',
+				'data-current-page': '1',
+				'data-max-pages': '1',
+				'data-direl-instance': instanceId,
+			} );
 
 		const rootElement = view.el || view.$el.get( 0 );
 
@@ -4738,7 +4753,9 @@
 
 		$root
 			.attr( 'data-direl-active-directory', activeDirectoryId )
-			.attr( 'data-direl-active-view', activeView );
+			.attr( 'data-direl-active-view', activeView )
+			.attr( 'data-direl-directory', activeDirectoryId )
+			.attr( 'data-direl-view', activeView );
 
 		$root
 			.find( '[data-direl-loop-directory]' )

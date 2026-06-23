@@ -142,10 +142,14 @@ class DirectoristBridge {
 	 * @return int
 	 */
 	protected function resolve_home_search_result_template_id(): int {
+		$post_status = $this->is_home_search_editor_contract_request()
+			? [ 'publish', 'draft', 'pending', 'private', 'future' ]
+			: [ 'publish' ];
+
 		$template_ids = get_posts(
 			[
 				'post_type'      => 'elementor_library',
-				'post_status'    => 'publish',
+				'post_status'    => $post_status,
 				'posts_per_page' => -1,
 				'fields'         => 'ids',
 				'meta_key'       => '_elementor_template_type',
@@ -172,6 +176,51 @@ class DirectoristBridge {
 		}
 
 		return absint( $template_ids[0] );
+	}
+
+	/**
+	 * Determine whether unpublished Elementor result templates may be used.
+	 *
+	 * Frontend visitors should only resolve published Theme Builder templates.
+	 * Elementor editor previews, including authenticated AJAX refreshes from the
+	 * preview iframe, need the draft document so standalone Homepage Search
+	 * widgets can mirror the canonical result template before it is published.
+	 *
+	 * @return bool
+	 */
+	protected function is_home_search_editor_contract_request(): bool {
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			return false;
+		}
+
+		if ( ! empty( $_GET['elementor-preview'] ) ) {
+			return true;
+		}
+
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$editor = \Elementor\Plugin::$instance->editor ?? null;
+			if ( $editor && method_exists( $editor, 'is_edit_mode' ) && $editor->is_edit_mode() ) {
+				return true;
+			}
+		}
+
+		$action = isset( $_REQUEST['action'] )
+			? sanitize_key( wp_unslash( (string) $_REQUEST['action'] ) )
+			: '';
+
+		if ( 0 === strpos( $action, 'directorist_elementor_v4_preview_' ) || 'elementor_ajax' === $action ) {
+			return true;
+		}
+
+		if ( 'directorist_elementor_v4_render_homepage_search_form' === $action ) {
+			$referer = wp_get_referer();
+
+			if ( is_string( $referer ) && false !== strpos( $referer, 'elementor-preview=' ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

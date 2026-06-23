@@ -176,6 +176,11 @@ class FrontendLoopController {
 		$listings->atts['directorist_elementor_source'] = 'homepage-search';
 		$listings->atts['_current_page'] = 'search_result';
 
+		if ( isset( $listings->options ) && is_array( $listings->options ) ) {
+			$listings->options['all_listing_layout'] = 'no_sidebar';
+			$listings->options['listing_instant_search'] = '';
+		}
+
 		ob_start();
 		$listings->directory_type_nav_template();
 		$nav_markup = ob_get_clean();

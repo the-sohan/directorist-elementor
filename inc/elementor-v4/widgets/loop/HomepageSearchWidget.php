@@ -171,7 +171,25 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 		$is_result_context = '1' === (string) ( $attributes['data-home-search-result-context'] ?? '' );
 
 		if ( ! $is_result_context ) {
-			return parent::render_search_markup( $classes, $attributes );
+			$controller = $this->get_cloned_loop_controller();
+
+			if ( ! $controller || ! method_exists( $controller, 'directory_type_nav_template' ) || ! method_exists( $controller, 'basic_search_form_template' ) ) {
+				return false;
+			}
+
+			$this->force_search_button_on_controller( $controller );
+			$attributes = $this->build_loop_utility_attributes( $classes, $attributes );
+
+			echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
+			echo '<div class="directorist-elementor-listings-search__nav directorist-elementor-listings-search-nav directorist-elementor-listings-archive-search-nav">';
+			$controller->directory_type_nav_template();
+			echo '</div>';
+			echo '<div class="directorist-elementor-listings-search__form directorist-elementor-listings-archive-search-form">';
+			$controller->basic_search_form_template();
+			echo '</div>';
+			echo '</div>';
+
+			return true;
 		}
 
 		$controller = $this->get_cloned_loop_controller();
@@ -197,6 +215,24 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 		echo '</div>';
 
 		return true;
+	}
+
+	/**
+	 * Ensure standalone Homepage Search renders a submit action.
+	 *
+	 * Directorist archive controllers hide the search button when instant search
+	 * is active. A copied Homepage Search widget is not instant-searching in
+	 * place; its submit action opens the result template, so the cloned
+	 * controller needs search-form button behavior.
+	 *
+	 * @param object $controller Cloned Directorist listings controller.
+	 * @return void
+	 */
+	protected function force_search_button_on_controller( object $controller ): void {
+		if ( isset( $controller->options ) && is_array( $controller->options ) ) {
+			$controller->options['all_listing_layout'] = 'no_sidebar';
+			$controller->options['listing_instant_search'] = '';
+		}
 	}
 
 	/**
