@@ -33,6 +33,15 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 	}
 
 	/**
+	 * Keep Elementor's element cache from freezing template-derived search context.
+	 *
+	 * @return bool
+	 */
+	protected function is_dynamic_content(): bool {
+		return true;
+	}
+
+	/**
 	 * Register widget controls.
 	 *
 	 * @return void

@@ -193,6 +193,10 @@ class DirectoristBridge {
 			return false;
 		}
 
+		if ( ! is_admin() ) {
+			return true;
+		}
+
 		if ( ! empty( $_GET['elementor-preview'] ) ) {
 			return true;
 		}
@@ -213,11 +217,7 @@ class DirectoristBridge {
 		}
 
 		if ( 'directorist_elementor_v4_render_homepage_search_form' === $action ) {
-			$referer = wp_get_referer();
-
-			if ( is_string( $referer ) && false !== strpos( $referer, 'elementor-preview=' ) ) {
-				return true;
-			}
+			return true;
 		}
 
 		return false;
