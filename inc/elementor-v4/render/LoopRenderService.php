@@ -60,6 +60,8 @@ class LoopRenderService {
 		$active_view       = $is_editor
 			? $active_view
 			: (string) ( $query_result['active_view'] ?? $query_args['view'] ?? 'grid' );
+		$active_view       = in_array( $active_view, [ 'grid', 'list', 'map' ], true ) ? $active_view : 'grid';
+		$display_mode      = $this->resolve_display_mode( $settings, $active_view );
 		$listing_ids       = array_values( array_map( 'absint', (array) ( $query_result['ids'] ?? [] ) ) );
 		$active_author     = absint( $query_args['author'] ?? 0 );
 		$empty_message     = trim( (string) ( $settings['empty_state_message'] ?? '' ) );
@@ -74,7 +76,9 @@ class LoopRenderService {
 			'editor_scope_tabs'    => $editor_scope_tabs,
 			'active_directory'     => $active_directory,
 			'active_author'        => $active_author,
-			'active_view'          => in_array( $active_view, [ 'grid', 'list', 'map' ], true ) ? $active_view : 'grid',
+			'active_view'          => $active_view,
+			'display_mode'         => $display_mode,
+			'slider_settings'      => $this->resolve_slider_settings( $settings ),
 			'listing_ids'          => $listing_ids,
 			'total'                => (int) ( $query_result['total'] ?? 0 ),
 			'max_pages'            => (int) ( $query_result['max_pages'] ?? 1 ),
@@ -259,6 +263,10 @@ class LoopRenderService {
 	 */
 	public function push_loop_context( array $runtime_state ): array {
 		$query_args = is_array( $runtime_state['query_args'] ?? null ) ? (array) $runtime_state['query_args'] : [];
+		$display_mode = $this->normalize_display_mode( $runtime_state['display_mode'] ?? 'default' );
+		$pagination_type = 'slider' === $display_mode
+			? 'numbered'
+			: (string) ( $query_args['pagination_type'] ?? 'numbered' );
 
 		return RenderContext::get_instance()->push_loop_context(
 			(string) ( $runtime_state['instance_id'] ?? '' ),
@@ -274,7 +282,9 @@ class LoopRenderService {
 				'max_pages'                  => (int) ( $runtime_state['max_pages'] ?? 1 ),
 				'current_page'               => (int) ( $runtime_state['current_page'] ?? 1 ),
 				'empty_message'              => (string) ( $runtime_state['empty_message'] ?? '' ),
-				'pagination_type'            => (string) ( $query_args['pagination_type'] ?? 'numbered' ),
+				'display_mode'               => $display_mode,
+				'slider_settings'            => is_array( $runtime_state['slider_settings'] ?? null ) ? (array) $runtime_state['slider_settings'] : $this->resolve_slider_settings( [] ),
+				'pagination_type'            => $pagination_type,
 				'listings_columns'           => (int) ( $query_args['columns'] ?? 3 ),
 				'directory_type_ids'         => array_values( array_map( 'absint', (array) ( $query_args['directory_type_ids'] ?? [] ) ) ),
 				'default_directory_type_id'  => (int) ( $runtime_state['active_directory'] ?? 0 ),
@@ -283,6 +293,105 @@ class LoopRenderService {
 				'utility_state'              => is_array( $runtime_state['utility_state'] ?? null ) ? (array) $runtime_state['utility_state'] : [],
 			]
 		);
+	}
+
+	/**
+	 * Resolve the active loop display mode.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @param string              $active_view Active view.
+	 * @return string
+	 */
+	public function resolve_display_mode( array $settings, string $active_view = 'grid' ): string {
+		if ( 'map' === sanitize_key( $active_view ) ) {
+			return 'default';
+		}
+
+		return $this->normalize_display_mode( $settings['display_mode'] ?? 'default' );
+	}
+
+	/**
+	 * Normalize a display mode value.
+	 *
+	 * @param mixed $value Raw display mode.
+	 * @return string
+	 */
+	public function normalize_display_mode( $value ): string {
+		$value = sanitize_key( (string) $value );
+
+		return 'slider' === $value ? 'slider' : 'default';
+	}
+
+	/**
+	 * Resolve slider settings used by card-template rendering and frontend JS.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @return array<string,mixed>
+	 */
+	public function resolve_slider_settings( array $settings ): array {
+		$desktop = $this->normalize_slider_count( $settings['slides_per_view'] ?? 3 );
+		$tablet  = $this->normalize_slider_count( $settings['slides_per_view_tablet'] ?? $desktop );
+		$mobile  = $this->normalize_slider_count( $settings['slides_per_view_mobile'] ?? $tablet );
+		$effect  = sanitize_key( (string) ( $settings['slider_effect'] ?? 'slide' ) );
+
+		if ( ! in_array( $effect, [ 'slide', 'fade', 'grid', 'thumb', 'creative', 'cards', 'cube', 'flip', 'coverflow' ], true ) ) {
+			$effect = 'slide';
+		}
+
+		return [
+			'slides_per_view'        => $desktop,
+			'slides_per_view_tablet' => $tablet,
+			'slides_per_view_mobile' => $mobile,
+			'show_arrow_navigation'  => $this->normalize_slider_bool( $settings['show_arrow_navigation'] ?? 'yes', true ),
+			'show_dot_navigation'    => $this->normalize_slider_bool( $settings['show_dot_navigation'] ?? 'yes', true ),
+			'autoplay'               => $this->normalize_slider_bool( $settings['slider_autoplay'] ?? 'yes', true ),
+			'pause_on_hover'         => $this->normalize_slider_bool( $settings['pause_on_hover'] ?? 'yes', true ),
+			'effect'                 => $effect,
+			'grid_rows'              => max( 1, min( 6, absint( $settings['slider_grid_rows'] ?? 2 ) ) ),
+			'autoplay_delay'         => max( 100, absint( $settings['autoplay_delay'] ?? 3000 ) ),
+			'transition_speed'       => max( 100, absint( $settings['transition_speed'] ?? 500 ) ),
+		];
+	}
+
+	/**
+	 * Normalize a slider count control value.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return int
+	 */
+	protected function normalize_slider_count( $value ): int {
+		return max( 1, min( 6, absint( $value ) ) );
+	}
+
+	/**
+	 * Normalize a slider bool-like control value.
+	 *
+	 * @param mixed $value Raw value.
+	 * @param bool  $default Default value.
+	 * @return bool
+	 */
+	protected function normalize_slider_bool( $value, bool $default ): bool {
+		if ( is_bool( $value ) ) {
+			return $value;
+		}
+
+		if ( is_numeric( $value ) ) {
+			return (int) $value > 0;
+		}
+
+		if ( is_string( $value ) ) {
+			$value = strtolower( trim( $value ) );
+
+			if ( in_array( $value, [ '1', 'true', 'yes', 'on' ], true ) ) {
+				return true;
+			}
+
+			if ( in_array( $value, [ '0', 'false', 'no', 'off' ], true ) ) {
+				return false;
+			}
+		}
+
+		return $default;
 	}
 
 	/**

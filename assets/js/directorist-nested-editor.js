@@ -3,6 +3,7 @@
 	const HOME_SEARCH_LOOP_WIDGET = 'directorist_homepage_search_loop';
 	const HOME_SEARCH_WIDGET = 'directorist_homepage_search';
 	const SEARCH_DIRECTORY_TYPES_WIDGET = 'directorist_search_directory_types';
+	const LISTINGS_PAGINATION_WIDGET = 'directorist_listings_pagination';
 	const LOOP_WIDGETS = [ LOOP_WIDGET, HOME_SEARCH_LOOP_WIDGET ];
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const PRICING_PLANS_WIDGET = 'directorist_pricing_plans';
@@ -17,7 +18,7 @@
 		SEARCH_DIRECTORY_TYPES_WIDGET,
 		'directorist_listings_header',
 		'directorist_listings_filters',
-		'directorist_listings_pagination',
+		LISTINGS_PAGINATION_WIDGET,
 	];
 	const DIRECTORIST_NESTED_WIDGETS = [ RELATED_LISTINGS_WIDGET, SINGLE_MAP_WIDGET, ALL_CATEGORIES_WIDGET, ALL_LOCATIONS_WIDGET ];
 
@@ -47,6 +48,10 @@
 		'directorist-elementor-loop--grid',
 		'directorist-elementor-loop--list',
 		'directorist-elementor-loop--map',
+	];
+	const loopDisplayModeClasses = [
+		'directorist-elementor-loop--display-default',
+		'directorist-elementor-loop--display-slider',
 	];
 	const cardTemplateViewClasses = [
 		'directorist-elementor-card-template--grid',
@@ -608,6 +613,7 @@
 		}
 
 		const activeView = resolveLoopPreviewView( settings );
+		const displayMode = resolveLoopDisplayMode( settings, activeView );
 		const activeDirectoryId = resolveLoopActiveDirectoryId( settings, container );
 		const modelId = container && container.model && 'function' === typeof container.model.get
 			? String( container.model.get( 'id' ) || '' )
@@ -631,10 +637,13 @@
 			)
 			.toggleClass( 'directorist-elementor-homepage-search-loop', HOME_SEARCH_LOOP_WIDGET === containerType )
 			.removeClass( loopViewClasses.join( ' ' ) )
+			.removeClass( loopDisplayModeClasses.join( ' ' ) )
 			.addClass( `directorist-elementor-loop--${ activeView }` )
+			.addClass( `directorist-elementor-loop--display-${ displayMode }` )
 			.attr( {
 				'data-direl-view': activeView,
 				'data-direl-directory': activeDirectoryId > 0 ? String( activeDirectoryId ) : '',
+				'data-display-mode': displayMode,
 				'data-direl-loop-id': modelId,
 				'data-direl-post-id': editorPostId > 0 ? String( editorPostId ) : '',
 				'data-direl-request-post-id': editorPostId > 0 ? String( editorPostId ) : '',
@@ -729,7 +738,10 @@
 		responsiveDeviceBridgeBound = true;
 
 		const syncDeviceMode = function() {
-			window.requestAnimationFrame( syncAllEditorDeviceModeClasses );
+			window.requestAnimationFrame( function() {
+				syncAllEditorDeviceModeClasses();
+				triggerAllLoopSliderEditorInit();
+			} );
 		};
 
 		if (
@@ -762,6 +774,14 @@
 
 	function resolveLoopPreviewView( settings ) {
 		return normalizeLoopView( getSettingValue( settings, 'active_view_type', '' ) ) || resolveLoopFrontendView( settings );
+	}
+
+	function resolveLoopDisplayMode( settings, activeView ) {
+		const resolvedView = normalizeLoopView( activeView ) || resolveLoopPreviewView( settings );
+
+		return 'slider' === String( getSettingValue( settings, 'display_mode', 'default' ) ) && 'map' !== resolvedView
+			? 'slider'
+			: 'default';
 	}
 
 	function setSettingValue( container, key, value ) {
@@ -4212,6 +4232,7 @@
 				.html( response.data.html || '' );
 			bindCardTemplatePreviewSurfaceClick( container );
 			syncEditorDeviceModeForContainer( container );
+			triggerLoopSliderEditorInit( $previewSurface );
 		} ).fail( function() {
 			$previewSurface
 				.attr( 'data-direl-preview-state', 'error' )
@@ -4343,6 +4364,7 @@
 			$previewSurface
 				.attr( 'data-direl-preview-state', 'ready' )
 				.html( response.data.html || '' );
+			triggerLoopSliderEditorInit( $previewSurface );
 		} ).fail( function() {
 			$previewSurface
 				.attr( 'data-direl-preview-state', 'error' )
@@ -4350,6 +4372,77 @@
 					'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">Preview Unavailable</p><p>The related listings preview could not be rendered for the current single listing context.</p></div>'
 				);
 		} );
+	}
+
+	function triggerLoopSliderEditorInit( $previewSurface ) {
+		const root = $previewSurface && $previewSurface.length
+			? $previewSurface.get( 0 )
+			: null;
+
+		if ( ! root ) {
+			return;
+		}
+
+		const rootWindow = root.ownerDocument && root.ownerDocument.defaultView
+			? root.ownerDocument.defaultView
+			: window;
+		const init = rootWindow.directoristElementorLoopSlider && 'function' === typeof rootWindow.directoristElementorLoopSlider.init
+			? rootWindow.directoristElementorLoopSlider.init
+			: (
+				rootWindow.directoristElementorRelatedSlider && 'function' === typeof rootWindow.directoristElementorRelatedSlider.init
+					? rootWindow.directoristElementorRelatedSlider.init
+					: null
+			);
+
+		const run = function() {
+			if ( 'function' === typeof init ) {
+				init( root );
+				return;
+			}
+
+			if ( 'function' === typeof rootWindow.CustomEvent && 'function' === typeof rootWindow.dispatchEvent ) {
+				rootWindow.dispatchEvent( new rootWindow.CustomEvent( 'directorist-instant-search-reloaded' ) );
+			}
+		};
+
+		if ( 'function' === typeof rootWindow.requestAnimationFrame ) {
+			rootWindow.requestAnimationFrame( run );
+			return;
+		}
+
+		rootWindow.setTimeout( run, 0 );
+	}
+
+	function triggerAllLoopSliderEditorInit() {
+		if ( ! window.elementor || ! window.elementor.$previewContents || ! window.elementor.$previewContents.length ) {
+			return;
+		}
+
+		const previewRoot = window.elementor.$previewContents.get( 0 );
+		const previewDocument = previewRoot && 9 === previewRoot.nodeType
+			? previewRoot
+			: ( previewRoot && previewRoot.ownerDocument ? previewRoot.ownerDocument : null );
+		const previewWindow = previewDocument && previewDocument.defaultView
+			? previewDocument.defaultView
+			: null;
+		const init = previewWindow && previewWindow.directoristElementorLoopSlider && 'function' === typeof previewWindow.directoristElementorLoopSlider.init
+			? previewWindow.directoristElementorLoopSlider.init
+			: null;
+
+		if ( ! init ) {
+			return;
+		}
+
+		const run = function() {
+			init( previewDocument );
+		};
+
+		if ( 'function' === typeof previewWindow.requestAnimationFrame ) {
+			previewWindow.requestAnimationFrame( run );
+			return;
+		}
+
+		previewWindow.setTimeout( run, 0 );
 	}
 
 	function syncTaxonomyCompositionEditorState( container ) {
@@ -4908,11 +5001,24 @@
 
 		const view = getContainerView( container );
 		const loopPayload = buildLoopPayload( loopContainer );
+		const loopSettings = getContainerSettings( loopContainer );
+		const loopActiveView = resolveLoopPreviewView( loopSettings );
+		const loopDisplayMode = resolveLoopDisplayMode( loopSettings, loopActiveView );
 
 		if ( ! view || ! view.$el || ! container || ! container.model || ! loopPayload ) {
 			return;
 		}
 
+		if ( LISTINGS_PAGINATION_WIDGET === widgetType && 'slider' === loopDisplayMode ) {
+			view.$el.removeClass( 'elementor-loading' ).hide();
+			if ( container.model && 'function' === typeof container.model.setHtmlCache ) {
+				container.model.setHtmlCache( '' );
+			}
+			updateLoopUtilityPreviewHtml( view, '' );
+			return;
+		}
+
+		view.$el.show();
 		view.$el.addClass( 'elementor-loading' );
 
 		sendPreviewRequest(
@@ -4928,6 +5034,18 @@
 			}
 
 			view.$el.removeClass( 'elementor-loading' );
+
+			if (
+				LISTINGS_PAGINATION_WIDGET === widgetType &&
+				'slider' === resolveLoopDisplayMode( getContainerSettings( loopContainer ), resolveLoopPreviewView( getContainerSettings( loopContainer ) ) )
+			) {
+				view.$el.hide();
+				if ( container.model && 'function' === typeof container.model.setHtmlCache ) {
+					container.model.setHtmlCache( '' );
+				}
+				updateLoopUtilityPreviewHtml( view, '' );
+				return;
+			}
 
 			if ( SEARCH_DIRECTORY_TYPES_WIDGET === widgetType ) {
 				updateLoopUtilityPreviewHtml( view, response.data.html || '' );
@@ -4965,6 +5083,7 @@
 		const settings = getContainerSettings( container );
 		const activeDirectoryId = String( resolveLoopActiveDirectoryId( settings, container ) || '0' );
 		const activeView = resolveLoopPreviewView( settings );
+		const displayMode = resolveLoopDisplayMode( settings, activeView );
 		const $root = view.$el;
 		const directoryTabs = getLoopDirectoryTabs( settings, container );
 		const $directoryTabs = $root.find( '.directorist-elementor-loop__directory-tabs' ).first();
@@ -4998,7 +5117,10 @@
 			.attr( 'data-direl-active-directory', activeDirectoryId )
 			.attr( 'data-direl-active-view', activeView )
 			.attr( 'data-direl-directory', activeDirectoryId )
-			.attr( 'data-direl-view', activeView );
+			.attr( 'data-direl-view', activeView )
+			.attr( 'data-display-mode', displayMode )
+			.removeClass( loopDisplayModeClasses.join( ' ' ) )
+			.addClass( `directorist-elementor-loop--display-${ displayMode }` );
 
 		$root
 			.find( '[data-direl-loop-directory]' )
@@ -5015,6 +5137,11 @@
 
 				$( this ).toggleClass( 'is-active', isActive );
 			} );
+
+		$root
+			.find( '.directorist-elementor-listings-pagination' )
+			.closest( '.elementor-element' )
+			.toggle( 'slider' !== displayMode );
 	}
 
 	function syncLoopDescendantCardTemplates( container ) {
@@ -5579,7 +5706,7 @@
 				if ( settings ) {
 					this.listenTo(
 						settings,
-						'change:active_directory_type_id change:active_view_type change:directory_type_ids change:default_directory_type_id change:view_type change:columns change:columns_tablet change:columns_mobile change:card_gap',
+						'change:active_directory_type_id change:active_view_type change:directory_type_ids change:default_directory_type_id change:view_type change:columns change:columns_tablet change:columns_mobile change:card_gap change:listings_per_page change:pagination_type change:display_mode change:slides_per_view change:slides_per_view_tablet change:slides_per_view_mobile change:show_arrow_navigation change:show_dot_navigation change:slider_autoplay change:slider_effect change:slider_grid_rows change:pause_on_hover change:autoplay_delay change:transition_speed',
 						this.onDirectoristLoopStateChange
 					);
 				}

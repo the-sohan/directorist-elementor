@@ -61,6 +61,13 @@ class QueryArgsBuilder {
 		$pagination_type = sanitize_key( (string) ( $settings['pagination_type'] ?? 'numbered' ) );
 		$pagination_type = in_array( $pagination_type, $this->allowed_pagination_types, true ) ? $pagination_type : 'numbered';
 
+		$display_mode = sanitize_key( (string) ( $settings['display_mode'] ?? 'default' ) );
+		$display_mode = 'slider' === $display_mode && 'map' !== $view_type ? 'slider' : 'default';
+
+		if ( 'slider' === $display_mode ) {
+			$pagination_type = 'numbered';
+		}
+
 		$query_type   = 'regular';
 		$listing_ids  = [];
 		$category_ids = [];
@@ -86,6 +93,7 @@ class QueryArgsBuilder {
 			'orderby'               => $order_by,
 			'order'                 => $order,
 			'pagination_type'       => $pagination_type,
+			'display_mode'          => $display_mode,
 			'featured_only'         => $this->to_bool( $settings['featured_only'] ?? false ),
 			'popular_only'          => $this->to_bool( $settings['popular_only'] ?? false ),
 			'logged_in_user_only'   => $this->to_bool( $settings['logged_in_user_only'] ?? false ),

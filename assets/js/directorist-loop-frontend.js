@@ -606,7 +606,7 @@
 	}
 
 	function applyLoopAttributes( $currentLoop, $newLoop ) {
-		[ 'class', 'style', 'data-atts', 'data-direl-view', 'data-direl-directory', 'data-direl-author', 'data-pagination-type', 'data-listings-count', 'data-current-page', 'data-max-pages', 'data-direl-instance', 'data-direl-post-id', 'data-direl-request-post-id' ].forEach( function( attributeName ) {
+		[ 'class', 'style', 'data-atts', 'data-direl-view', 'data-direl-directory', 'data-direl-author', 'data-display-mode', 'data-pagination-type', 'data-listings-count', 'data-current-page', 'data-max-pages', 'data-direl-instance', 'data-direl-post-id', 'data-direl-request-post-id' ].forEach( function( attributeName ) {
 			const attributeValue = $newLoop.attr( attributeName );
 
 			if ( undefined === attributeValue ) {

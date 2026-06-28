@@ -9,7 +9,7 @@
 (function () {
   "use strict";
 
-  var SLIDER_SELECTOR = ".directorist-gbi-related-slider";
+  var SLIDER_SELECTOR = ".directorist-gbi-related-slider, .directorist-elementor-listings-loop-slider";
   var PAGINATION_BTN = ".directorist-gbi-related-pagination__button[data-gbi-related-page]";
   var RETRY_DELAY = 160;
   var MAX_RETRIES = 40;
@@ -44,6 +44,73 @@
   function normalizeEffect(v) {
     var n = String(v || "slide").trim().toLowerCase();
     return SUPPORTED_EFFECTS.indexOf(n) !== -1 ? n : "slide";
+  }
+
+  function resolveEditorDeviceMode(el) {
+    var doc = el && el.ownerDocument ? el.ownerDocument : document;
+    var body = doc && doc.body ? doc.body : null;
+    var scoped = el && el.closest ? el.closest(
+      ".directorist-elementor--device-desktop, .directorist-elementor--device-tablet, .directorist-elementor--device-mobile"
+    ) : null;
+
+    if (!body || !body.classList || !body.classList.contains("elementor-editor-active") || !scoped) {
+      return "";
+    }
+
+    if (scoped.classList.contains("directorist-elementor--device-mobile")) return "mobile";
+    if (scoped.classList.contains("directorist-elementor--device-tablet")) return "tablet";
+    if (scoped.classList.contains("directorist-elementor--device-desktop")) return "desktop";
+
+    return "";
+  }
+
+  function resolveEditorBreakpointConfig(baseSPV, bp, deviceMode, fallbackGap) {
+    if (!deviceMode) return null;
+
+    var key = deviceMode === "mobile" ? "0" : (deviceMode === "tablet" ? "768" : "1200");
+    var config = bp && (bp[key] || bp[parseInt(key, 10)]) || {};
+    var slidesPerView = parseInt(config.slidesPerView, 10);
+    var spaceBetween = parseInt(config.spaceBetween, 10);
+
+    return {
+      slidesPerView: isFinite(slidesPerView) && slidesPerView > 0 ? slidesPerView : baseSPV,
+      spaceBetween: isFinite(spaceBetween) && spaceBetween >= 0 ? spaceBetween : fallbackGap,
+    };
+  }
+
+  function buildSliderSignature(el) {
+    var ds = el.dataset || {};
+    return [
+      resolveEditorDeviceMode(el),
+      ds.swItems || "",
+      ds.swMargin || "",
+      ds.swLoop || "",
+      ds.swPerslide || "",
+      ds.swSpeed || "",
+      ds.swDelay || "",
+      ds.swAutoplay || "",
+      ds.swEffect || "",
+      ds.swGridRows || "",
+      ds.swPauseOnHover || "",
+      ds.swResponsive || "",
+      el.querySelectorAll(".swiper-slide").length,
+    ].join("|");
+  }
+
+  function resolveScopedElement(el, datasetKey, fallbackSelectors) {
+    var selectors = [];
+    var ds = el.dataset || {};
+    if (typeof ds[datasetKey] === "string" && ds[datasetKey]) {
+      selectors.push(ds[datasetKey]);
+    }
+    selectors = selectors.concat(fallbackSelectors || []);
+    for (var i = 0; i < selectors.length; i++) {
+      try {
+        var found = el.querySelector(selectors[i]);
+        if (found) return found;
+      } catch (e) {}
+    }
+    return null;
   }
 
   function resolveAssetsBase() {
@@ -118,8 +185,18 @@
     var Ctor = resolveSwiperCtor();
     if (typeof Ctor !== "function") return;
 
+    var signature = buildSliderSignature(el);
     var existing = el.swiper;
-    if (existing && !existing.destroyed && el.__directoristRelatedSwiper !== existing) {
+    if (
+      existing &&
+      !existing.destroyed &&
+      (el.__directoristElementorSwiper === existing || el.__directoristRelatedSwiper === existing) &&
+      el.__directoristElementorSwiperSignature === signature
+    ) {
+      return;
+    }
+
+    if (existing && !existing.destroyed) {
       if (typeof existing.destroy === "function") existing.destroy(true, true);
     }
 
@@ -135,9 +212,11 @@
     var swiperEffect = (isGrid || isThumb) ? "slide" : effect;
     var forceSingle = !!SINGLE_SLIDE_EFFECTS[swiperEffect];
     var gridRows = isGrid ? Math.max(1, parseIntAttr(ds.swGridRows, 2)) : 1;
+    var baseGap = parseIntAttr(ds.swMargin, 30);
+    var editorDeviceConfig = forceSingle ? null : resolveEditorBreakpointConfig(baseSPV, bp, resolveEditorDeviceMode(el), baseGap);
 
-    var effBP = forceSingle ? {} : bp;
-    var effSPV = forceSingle ? 1 : baseSPV;
+    var effBP = forceSingle || editorDeviceConfig ? {} : bp;
+    var effSPV = forceSingle ? 1 : (editorDeviceConfig ? editorDeviceConfig.slidesPerView : baseSPV);
     var effSPG = forceSingle ? 1 : Math.max(1, parseIntAttr(ds.swPerslide, 1));
     var pauseOnHover = parseBoolAttr(ds.swPauseOnHover, true);
     var curSPV = resolveCurrentSPV(effSPV, effBP);
@@ -147,13 +226,22 @@
     var delay = Math.max(100, parseIntAttr(ds.swDelay, speed));
     var autoplay = parseBoolAttr(ds.swAutoplay, false);
 
-    var nextEl = el.querySelector(".directorist-swiper__nav--next-related");
-    var prevEl = el.querySelector(".directorist-swiper__nav--prev-related");
-    var pagEl = el.querySelector(".directorist-swiper__pagination--related");
+    var nextEl = resolveScopedElement(el, "swNextSelector", [
+      ".directorist-swiper__nav--next-related",
+      ".directorist-swiper__nav--next-loop",
+    ]);
+    var prevEl = resolveScopedElement(el, "swPrevSelector", [
+      ".directorist-swiper__nav--prev-related",
+      ".directorist-swiper__nav--prev-loop",
+    ]);
+    var pagEl = resolveScopedElement(el, "swPaginationSelector", [
+      ".directorist-swiper__pagination--related",
+      ".directorist-swiper__pagination--loop",
+    ]);
 
     var config = {
       slidesPerView: effSPV,
-      spaceBetween: parseIntAttr(ds.swMargin, 30),
+      spaceBetween: editorDeviceConfig ? editorDeviceConfig.spaceBetween : baseGap,
       loop: loopEnabled,
       slidesPerGroup: effSPG,
       speed: speed,
@@ -184,7 +272,9 @@
       try { instance = new Ctor(el, createFallbackConfig(config)); } catch (e2) { return; }
     }
 
+    el.__directoristElementorSwiper = instance;
     el.__directoristRelatedSwiper = instance;
+    el.__directoristElementorSwiperSignature = signature;
 
     if (pagEl && instance && instance.pagination) {
       if (typeof instance.pagination.render === "function") instance.pagination.render();
@@ -286,11 +376,22 @@
           "frontend/element_ready/directorist_single_listing_related_listings.default",
           function ($el) { initAllSliders($el[0]); }
         );
+        window.elementorFrontend.hooks.addAction(
+          "frontend/element_ready/directorist_listings_loop.default",
+          function ($el) { initAllSliders($el[0]); }
+        );
       }
     });
   }
 
+  window.addEventListener("directorist-instant-search-reloaded", function () {
+    initAllSliders(document);
+  });
+
   window.directoristElementorRelatedSlider = {
+    init: initAllSliders,
+  };
+  window.directoristElementorLoopSlider = {
     init: initAllSliders,
   };
 })();

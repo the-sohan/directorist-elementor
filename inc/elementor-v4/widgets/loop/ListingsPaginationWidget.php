@@ -513,12 +513,17 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 				$loop_context    = $this->get_loop_context();
 				$is_editor       = $this->is_editor_context();
 				$pagination_type = $this->get_loop_pagination_type();
+				$display_mode    = sanitize_key( (string) ( $loop_context['display_mode'] ?? 'default' ) );
 				$current_page    = max( 1, absint( $loop_context['current_page'] ?? 1 ) );
 				$max_pages       = max( 1, absint( $loop_context['max_pages'] ?? 1 ) );
 				$previous_markup = $this->get_pagination_arrow_markup( 'prev', $settings );
 				$next_markup     = $this->get_pagination_arrow_markup( 'next', $settings );
 				$previous_markup_for_frontend = $this->get_pagination_arrow_markup( 'prev', $settings, true );
 				$next_markup_for_frontend     = $this->get_pagination_arrow_markup( 'next', $settings, true );
+
+				if ( 'slider' === $display_mode ) {
+					return;
+				}
 
 				if ( ! $controller ) {
 					return;

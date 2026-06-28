@@ -76,9 +76,10 @@ class ListingsLoopElement extends Container {
 	 * Build wrapper classes for this loop element.
 	 *
 	 * @param string $active_view Active view type.
+	 * @param string $display_mode Active display mode.
 	 * @return array<int,string>
 	 */
-	protected function get_loop_wrapper_classes( string $active_view ): array {
+	protected function get_loop_wrapper_classes( string $active_view, string $display_mode = 'default' ): array {
 		return [
 			'directorist-elementor-listings-loop',
 			'directorist-elementor-loop',
@@ -86,6 +87,7 @@ class ListingsLoopElement extends Container {
 			'directorist-contents-wrap',
 			'directorist-w-100',
 			'directorist-elementor-loop--' . sanitize_html_class( $active_view ),
+			'directorist-elementor-loop--display-' . sanitize_html_class( $display_mode ),
 		];
 	}
 
@@ -155,7 +157,7 @@ class ListingsLoopElement extends Container {
 	 */
 	protected function get_default_children_elements(): array {
 		return [
-			$this->get_default_child_widget( 'directorist_search_directory_types', __( 'Search Directory Types', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_search_directory_types', __( 'Directory Types', 'directorist-elementor' ) ),
 			$this->get_default_search_element( 'directorist_listings_search', __( 'Listings Search', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_listings_header', __( 'Listings Header', 'directorist-elementor' ) ),
 			$this->get_default_card_template_element(),
@@ -350,6 +352,32 @@ class ListingsLoopElement extends Container {
 			]
 		);
 
+		$this->add_control(
+			'display_mode',
+			[
+				'label'   => __( 'Display Mode', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'default',
+				'options' => [
+					'default' => __( 'Default', 'directorist-elementor' ),
+					'slider'  => __( 'Slider', 'directorist-elementor' ),
+				],
+			]
+		);
+
+		$this->add_control(
+			'slider_map_notice',
+			[
+				'type'            => Controls_Manager::RAW_HTML,
+				'raw'             => esc_html__( 'Slider mode is available for grid and list views. Map view continues to render as a map.', 'directorist-elementor' ),
+				'content_classes' => 'elementor-panel-alert elementor-panel-alert-warning',
+				'condition'       => [
+					'display_mode' => 'slider',
+					'view_type'     => 'map',
+				],
+			]
+		);
+
 		$this->add_responsive_control(
 			'columns',
 			[
@@ -369,6 +397,11 @@ class ListingsLoopElement extends Container {
 				'conditions'  => [
 					'relation' => 'and',
 					'terms'    => [
+						[
+							'name'     => 'display_mode',
+							'operator' => '!==',
+							'value'    => 'slider',
+						],
 						[
 							'relation' => 'or',
 							'terms'    => [
@@ -395,6 +428,178 @@ class ListingsLoopElement extends Container {
 							],
 						],
 					],
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'slides_per_view',
+			[
+				'label'          => __( 'Slides Per View', 'directorist-elementor' ),
+				'type'           => Controls_Manager::SELECT,
+				'default'        => '3',
+				'tablet_default' => '2',
+				'mobile_default' => '1',
+				'options'        => [
+					'1' => '1',
+					'2' => '2',
+					'3' => '3',
+					'4' => '4',
+					'5' => '5',
+					'6' => '6',
+				],
+				'condition'      => [
+					'display_mode' => 'slider',
+					'view_type!'    => 'map',
+				],
+			]
+		);
+
+		$this->add_control(
+			'show_arrow_navigation',
+			[
+				'label'        => __( 'Arrow Navigation', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Show', 'directorist-elementor' ),
+				'label_off'    => __( 'Hide', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'condition'    => [
+					'display_mode' => 'slider',
+					'view_type!'    => 'map',
+				],
+			]
+		);
+
+		$this->add_control(
+			'show_dot_navigation',
+			[
+				'label'        => __( 'Dot Navigation', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Show', 'directorist-elementor' ),
+				'label_off'    => __( 'Hide', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'condition'    => [
+					'display_mode' => 'slider',
+					'view_type!'    => 'map',
+				],
+			]
+		);
+
+		$this->add_control(
+			'slider_autoplay',
+			[
+				'label'        => __( 'Autoplay', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'condition'    => [
+					'display_mode' => 'slider',
+					'view_type!'    => 'map',
+				],
+			]
+		);
+
+		$this->add_control(
+			'slider_effect',
+			[
+				'label'     => __( 'Effect', 'directorist-elementor' ),
+				'type'      => Controls_Manager::SELECT,
+				'default'   => 'slide',
+				'options'   => [
+					'slide'     => __( 'Slide', 'directorist-elementor' ),
+					'fade'      => __( 'Fade', 'directorist-elementor' ),
+					'grid'      => __( 'Grid', 'directorist-elementor' ),
+					'thumb'     => __( 'Thumb', 'directorist-elementor' ),
+					'creative'  => __( 'Creative', 'directorist-elementor' ),
+					'cards'     => __( 'Cards', 'directorist-elementor' ),
+					'cube'      => __( 'Cube', 'directorist-elementor' ),
+					'flip'      => __( 'Flip', 'directorist-elementor' ),
+					'coverflow' => __( 'Coverflow', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'display_mode' => 'slider',
+					'view_type!'    => 'map',
+				],
+			]
+		);
+
+		$this->add_control(
+			'slider_grid_rows',
+			[
+				'label'     => __( 'Grid Rows', 'directorist-elementor' ),
+				'type'      => Controls_Manager::NUMBER,
+				'default'   => 2,
+				'min'       => 1,
+				'max'       => 6,
+				'condition' => [
+					'display_mode'  => 'slider',
+					'view_type!'     => 'map',
+					'slider_effect' => 'grid',
+				],
+			]
+		);
+
+		$this->add_control(
+			'pause_on_hover',
+			[
+				'label'        => __( 'Pause on Hover', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'condition'    => [
+					'display_mode'     => 'slider',
+					'view_type!'        => 'map',
+					'slider_autoplay' => 'yes',
+				],
+			]
+		);
+
+		$this->add_control(
+			'autoplay_delay',
+			[
+				'label'     => __( 'Autoplay Delay (ms)', 'directorist-elementor' ),
+				'type'      => Controls_Manager::NUMBER,
+				'default'   => 3000,
+				'min'       => 100,
+				'step'      => 50,
+				'condition' => [
+					'display_mode'     => 'slider',
+					'view_type!'        => 'map',
+					'slider_autoplay' => 'yes',
+				],
+			]
+		);
+
+		$this->add_control(
+			'transition_speed',
+			[
+				'label'     => __( 'Transition Speed (ms)', 'directorist-elementor' ),
+				'type'      => Controls_Manager::NUMBER,
+				'default'   => 500,
+				'min'       => 100,
+				'step'      => 50,
+				'condition' => [
+					'display_mode' => 'slider',
+					'view_type!'    => 'map',
+				],
+			]
+		);
+
+		$this->add_control(
+			'slider_mode_notice',
+			[
+				'type'            => Controls_Manager::RAW_HTML,
+				'raw'             => esc_html__( 'Slider mode uses Listings Per Page as the slide count and does not render loop pagination.', 'directorist-elementor' ),
+				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
+				'condition'       => [
+					'display_mode' => 'slider',
+					'view_type!'    => 'map',
 				],
 			]
 		);
@@ -446,6 +651,9 @@ class ListingsLoopElement extends Container {
 				'options' => [
 					'numbered'        => __( 'Numbered', 'directorist-elementor' ),
 					'infinite_scroll' => __( 'Infinite Scroll', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'display_mode!' => 'slider',
 				],
 			]
 		);
@@ -666,13 +874,14 @@ class ListingsLoopElement extends Container {
 		$active_directory = (int) ( $runtime_state['active_directory'] ?? 0 );
 		$active_author    = (int) ( $runtime_state['active_author'] ?? 0 );
 		$active_view      = (string) ( $runtime_state['active_view'] ?? 'grid' );
+		$display_mode     = LoopRenderService::get_instance()->normalize_display_mode( $runtime_state['display_mode'] ?? 'default' );
 		$listing_ids      = array_values( array_map( 'absint', (array) ( $runtime_state['listing_ids'] ?? [] ) ) );
 		$data_atts        = is_array( $runtime_state['data_atts'] ?? null ) ? (array) $runtime_state['data_atts'] : [];
 
 		$this->add_render_attribute(
 			'_wrapper',
 			[
-				'class'               => $this->get_loop_wrapper_classes( $active_view ),
+				'class'               => $this->get_loop_wrapper_classes( $active_view, $display_mode ),
 				'style'               => LoopRenderService::get_instance()->build_loop_style(
 					$settings,
 					$active_view,
@@ -682,6 +891,7 @@ class ListingsLoopElement extends Container {
 				'data-direl-view'      => $active_view,
 				'data-direl-directory' => (string) $active_directory,
 				'data-direl-author'    => $active_author > 0 ? (string) $active_author : null,
+				'data-display-mode'    => $display_mode,
 				'data-direl-loop-id'   => (string) $this->get_id(),
 				'data-direl-post-id'   => (string) $this->resolve_source_post_id(),
 				'data-direl-request-post-id' => (string) $this->resolve_request_post_id(),

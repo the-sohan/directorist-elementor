@@ -1313,6 +1313,7 @@ class ListingCardTemplateElement extends Container {
 		$empty_message  = trim( (string) ( $loop_context['empty_message'] ?? '' ) );
 		$empty_message  = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
 		$pagination_type = sanitize_key( (string) ( $loop_context['pagination_type'] ?? 'numbered' ) );
+		$display_mode    = sanitize_key( (string) ( $loop_context['display_mode'] ?? 'default' ) );
 		$cards_classes   = [
 			'directorist-elementor-loop__cards',
 			'directorist-archive-items',
@@ -1335,13 +1336,100 @@ class ListingCardTemplateElement extends Container {
 			return;
 		}
 
+		if ( 'slider' === $display_mode ) {
+			$this->render_loop_slider_cards( $settings, $loop_context, $listing_ids, $active_view );
+
+			return;
+		}
+
 		printf(
 			'<div class="%s">',
 			esc_attr( implode( ' ', $cards_classes ) )
 		);
 
-		$controller     = is_object( $loop_context['controller'] ?? null ) ? $loop_context['controller'] : null;
-		$previous_post  = $GLOBALS['post'] ?? null;
+		$this->render_loop_card_items( $settings, $loop_context, $listing_ids, $active_view );
+
+		echo '</div>';
+	}
+
+	/**
+	 * Render loop cards as a Swiper slider.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param array<string,mixed> $loop_context Loop context.
+	 * @param array<int,int>      $listing_ids Listing ids.
+	 * @param string              $active_view Active view.
+	 * @return void
+	 */
+	protected function render_loop_slider_cards( array $settings, array $loop_context, array $listing_ids, string $active_view ): void {
+		$slider_settings = is_array( $loop_context['slider_settings'] ?? null ) ? (array) $loop_context['slider_settings'] : [];
+		$desktop         = max( 1, absint( $slider_settings['slides_per_view'] ?? 3 ) );
+		$tablet          = max( 1, absint( $slider_settings['slides_per_view_tablet'] ?? 2 ) );
+		$mobile          = max( 1, absint( $slider_settings['slides_per_view_mobile'] ?? 1 ) );
+		$show_arrows     = ! empty( $slider_settings['show_arrow_navigation'] );
+		$show_dots       = ! empty( $slider_settings['show_dot_navigation'] );
+		$autoplay        = ! empty( $slider_settings['autoplay'] );
+		$effect          = sanitize_key( (string) ( $slider_settings['effect'] ?? 'slide' ) );
+		$grid_rows       = max( 1, min( 6, absint( $slider_settings['grid_rows'] ?? 2 ) ) );
+		$pause           = ! empty( $slider_settings['pause_on_hover'] );
+		$delay           = max( 100, absint( $slider_settings['autoplay_delay'] ?? 3000 ) );
+		$speed           = max( 100, absint( $slider_settings['transition_speed'] ?? 500 ) );
+		$should_loop     = count( $listing_ids ) > $desktop;
+		$breakpoints     = wp_json_encode(
+			[
+				0    => [ 'slidesPerView' => $mobile, 'spaceBetween' => 10 ],
+				768  => [ 'slidesPerView' => $tablet, 'spaceBetween' => 20 ],
+				1200 => [ 'slidesPerView' => $desktop, 'spaceBetween' => 30 ],
+			]
+		);
+		$slider_attrs    = [
+			'class'                  => [
+				'directorist-swiper',
+				'directorist-elementor-listings-loop-slider',
+				'directorist-elementor-listings-loop-slider--' . sanitize_html_class( $active_view ),
+			],
+			'data-sw-items'          => (string) $desktop,
+			'data-sw-margin'         => '30',
+			'data-sw-loop'           => $should_loop ? 'true' : 'false',
+			'data-sw-perslide'       => '1',
+			'data-sw-speed'          => (string) $speed,
+			'data-sw-delay'          => (string) $delay,
+			'data-sw-autoplay'       => $autoplay ? 'true' : 'false',
+			'data-sw-effect'         => $effect,
+			'data-sw-grid-rows'      => (string) $grid_rows,
+			'data-sw-pause-on-hover' => $pause ? 'true' : 'false',
+			'data-sw-responsive'     => is_string( $breakpoints ) ? $breakpoints : '{}',
+		];
+
+		echo '<div ' . $this->format_html_attributes( $slider_attrs ) . '>';
+		echo '<div class="swiper-wrapper">';
+		$this->render_loop_card_items( $settings, $loop_context, $listing_ids, $active_view, true );
+		echo '</div>';
+
+		$nav_hidden = $show_arrows ? '' : ' directorist-elementor-listings-loop-slider__navigation--hidden';
+		echo '<div class="directorist-swiper__navigation directorist-elementor-listings-loop-slider__navigation' . esc_attr( $nav_hidden ) . '">';
+		echo '<div class="directorist-swiper__nav directorist-swiper__nav--prev directorist-swiper__nav--prev-loop"><span aria-hidden="true">&#8249;</span></div>';
+		echo '<div class="directorist-swiper__nav directorist-swiper__nav--next directorist-swiper__nav--next-loop"><span aria-hidden="true">&#8250;</span></div>';
+		echo '</div>';
+
+		$dot_hidden = $show_dots ? '' : ' directorist-elementor-listings-loop-slider__pagination--hidden';
+		echo '<div class="directorist-swiper__pagination directorist-swiper__pagination--loop' . esc_attr( $dot_hidden ) . '"></div>';
+		echo '</div>';
+	}
+
+	/**
+	 * Render repeated card items.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param array<string,mixed> $loop_context Loop context.
+	 * @param array<int,int>      $listing_ids Listing ids.
+	 * @param string              $active_view Active view.
+	 * @param bool                $as_slides Whether to wrap each card as a Swiper slide.
+	 * @return void
+	 */
+	protected function render_loop_card_items( array $settings, array $loop_context, array $listing_ids, string $active_view, bool $as_slides = false ): void {
+		$controller    = is_object( $loop_context['controller'] ?? null ) ? $loop_context['controller'] : null;
+		$previous_post = $GLOBALS['post'] ?? null;
 
 		foreach ( $listing_ids as $index => $listing_id ) {
 			$listing_id = absint( $listing_id );
@@ -1366,9 +1454,19 @@ class ListingCardTemplateElement extends Container {
 			RenderContext::get_instance()->push_listing_context( $listing_id, $index, $directory_type_id );
 
 			try {
-				echo '<article class="directorist-elementor-loop__item">';
+				if ( $as_slides ) {
+					echo '<div class="swiper-slide">';
+					echo '<article class="directorist-elementor-loop__item directorist-elementor-loop__item--slider">';
+				} else {
+					echo '<article class="directorist-elementor-loop__item">';
+				}
+
 				$this->render_single_listing_card( [], $settings, $directory_type_id, $active_view );
 				echo '</article>';
+
+				if ( $as_slides ) {
+					echo '</div>';
+				}
 			} finally {
 				RenderContext::get_instance()->pop_listing_context();
 			}
@@ -1381,8 +1479,6 @@ class ListingCardTemplateElement extends Container {
 			unset( $GLOBALS['post'] );
 			wp_reset_postdata();
 		}
-
-		echo '</div>';
 	}
 
 	/**

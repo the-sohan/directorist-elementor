@@ -50,10 +50,11 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 	 * Build wrapper classes for this loop element.
 	 *
 	 * @param string $active_view Active view type.
+	 * @param string $display_mode Active display mode.
 	 * @return array<int,string>
 	 */
-	protected function get_loop_wrapper_classes( string $active_view ): array {
-		$classes   = parent::get_loop_wrapper_classes( $active_view );
+	protected function get_loop_wrapper_classes( string $active_view, string $display_mode = 'default' ): array {
+		$classes   = parent::get_loop_wrapper_classes( $active_view, $display_mode );
 		$classes[] = 'directorist-elementor-homepage-search-loop';
 
 		return $classes;
@@ -65,7 +66,7 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 	 * @return string
 	 */
 	protected function get_editor_notice(): string {
-		return __( 'Compose this result template with Search Directory Types, Homepage Search, header, filters, pagination, and card template.', 'directorist-elementor' );
+		return __( 'Compose this result template with Directory Types, Homepage Search, header, filters, pagination, and card template.', 'directorist-elementor' );
 	}
 
 	/**
@@ -75,7 +76,7 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 	 */
 	protected function get_default_children_elements(): array {
 		return [
-			$this->get_default_child_widget( 'directorist_search_directory_types', __( 'Search Directory Types', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_search_directory_types', __( 'Directory Types', 'directorist-elementor' ) ),
 			$this->get_default_search_element( 'directorist_homepage_search', __( 'Homepage Search', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_listings_header', __( 'Listings Header', 'directorist-elementor' ) ),
 			$this->get_default_card_template_element(),

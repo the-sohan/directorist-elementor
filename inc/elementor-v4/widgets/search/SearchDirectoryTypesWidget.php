@@ -19,7 +19,7 @@ class SearchDirectoryTypesWidget extends AbstractLoopUtilityWidget {
 	}
 
 	public function get_title(): string {
-		return __( 'Search Directory Types', 'directorist-elementor' );
+		return __( 'Directory Types', 'directorist-elementor' );
 	}
 
 	public function get_icon(): string {
@@ -141,7 +141,7 @@ class SearchDirectoryTypesWidget extends AbstractLoopUtilityWidget {
 
 		if ( ! $rendered ) {
 			$this->render_loop_context_placeholder(
-				__( 'Search Directory Types', 'directorist-elementor' ),
+				__( 'Directory Types', 'directorist-elementor' ),
 				__( 'Place this widget directly inside a Directorist listings loop to render directory type tabs.', 'directorist-elementor' )
 			);
 		}
