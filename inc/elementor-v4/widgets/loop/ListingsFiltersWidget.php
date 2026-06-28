@@ -588,7 +588,7 @@ class ListingsFiltersWidget extends AbstractLoopUtilityWidget {
 			Group_Control_Background::get_type(),
 			[
 				'name'     => 'filters_action_background',
-				'selector' => '{{WRAPPER}} .directorist-elementor-listings-filters .directorist-advanced-filter__action, {{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-modal__contents__footer',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-filters .directorist-advanced-filter__action',
 			]
 		);
 
@@ -596,7 +596,7 @@ class ListingsFiltersWidget extends AbstractLoopUtilityWidget {
 			Group_Control_Border::get_type(),
 			[
 				'name'     => 'filters_action_border',
-				'selector' => '{{WRAPPER}} .directorist-elementor-listings-filters .directorist-advanced-filter__action, {{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-modal__contents__footer',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-filters .directorist-advanced-filter__action',
 			]
 		);
 
@@ -604,7 +604,7 @@ class ListingsFiltersWidget extends AbstractLoopUtilityWidget {
 			Group_Control_Box_Shadow::get_type(),
 			[
 				'name'     => 'filters_action_shadow',
-				'selector' => '{{WRAPPER}} .directorist-elementor-listings-filters .directorist-advanced-filter__action, {{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-modal__contents__footer',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-filters .directorist-advanced-filter__action',
 			]
 		);
 
@@ -615,8 +615,7 @@ class ListingsFiltersWidget extends AbstractLoopUtilityWidget {
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', '%', 'em', 'rem' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-advanced-filter__action'        => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-modal__contents__footer' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-advanced-filter__action' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -628,151 +627,7 @@ class ListingsFiltersWidget extends AbstractLoopUtilityWidget {
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', '%' ],
 				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-advanced-filter__action'        => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-modal__contents__footer' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-				],
-			]
-		);
-
-		$this->end_controls_section();
-
-		$this->start_controls_section(
-			'section_filters_style_button',
-			[
-				'label' => __( 'Apply Button', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
-			]
-		);
-
-		$this->add_group_control(
-			Group_Control_Typography::get_type(),
-			[
-				'name'     => 'filters_button_typography',
-				'selector' => '{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit, {{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search',
-			]
-		);
-
-		$this->start_controls_tabs( 'tabs_filters_button_states' );
-
-		$this->start_controls_tab(
-			'tab_filters_button_normal',
-			[
-				'label' => __( 'Normal', 'directorist-elementor' ),
-			]
-		);
-
-		$this->add_control(
-			'filters_button_text_color',
-			[
-				'label'     => __( 'Text Color', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit' => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search' => 'color: {{VALUE}};',
-				],
-			]
-		);
-
-		$this->add_control(
-			'filters_button_background_color',
-			[
-				'label'     => __( 'Background', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search' => 'background-color: {{VALUE}};',
-				],
-			]
-		);
-
-		$this->add_control(
-			'filters_button_border_color',
-			[
-				'label'     => __( 'Border Color', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit' => 'border-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search' => 'border-color: {{VALUE}};',
-				],
-			]
-		);
-
-		$this->end_controls_tab();
-
-		$this->start_controls_tab(
-			'tab_filters_button_hover',
-			[
-				'label' => __( 'Hover', 'directorist-elementor' ),
-			]
-		);
-
-		$this->add_control(
-			'filters_button_hover_text_color',
-			[
-				'label'     => __( 'Text Color', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit:hover' => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit:focus' => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search:hover' => 'color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search:focus' => 'color: {{VALUE}};',
-				],
-			]
-		);
-
-		$this->add_control(
-			'filters_button_hover_background_color',
-			[
-				'label'     => __( 'Background', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit:hover' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit:focus' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search:hover' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search:focus' => 'background-color: {{VALUE}};',
-				],
-			]
-		);
-
-		$this->add_control(
-			'filters_button_hover_border_color',
-			[
-				'label'     => __( 'Border Color', 'directorist-elementor' ),
-				'type'      => Controls_Manager::COLOR,
-				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit:hover' => 'border-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit:focus' => 'border-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search:hover' => 'border-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search:focus' => 'border-color: {{VALUE}};',
-				],
-			]
-		);
-
-		$this->end_controls_tab();
-		$this->end_controls_tabs();
-
-		$this->add_responsive_control(
-			'filters_button_padding',
-			[
-				'label'      => __( 'Padding', 'directorist-elementor' ),
-				'type'       => Controls_Manager::DIMENSIONS,
-				'size_units' => [ 'px', 'em', 'rem' ],
-				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-				],
-			]
-		);
-
-		$this->add_responsive_control(
-			'filters_button_radius',
-			[
-				'label'      => __( 'Border Radius', 'directorist-elementor' ),
-				'type'       => Controls_Manager::DIMENSIONS,
-				'size_units' => [ 'px', '%' ],
-				'selectors'  => [
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-btn-submit' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-search-form-action__modal__btn-search' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-filters .directorist-advanced-filter__action' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -782,7 +637,7 @@ class ListingsFiltersWidget extends AbstractLoopUtilityWidget {
 		$this->start_controls_section(
 			'section_filters_style_reset_button',
 			[
-				'label' => __( 'Reset Button', 'directorist-elementor' ),
+				'label' => __( 'Clear All Button', 'directorist-elementor' ),
 				'tab'   => Controls_Manager::TAB_STYLE,
 			]
 		);
@@ -956,6 +811,8 @@ class ListingsFiltersWidget extends AbstractLoopUtilityWidget {
 					ARRAY_FILTER_USE_KEY
 				);
 				$search_form       = new Directorist_Listing_Search_Form( 'search_result', (int) $controller->current_listing_type, $search_field_atts );
+				$search_form->has_apply_filters_button = false;
+				$search_form->has_reset_filters_button = false;
 
 				if ( '' !== trim( (string) ( $settings['reset_text'] ?? '' ) ) ) {
 					$search_form->options['reset_sidebar_filters_text'] = (string) $settings['reset_text'];

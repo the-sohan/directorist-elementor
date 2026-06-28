@@ -402,6 +402,7 @@ class LoopRenderService {
 	 */
 	public function extract_utility_state_from_elements( array $elements ): array {
 		$state = [
+			'has_filters_widget'      => false,
 			'filters_mobile_floating' => false,
 			'has_pagination_widget'   => false,
 		];
@@ -419,6 +420,7 @@ class LoopRenderService {
 				}
 
 				if ( 'directorist_listings_filters' === $widget_type ) {
+					$state['has_filters_widget'] = true;
 					$settings = is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
 
 					if ( 'yes' === (string) ( $settings['mobile_floating'] ?? '' ) ) {
@@ -426,7 +428,7 @@ class LoopRenderService {
 					}
 				}
 
-				if ( ! empty( $state['filters_mobile_floating'] ) && ! empty( $state['has_pagination_widget'] ) ) {
+				if ( ! empty( $state['has_filters_widget'] ) && ! empty( $state['has_pagination_widget'] ) ) {
 					return;
 				}
 
@@ -436,7 +438,7 @@ class LoopRenderService {
 					$walk( $children );
 				}
 
-				if ( ! empty( $state['filters_mobile_floating'] ) && ! empty( $state['has_pagination_widget'] ) ) {
+				if ( ! empty( $state['has_filters_widget'] ) && ! empty( $state['has_pagination_widget'] ) ) {
 					return;
 				}
 			}

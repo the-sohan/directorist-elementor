@@ -108,6 +108,9 @@ class EditorPreviewController {
 					true,
 					null
 				);
+				$runtime_state['utility_state'] = LoopRenderService::get_instance()->extract_utility_state_from_elements(
+					is_array( $loop_payload['elements'] ?? null ) ? (array) $loop_payload['elements'] : []
+				);
 				LoopRenderService::get_instance()->push_loop_context( $runtime_state );
 			}
 
@@ -169,6 +172,9 @@ class EditorPreviewController {
 					$instance_id,
 					true,
 					null
+				);
+				$runtime_state['utility_state'] = LoopRenderService::get_instance()->extract_utility_state_from_elements(
+					is_array( $loop_payload['elements'] ?? null ) ? (array) $loop_payload['elements'] : []
 				);
 				LoopRenderService::get_instance()->push_loop_context( $runtime_state );
 			}

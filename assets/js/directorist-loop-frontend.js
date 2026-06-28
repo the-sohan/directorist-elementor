@@ -4,7 +4,7 @@
 	const HOME_SEARCH_SELECTOR = '.directorist-elementor-homepage-search';
 	const HOME_SEARCH_LOOP_SELECTOR = '.directorist-elementor-homepage-search-loop';
 	const HOME_SEARCH_FORM_SELECTOR = `${ HOME_SEARCH_SELECTOR } form.directorist-search-form, ${ HOME_SEARCH_SELECTOR } form.directorist-basic-search, ${ HOME_SEARCH_SELECTOR } form.directorist-advanced-search`;
-	const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
+	const MOBILE_MEDIA_QUERY = '(max-width: 991px)';
 	const pendingRequests = new Map();
 	const LOOP_FORM_SELECTOR = `${ LOOP_SELECTOR } form.directorist-search-form, ${ LOOP_SELECTOR } form.directorist-basic-search, ${ LOOP_SELECTOR } form.directorist-advanced-search, ${ LOOP_SELECTOR } form.directorist-advanced-filter__form`;
 	let infiniteScrollCheckScheduled = false;

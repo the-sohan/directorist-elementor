@@ -1647,12 +1647,51 @@
 		return elementData;
 	}
 
+	function serializeLoopUtilityElements( model ) {
+		if ( ! model || 'function' !== typeof model.get ) {
+			return [];
+		}
+
+		const childElements = model.get( 'elements' );
+		const elements = [];
+
+		if ( ! childElements || 'function' !== typeof childElements.forEach ) {
+			return elements;
+		}
+
+		childElements.forEach( function( childModel ) {
+			const widgetType = childModel && 'function' === typeof childModel.get
+				? childModel.get( 'widgetType' )
+				: '';
+
+			if ( isLoopUtilityWidget( widgetType ) ) {
+				elements.push( {
+					id: childModel.get( 'id' ),
+					elType: childModel.get( 'elType' ),
+					widgetType: widgetType,
+					settings: serializeEditorValue( childModel.get( 'settings' ) ),
+					elements: [],
+				} );
+				return;
+			}
+
+			serializeLoopUtilityElements( childModel ).forEach( function( element ) {
+				elements.push( element );
+			} );
+		} );
+
+		return elements;
+	}
+
 	function buildLoopPayload( container ) {
 		const settings = getContainerSettings( container );
 		const elementType = getContainerType( container );
 		const elementData = HOME_SEARCH_LOOP_WIDGET === elementType && container && container.model
 			? serializeElementModel( container.model )
 			: null;
+		const utilityElements = LOOP_WIDGET === elementType && container && container.model
+			? serializeLoopUtilityElements( container.model )
+			: [];
 
 		if ( ! settings ) {
 			return null;
@@ -1664,7 +1703,7 @@
 			settings: serializeEditorValue( settings ),
 			elements: HOME_SEARCH_LOOP_WIDGET === elementType && elementData && Array.isArray( elementData.elements )
 				? elementData.elements
-				: [],
+				: utilityElements,
 		};
 	}
 

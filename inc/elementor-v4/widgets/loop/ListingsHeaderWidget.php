@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4\Widgets\Loop;
 
+use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use Elementor\Controls_Manager;
 use Elementor\Group_Control_Background;
 use Elementor\Group_Control_Border;
@@ -73,6 +74,18 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'label'       => __( 'Listings Count Text', 'directorist-elementor' ),
 				'type'        => Controls_Manager::TEXT,
 				'placeholder' => __( 'Listings Found', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'show_filter_button',
+			[
+				'label'        => __( 'Show Filter Button', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
 			]
 		);
 
@@ -967,10 +980,11 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 
 		$this->with_active_loop_context(
 			function() use ( $settings, &$rendered ) {
-				$controller = $this->get_cloned_loop_controller();
-				$loop_context = $this->get_loop_context();
-				$utility_state = is_array( $loop_context['utility_state'] ?? null ) ? (array) $loop_context['utility_state'] : [];
+				$controller              = $this->get_cloned_loop_controller();
+				$utility_state           = $this->resolve_header_utility_state();
+				$has_filters_widget      = ! empty( $utility_state['has_filters_widget'] );
 				$filters_mobile_floating = ! empty( $utility_state['filters_mobile_floating'] );
+				$show_filter_button      = $has_filters_widget && $filters_mobile_floating && 'yes' === (string) ( $settings['show_filter_button'] ?? 'yes' );
 
 				if ( ! $controller || ! method_exists( $controller, 'header_bar_template' ) ) {
 					return;
@@ -986,12 +1000,18 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				$controller->display_sortby_dropdown = 'yes' === (string) ( $settings['enable_sorting'] ?? 'yes' );
 				$controller->has_filters_button      = false;
 				$controller->sidebar                 = 'no_sidebar';
+				$controller->advanced_filter         = false;
+				$controller->listing_filters_button  = '';
+				$controller->options['listing_filters_button'] = '';
 
-				if ( $filters_mobile_floating ) {
-					if ( $controller->display_viewas_dropdown ) {
+				if ( $show_filter_button ) {
+					$controller->advanced_filter         = true;
+					$controller->has_filters_button      = true;
+					$controller->listing_filters_button  = 'yes';
+					$controller->options['listing_filters_button'] = 'yes';
+
+					if ( $filters_mobile_floating && $controller->display_viewas_dropdown ) {
 						$controller->sidebar = 'left_sidebar';
-					} else {
-						$controller->has_filters_button = true;
 					}
 				}
 
@@ -1044,12 +1064,16 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 					}
 				}
 
-				$attributes = $this->build_loop_utility_attributes(
-					[
-						'directorist-elementor-listings-header',
-						'directorist-elementor-listings-archive-header',
-					]
-				);
+				$header_classes = [
+					'directorist-elementor-listings-header',
+					'directorist-elementor-listings-archive-header',
+				];
+
+				if ( $show_filter_button ) {
+					$header_classes[] = 'directorist-elementor-listings-header--floating-filters';
+				}
+
+				$attributes = $this->build_loop_utility_attributes( $header_classes );
 
 				echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
 				$controller->header_bar_template();
@@ -1065,5 +1089,35 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				__( 'Place this widget inside Listings Loop to render listing count, view switcher, and sorting.', 'directorist-elementor' )
 			);
 		}
+	}
+
+	/**
+	 * Resolve loop utility state for header rendering.
+	 *
+	 * Elementor can render the selected header widget with a loop context that
+	 * lacks the sibling utility summary. In editor renders, recover that summary
+	 * from the nearest ancestor Listings Loop so the filter button follows the
+	 * actual composed filters widget.
+	 *
+	 * @return array<string,bool>
+	 */
+	protected function resolve_header_utility_state(): array {
+		$loop_context  = $this->get_loop_context();
+		$utility_state = is_array( $loop_context['utility_state'] ?? null ) ? (array) $loop_context['utility_state'] : [];
+
+		if ( ! empty( $utility_state['has_filters_widget'] ) || ! $this->is_editor_context() ) {
+			return $utility_state;
+		}
+
+		$loop_element = $this->resolve_ancestor_loop_element();
+		if ( ! is_array( $loop_element ) ) {
+			return $utility_state;
+		}
+
+		$resolved_state = LoopRenderService::get_instance()->extract_utility_state_from_elements(
+			is_array( $loop_element['elements'] ?? null ) ? (array) $loop_element['elements'] : []
+		);
+
+		return array_merge( $utility_state, $resolved_state );
 	}
 }

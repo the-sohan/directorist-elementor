@@ -28,6 +28,18 @@ class ListingsLoopElement extends Container {
 	protected array $runtime_state_cache = [];
 
 	/**
+	 * Loop utility widgets that contribute runtime state.
+	 *
+	 * @var array<int,string>
+	 */
+	protected const LOOP_UTILITY_WIDGET_TYPES = [
+		'directorist_search_directory_types',
+		'directorist_listings_header',
+		'directorist_listings_filters',
+		'directorist_listings_pagination',
+	];
+
+	/**
 	 * Get element type.
 	 *
 	 * @return string
@@ -917,7 +929,10 @@ class ListingsLoopElement extends Container {
 		$runtime_state    = $this->get_runtime_state( $settings, $instance_id );
 		$loop_raw_data    = $this->get_raw_data();
 		$runtime_state['utility_state'] = LoopRenderService::get_instance()->extract_utility_state_from_elements(
-			is_array( $loop_raw_data['elements'] ?? null ) ? (array) $loop_raw_data['elements'] : []
+			array_merge(
+				is_array( $loop_raw_data['elements'] ?? null ) ? (array) $loop_raw_data['elements'] : [],
+				$this->get_child_utility_raw_elements( $children )
+			)
 		);
 
 		if ( ! $this->is_editor_context() ) {
@@ -952,6 +967,70 @@ class ListingsLoopElement extends Container {
 		} finally {
 			RenderContext::get_instance()->pop_loop_context();
 		}
+	}
+
+	/**
+	 * Build a compact raw-data list for utility child widgets.
+	 *
+	 * Elementor does not consistently expose nested children in get_raw_data()
+	 * during editor renders, but utility widgets still need loop-wide state.
+	 *
+	 * @param array<int,object> $children Child elements.
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function get_child_utility_raw_elements( array $children ): array {
+		$utility_elements = [];
+
+		foreach ( $children as $child ) {
+			if ( ! is_object( $child ) ) {
+				continue;
+			}
+
+			$raw_data = [];
+			try {
+				if ( is_callable( [ $child, 'get_raw_data' ] ) ) {
+					$raw_data = $child->get_raw_data();
+				}
+			} catch ( \Throwable $throwable ) {
+				$raw_data = [];
+			}
+
+			if ( ! is_array( $raw_data ) ) {
+				$raw_data = [];
+			}
+
+			if ( ! empty( $raw_data['hidden'] ) ) {
+				continue;
+			}
+
+			$widget_type = sanitize_key( (string) ( $raw_data['widgetType'] ?? '' ) );
+			if ( '' === $widget_type && is_callable( [ $child, 'get_name' ] ) ) {
+				$widget_type = sanitize_key( (string) $child->get_name() );
+			}
+
+			if ( ! in_array( $widget_type, self::LOOP_UTILITY_WIDGET_TYPES, true ) ) {
+				continue;
+			}
+
+			$settings = is_array( $raw_data['settings'] ?? null ) ? (array) $raw_data['settings'] : [];
+			if ( empty( $settings ) && is_callable( [ $child, 'get_settings_for_display' ] ) ) {
+				try {
+					$settings = (array) $child->get_settings_for_display();
+				} catch ( \Throwable $throwable ) {
+					$settings = [];
+				}
+			}
+
+			$utility_elements[] = [
+				'id'         => (string) ( $raw_data['id'] ?? '' ),
+				'elType'     => (string) ( $raw_data['elType'] ?? 'widget' ),
+				'widgetType' => $widget_type,
+				'settings'   => $settings,
+				'elements'   => [],
+			];
+		}
+
+		return $utility_elements;
 	}
 
 	/**
