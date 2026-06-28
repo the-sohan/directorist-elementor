@@ -23,6 +23,7 @@ use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
 use DirectoristElementor\ElementorV4\Render\AuthorProfileRenderService;
 use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use DirectoristElementor\ElementorV4\Render\PricingPlanRenderService;
+use DirectoristElementor\ElementorV4\Render\SearchFormRenderService;
 use DirectoristElementor\ElementorV4\Render\TaxonomyCompositionRenderService;
 use DirectoristElementor\ElementorV4\ThemeBuilder\TemplateCacheController;
 use DirectoristElementor\ElementorV4\ThemeBuilder\ThemeBuilderSupport;
@@ -80,6 +81,7 @@ class Bootstrap {
 		LoopRenderService::get_instance();
 		ElementTreeRenderService::get_instance();
 		AuthorProfileRenderService::get_instance();
+		SearchFormRenderService::get_instance();
 		TaxonomyCompositionRenderService::get_instance();
 		PricingPlanRenderService::get_instance();
 		EditorPreviewController::get_instance();

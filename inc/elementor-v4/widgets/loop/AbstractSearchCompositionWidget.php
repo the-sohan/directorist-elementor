@@ -1,0 +1,745 @@
+<?php
+/**
+ * Base composable search widget.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\ElementorV4\Widgets\Loop;
+
+use Directorist\Directorist_Listing_Search_Form;
+use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\CategoryRegistrar;
+use DirectoristElementor\ElementorV4\Context\EditorContext;
+use DirectoristElementor\ElementorV4\Context\InstanceState;
+use DirectoristElementor\ElementorV4\Context\RenderContext;
+use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
+use DirectoristElementor\ElementorV4\Render\LoopRenderService;
+use DirectoristElementor\ElementorV4\Render\SearchFormRenderService;
+use Elementor\Includes\Elements\Container;
+
+abstract class AbstractSearchCompositionWidget extends Container {
+
+	/**
+	 * Cached raw child payloads.
+	 *
+	 * @var array<int,array<string,mixed>>|null
+	 */
+	protected $render_child_raw_elements = null;
+
+	protected function get_directorist_category_slug(): string {
+		return CategoryRegistrar::CATEGORY_ARCHIVE;
+	}
+
+	public function get_categories(): array {
+		return [ $this->get_directorist_category_slug() ];
+	}
+
+	public function get_keywords(): array {
+		return [ 'directorist', 'directory', 'listing', 'search' ];
+	}
+
+	public function get_panel_presets() {
+		return [];
+	}
+
+	protected function is_dynamic_content(): bool {
+		return true;
+	}
+
+	public function has_widget_inner_wrapper(): bool {
+		return false;
+	}
+
+	protected function get_default_children_elements() {
+		return SearchFormRenderService::get_instance()->get_default_search_child_elements(
+			0,
+			$this->default_template_includes_submit_button()
+		);
+	}
+
+	protected function default_template_includes_submit_button(): bool {
+		return true;
+	}
+
+	protected function get_default_children_title() {
+		return __( 'Search Fields', 'directorist-elementor' );
+	}
+
+	protected function get_default_children_placeholder_selector() {
+		return '.directorist-elementor-search-composition__storage';
+	}
+
+	protected function get_default_children_container_placeholder_selector() {
+		return '.directorist-elementor-search-composition__canvas';
+	}
+
+	protected function get_default_repeater_title_setting_key() {
+		return '_title';
+	}
+
+	protected function get_initial_config(): array {
+		$config           = parent::get_initial_config();
+		$default_children = $this->get_default_children_elements();
+
+		$config['show_in_panel'] = true;
+		$config['categories'] = [ CategoryRegistrar::CATEGORY_ARCHIVE ];
+		$config['title'] = $this->get_title();
+		$config['icon'] = $this->get_icon();
+		$config['include_in_widgets_config'] = true;
+		$config['default_children'] = $default_children;
+		$config['defaults'] = array_merge(
+			is_array( $config['defaults'] ?? null ) ? $config['defaults'] : [],
+			[
+				'elements'                             => $default_children,
+				'elements_title'                       => $this->get_default_children_title(),
+				'elements_placeholder_selector'        => $this->get_default_children_placeholder_selector(),
+				'child_container_placeholder_selector' => $this->get_default_children_container_placeholder_selector(),
+				'repeater_title_setting'               => $this->get_default_repeater_title_setting_key(),
+			]
+		);
+		$config['support_improved_repeaters'] = true;
+		$config['target_container'] = [ $this->get_default_children_placeholder_selector() ];
+		$config['node'] = 'div';
+		$config['is_interlaced'] = true;
+		$config['directorist_default_search_elements'] = $default_children;
+
+		return $config;
+	}
+
+	protected function register_controls() {
+		$this->register_widget_controls();
+		parent::register_controls();
+	}
+
+	protected function register_widget_controls(): void {
+	}
+
+	protected function is_editor_context(): bool {
+		return EditorContext::get_instance()->is_editor_request();
+	}
+
+	protected function format_html_attributes( array $attributes ): string {
+		$pairs = [];
+
+		foreach ( $attributes as $attribute_name => $attribute_value ) {
+			if ( null === $attribute_value || false === $attribute_value ) {
+				continue;
+			}
+
+			if ( is_array( $attribute_value ) ) {
+				$attribute_value = implode( ' ', array_filter( array_map( 'strval', $attribute_value ) ) );
+			}
+
+			$pairs[] = sprintf(
+				'%1$s="%2$s"',
+				esc_attr( $attribute_name ),
+				esc_attr( (string) $attribute_value )
+			);
+		}
+
+		return implode( ' ', $pairs );
+	}
+
+	protected function render_placeholder( string $title, string $description, string $meta = '' ): string {
+		$meta_markup = '' !== $meta
+			? sprintf( '<p class="directorist-elementor-placeholder__meta">%s</p>', esc_html( $meta ) )
+			: '';
+
+		return sprintf(
+			'<div class="directorist-elementor-placeholder"><p class="directorist-elementor-placeholder__title">%1$s</p><p>%2$s</p>%3$s</div>',
+			esc_html( $title ),
+			esc_html( $description ),
+			$meta_markup
+		);
+	}
+
+	public function render_directorist_preview_content(): string {
+		ob_start();
+		$this->render();
+
+		return trim( (string) ob_get_clean() );
+	}
+
+	/**
+	 * Get current loop context.
+	 *
+	 * @return array<string,mixed>
+	 */
+	protected function get_loop_context(): array {
+		return RenderContext::get_instance()->current_loop_context();
+	}
+
+	/**
+	 * Get current loop controller.
+	 *
+	 * @return object|null
+	 */
+	protected function get_loop_controller() {
+		$loop_context = $this->get_loop_context();
+		$controller   = $loop_context['controller'] ?? null;
+
+		return is_object( $controller ) ? $controller : null;
+	}
+
+	/**
+	 * Get mutable loop controller.
+	 *
+	 * @return object|null
+	 */
+	protected function get_cloned_loop_controller() {
+		$controller = $this->get_loop_controller();
+
+		return is_object( $controller ) ? clone $controller : null;
+	}
+
+	/**
+	 * Execute callback within active loop context.
+	 *
+	 * @param callable $callback Render callback.
+	 * @return bool
+	 */
+	protected function with_active_loop_context( callable $callback ): bool {
+		if ( ! empty( $this->get_loop_context() ) ) {
+			$callback();
+
+			return true;
+		}
+
+		if ( ! $this->is_editor_context() || ! class_exists( '\\Elementor\\Plugin' ) ) {
+			return false;
+		}
+
+		$loop_element = $this->resolve_ancestor_loop_element();
+
+		if ( ! is_array( $loop_element ) ) {
+			return false;
+		}
+
+		$loop_settings = is_array( $loop_element['settings'] ?? null ) ? (array) $loop_element['settings'] : [];
+		if ( 'directorist_homepage_search_loop' === sanitize_key( (string) ( $loop_element['elType'] ?? '' ) ) ) {
+			$loop_settings['query_mode'] = 'default';
+			$loop_settings['query_type'] = 'regular';
+			$loop_settings['directorist_elementor_source'] = 'homepage-search-loop';
+			$loop_settings = $this->hydrate_homepage_search_loop_settings( $loop_settings, $loop_element );
+		}
+
+		$instance_id = InstanceState::get_instance()->normalize_instance_id(
+			'direl-loop-' . sanitize_key( (string) ( $loop_element['id'] ?? 'preview' ) )
+		);
+		$runtime_state = LoopRenderService::get_instance()->build_runtime_state(
+			$loop_settings,
+			$instance_id,
+			true,
+			null
+		);
+		$runtime_state['utility_state'] = LoopRenderService::get_instance()->extract_utility_state_from_elements(
+			is_array( $loop_element['elements'] ?? null ) ? (array) $loop_element['elements'] : []
+		);
+
+		LoopRenderService::get_instance()->push_loop_context( $runtime_state );
+
+		try {
+			$callback();
+		} finally {
+			RenderContext::get_instance()->pop_loop_context();
+		}
+
+		return true;
+	}
+
+	/**
+	 * Render composed search markup.
+	 *
+	 * @param array<int,string>   $classes Wrapper classes.
+	 * @param array<string,mixed> $attributes Wrapper attributes.
+	 * @param bool                $suppress_submit Whether submit widgets should render.
+	 * @return bool
+	 */
+	protected function render_search_composition( array $classes = [], array $attributes = [], bool $suppress_submit = false ): bool {
+		$controller = $this->get_cloned_loop_controller();
+
+		if ( ! $controller || ! class_exists( Directorist_Listing_Search_Form::class ) ) {
+			return false;
+		}
+
+		$search_form = $this->create_search_form( $controller );
+		if ( ! $search_form ) {
+			return false;
+		}
+
+		$children = $this->get_render_child_raw_elements();
+		if ( empty( $children ) ) {
+			if ( $this->is_editor_context() ) {
+				echo wp_kses_post(
+					$this->render_placeholder(
+						$this->get_title(),
+						__( 'Add Directorist search field widgets inside this search composition.', 'directorist-elementor' )
+					)
+				);
+			}
+			return true;
+		}
+
+		$attributes = $this->build_loop_utility_attributes( $classes, $attributes );
+		$action_url = $this->get_search_action_url();
+		$context    = [
+			'controller'          => $controller,
+			'searchform'          => $search_form,
+			'directory_type_id'   => $this->get_controller_directory_type_id( $controller ),
+			'directory_type_ids'  => $this->get_context_directory_type_ids(),
+			'query_id'            => absint( $this->get_loop_context()['query_args']['query_id'] ?? 0 ),
+			'suppress_submit'     => $suppress_submit,
+			'is_editor'           => $this->is_editor_context(),
+		];
+
+		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
+		RenderContext::get_instance()->push_search_form_context( $context );
+
+		try {
+			echo '<div class="directorist-elementor-listings-search__form directorist-elementor-listings-archive-search-form directorist-elementor-search-composition__form">';
+			echo '<form action="' . esc_url( $action_url ) . '" class="directorist-search-form directorist-basic-search">';
+			echo '<div class="directorist-search-form__box">';
+			echo '<div class="directorist-search-form-top directorist-flex directorist-align-center directorist-search-form-inline directorist-search-form__top directorist-elementor-search-composition__body">';
+			echo '<input type="hidden" name="directory_type" value="' . esc_attr( $this->get_controller_directory_type_slug( $controller ) ) . '">';
+			$this->render_raw_children( $this->filter_search_field_children( $children ) );
+			echo '</div></div></form></div>';
+			if ( $this->is_editor_context() ) {
+				$this->render_editor_storage();
+			}
+		} finally {
+			RenderContext::get_instance()->pop_search_form_context();
+		}
+
+		echo '</div>';
+
+		return true;
+	}
+
+	/**
+	 * Render hidden editor storage target for nested children.
+	 *
+	 * @return void
+	 */
+	protected function render_editor_storage(): void {
+		echo '<div class="directorist-elementor-search-composition__storage" aria-hidden="true">';
+		echo '<div class="directorist-elementor-search-composition__template">';
+		echo '<div class="directorist-elementor-search-composition__canvas"></div>';
+		echo '</div></div>';
+	}
+
+	/**
+	 * Backbone editor template.
+	 *
+	 * @return void
+	 */
+	protected function content_template() {
+		?>
+		<div class="directorist-elementor-listings-search directorist-elementor-search-composition directorist-elementor-search-composition--editor">
+			<div class="directorist-elementor-search-composition__preview-surface">
+				<div class="directorist-elementor-placeholder directorist-elementor-search-composition__preview-loading">
+					<p class="directorist-elementor-placeholder__title"><?php echo esc_html__( 'Loading Search', 'directorist-elementor' ); ?></p>
+					<p><?php echo esc_html__( 'Rendering the search composition for the current directory context.', 'directorist-elementor' ); ?></p>
+				</div>
+			</div>
+			<div class="directorist-elementor-search-composition__storage" aria-hidden="true">
+				<div class="directorist-elementor-search-composition__template">
+					<div class="directorist-elementor-search-composition__canvas"></div>
+				</div>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Create the core search form model.
+	 *
+	 * @param object $controller Loop controller.
+	 * @return Directorist_Listing_Search_Form|null
+	 */
+	protected function create_search_form( object $controller ): ?Directorist_Listing_Search_Form {
+		if ( ! class_exists( Directorist_Listing_Search_Form::class ) ) {
+			return null;
+		}
+
+		$search_field_atts = array_filter(
+			(array) ( $controller->atts ?? [] ),
+			static function( $key ): bool {
+				return 0 === strpos( (string) $key, 'filter_' );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
+
+		return new Directorist_Listing_Search_Form(
+			'search_result',
+			$this->get_controller_directory_type_id( $controller ),
+			$search_field_atts
+		);
+	}
+
+	/**
+	 * Get search action URL.
+	 *
+	 * @return string
+	 */
+	protected function get_search_action_url(): string {
+		if ( function_exists( 'atbdp_search_result_page_link' ) ) {
+			ob_start();
+			atbdp_search_result_page_link();
+			$url = trim( (string) ob_get_clean() );
+
+			if ( '' !== $url ) {
+				return $url;
+			}
+		}
+
+		return home_url( '/' );
+	}
+
+	/**
+	 * Build loop utility wrapper attributes.
+	 *
+	 * @param array<int,string>   $classes Classes.
+	 * @param array<string,mixed> $attributes Attributes.
+	 * @return array<string,mixed>
+	 */
+	protected function build_loop_utility_attributes( array $classes = [], array $attributes = [] ): array {
+		$loop_context = $this->get_loop_context();
+		$data_atts    = is_array( $loop_context['data_atts'] ?? null ) ? (array) $loop_context['data_atts'] : [];
+
+		return array_merge(
+			[
+				'class'     => array_merge( [ 'directorist-elementor-loop-utility' ], $classes ),
+				'data-atts' => ! empty( $data_atts ) ? wp_json_encode( $data_atts ) : null,
+			],
+			$attributes
+		);
+	}
+
+	/**
+	 * Render a standard loop-context placeholder.
+	 *
+	 * @param string $title Placeholder title.
+	 * @param string $description Placeholder description.
+	 * @return void
+	 */
+	protected function render_loop_context_placeholder( string $title, string $description ): void {
+		if ( $this->is_editor_context() ) {
+			echo wp_kses_post( $this->render_placeholder( $title, $description ) );
+		}
+	}
+
+	/**
+	 * Filter stale directory type controls out of composed search fields.
+	 *
+	 * @param array<int,array<string,mixed>> $children Raw children.
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function filter_search_field_children( array $children ): array {
+		$fields = [];
+
+		foreach ( $children as $child ) {
+			if ( ! is_array( $child ) ) {
+				continue;
+			}
+
+			if ( 'directorist_search_directory_types' === sanitize_key( (string) ( $child['widgetType'] ?? '' ) ) ) {
+				continue;
+			}
+
+			$fields[] = $child;
+		}
+
+		return $fields;
+	}
+
+	/**
+	 * Render raw child element payloads.
+	 *
+	 * @param array<int,array<string,mixed>> $children Raw children.
+	 * @return void
+	 */
+	protected function render_raw_children( array $children ): void {
+		foreach ( $children as $child ) {
+			if ( ! is_array( $child ) ) {
+				continue;
+			}
+
+			echo ElementTreeRenderService::get_instance()->render_element( $child ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Elementor renders child element output.
+		}
+	}
+
+	/**
+	 * Get raw child payloads.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function get_render_child_raw_elements(): array {
+		if ( is_array( $this->render_child_raw_elements ) ) {
+			return $this->render_child_raw_elements;
+		}
+
+		$raw_data = $this->get_current_widget_raw_data();
+		if ( null === $raw_data && method_exists( $this, 'get_raw_data' ) ) {
+			$raw_data = $this->get_raw_data();
+		}
+
+		$normalized = [];
+		foreach ( array_values( (array) ( $raw_data['elements'] ?? [] ) ) as $raw_child ) {
+			if ( is_array( $raw_child ) && empty( $raw_child['hidden'] ) ) {
+				$normalized[] = $raw_child;
+			}
+		}
+
+		$this->render_child_raw_elements = $normalized;
+
+		return $this->render_child_raw_elements;
+	}
+
+	/**
+	 * Get current widget raw data on frontend.
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	protected function get_current_widget_raw_data(): ?array {
+		if ( $this->is_editor_context() || ! class_exists( '\\Elementor\\Plugin' ) ) {
+			return null;
+		}
+
+		$current_document = \Elementor\Plugin::$instance->documents->get_current();
+		if ( ! $current_document || ! method_exists( $current_document, 'get_elements_data' ) ) {
+			return null;
+		}
+
+		$element_data = $this->find_raw_element_by_id(
+			(array) $current_document->get_elements_data(),
+			(string) $this->get_id()
+		);
+
+		return is_array( $element_data ) ? $element_data : null;
+	}
+
+	/**
+	 * Find raw element payload by id.
+	 *
+	 * @param array<int,mixed> $elements Elements.
+	 * @param string           $target_id Target id.
+	 * @return array<string,mixed>|null
+	 */
+	protected function find_raw_element_by_id( array $elements, string $target_id ): ?array {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			if ( $target_id === (string) ( $element['id'] ?? '' ) ) {
+				return $element;
+			}
+
+			$children = (array) ( $element['elements'] ?? [] );
+			if ( empty( $children ) ) {
+				continue;
+			}
+
+			$found = $this->find_raw_element_by_id( $children, $target_id );
+			if ( is_array( $found ) ) {
+				return $found;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Resolve ancestor loop element from current document.
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	protected function resolve_ancestor_loop_element(): ?array {
+		if ( ! $this->is_editor_context() || ! class_exists( '\\Elementor\\Plugin' ) ) {
+			return null;
+		}
+
+		$current_document = \Elementor\Plugin::$instance->documents->get_current();
+		if ( ! $current_document || ! method_exists( $current_document, 'get_elements_data' ) ) {
+			return null;
+		}
+
+		return $this->find_ancestor_loop_element(
+			(array) $current_document->get_elements_data(),
+			(string) $this->get_id()
+		);
+	}
+
+	/**
+	 * Find nearest loop ancestor for a widget id.
+	 *
+	 * @param array<int,array<string,mixed>> $elements Elements.
+	 * @param string                         $target_id Target id.
+	 * @param array<string,mixed>|null       $current_loop Current loop.
+	 * @return array<string,mixed>|null
+	 */
+	protected function find_ancestor_loop_element( array $elements, string $target_id, ?array $current_loop = null ): ?array {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			$next_loop = $current_loop;
+			if ( in_array( sanitize_key( (string) ( $element['elType'] ?? '' ) ), [ 'directorist_listings_loop', 'directorist_homepage_search_loop' ], true ) ) {
+				$next_loop = $element;
+			}
+
+			if ( $target_id === (string) ( $element['id'] ?? '' ) ) {
+				return $next_loop;
+			}
+
+			$children = (array) ( $element['elements'] ?? [] );
+			if ( empty( $children ) ) {
+				continue;
+			}
+
+			$found = $this->find_ancestor_loop_element( $children, $target_id, $next_loop );
+			if ( is_array( $found ) ) {
+				return $found;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Copy Homepage Search settings into isolated Homepage Search Loop renders.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @param array<string,mixed> $loop_element Loop element.
+	 * @return array<string,mixed>
+	 */
+	protected function hydrate_homepage_search_loop_settings( array $settings, array $loop_element ): array {
+		$search_settings = $this->find_homepage_search_settings_in_elements(
+			is_array( $loop_element['elements'] ?? null ) ? (array) $loop_element['elements'] : []
+		);
+
+		if ( empty( $search_settings ) ) {
+			return $settings;
+		}
+
+		$directory_ids = $this->normalize_id_list( $search_settings['directory_type_ids'] ?? [] );
+		$default_id    = absint( $search_settings['default_directory_type_id'] ?? 0 );
+
+		if ( $default_id > 0 && ! empty( $directory_ids ) && ! in_array( $default_id, $directory_ids, true ) ) {
+			$default_id = (int) $directory_ids[0];
+		}
+
+		if ( $default_id <= 0 && ! empty( $directory_ids ) ) {
+			$default_id = (int) $directory_ids[0];
+		}
+
+		$settings['directory_type_ids'] = $directory_ids;
+		$settings['default_directory_type_id'] = $default_id;
+
+		return $settings;
+	}
+
+	/**
+	 * Find Homepage Search settings in raw children.
+	 *
+	 * @param array<int,mixed> $elements Elements.
+	 * @return array<string,mixed>
+	 */
+	protected function find_homepage_search_settings_in_elements( array $elements ): array {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			$element_type = sanitize_key( (string) ( $element['widgetType'] ?? $element['elType'] ?? '' ) );
+
+			if ( 'directorist_homepage_search' === $element_type ) {
+				return is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
+			}
+
+			$children = is_array( $element['elements'] ?? null ) ? (array) $element['elements'] : [];
+			if ( empty( $children ) ) {
+				continue;
+			}
+
+			$settings = $this->find_homepage_search_settings_in_elements( $children );
+			if ( ! empty( $settings ) ) {
+				return $settings;
+			}
+		}
+
+		return [];
+	}
+
+	/**
+	 * Normalize id lists.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return array<int,int>
+	 */
+	protected function normalize_id_list( $value ): array {
+		if ( is_string( $value ) ) {
+			$value = array_filter( array_map( 'trim', explode( ',', $value ) ) );
+		}
+
+		if ( ! is_array( $value ) ) {
+			return [];
+		}
+
+		return array_values( array_unique( array_filter( array_map( 'absint', $value ) ) ) );
+	}
+
+	/**
+	 * Resolve controller directory id.
+	 *
+	 * @param object $controller Controller.
+	 * @return int
+	 */
+	protected function get_controller_directory_type_id( object $controller ): int {
+		$directory_type_id = absint( $controller->current_listing_type ?? 0 );
+
+		if ( $directory_type_id <= 0 ) {
+			$directory_type_id = absint( $controller->directory_type_id ?? 0 );
+		}
+
+		if ( $directory_type_id <= 0 ) {
+			$directory_type_id = absint( $controller->atts['default_directory_type'] ?? $controller->atts['directory_type_id'] ?? 0 );
+		}
+
+		return $directory_type_id;
+	}
+
+	/**
+	 * Resolve controller directory slug.
+	 *
+	 * @param object $controller Controller.
+	 * @return string
+	 */
+	protected function get_controller_directory_type_slug( object $controller ): string {
+		if ( method_exists( $controller, 'get_directory_type_slug' ) ) {
+			return (string) $controller->get_directory_type_slug();
+		}
+
+		return sanitize_title( (string) ( $controller->atts['directory_type'] ?? '' ) );
+	}
+
+	/**
+	 * Resolve current loop directory ids.
+	 *
+	 * @return array<int,int>
+	 */
+	protected function get_context_directory_type_ids(): array {
+		$loop_context = $this->get_loop_context();
+		$ids          = $this->normalize_id_list( $loop_context['directory_type_ids'] ?? [] );
+
+		if ( ! empty( $ids ) ) {
+			return $ids;
+		}
+
+		$active = absint( $loop_context['active_directory'] ?? 0 );
+
+		return $active > 0 ? [ $active ] : [];
+	}
+}

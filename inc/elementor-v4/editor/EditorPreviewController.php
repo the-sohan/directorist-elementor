@@ -32,6 +32,7 @@ class EditorPreviewController {
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_taxonomy_archive', [ $this, 'handle_taxonomy_archive_preview' ] );
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_pricing_plans', [ $this, 'handle_pricing_plans_preview' ] );
 		add_action( 'wp_ajax_directorist_elementor_v4_preview_author_profile', [ $this, 'handle_author_profile_preview' ] );
+		add_action( 'wp_ajax_directorist_elementor_v4_preview_search_composition', [ $this, 'handle_search_composition_preview' ] );
 	}
 
 	/**
@@ -178,6 +179,68 @@ class EditorPreviewController {
 				wp_send_json_error(
 					[
 						'message' => __( 'Unable to render the loop utility preview.', 'directorist-elementor' ),
+					],
+					500
+				);
+			}
+
+			wp_send_json_success(
+				[
+					'html' => $html,
+				]
+			);
+		} finally {
+			if ( $has_loop ) {
+				RenderContext::get_instance()->pop_loop_context();
+			}
+
+			EditorContext::get_instance()->set_forced_editor_request( false );
+			$this->end_editor_render_session( $session );
+		}
+	}
+
+	/**
+	 * Render a composable search widget preview against optional live loop scope.
+	 *
+	 * Listings Search needs the parent loop scope. Standalone Homepage Search can
+	 * render without one because the widget resolves the result-template contract
+	 * and builds a loop state from its own directory settings.
+	 *
+	 * @return void
+	 */
+	public function handle_search_composition_preview(): void {
+		$this->authorize_preview_request();
+
+		$payload        = $this->get_payload();
+		$loop_payload   = is_array( $payload['loop'] ?? null ) ? (array) $payload['loop'] : [];
+		$widget_payload = is_array( $payload['widget'] ?? null ) ? (array) $payload['widget'] : [];
+		$loop_settings  = is_array( $loop_payload['settings'] ?? null ) ? (array) $loop_payload['settings'] : [];
+		$loop_settings  = $this->normalize_loop_preview_settings( $loop_settings, $loop_payload );
+		$instance_id    = InstanceState::get_instance()->normalize_instance_id(
+			'direl-loop-' . sanitize_key( (string) ( $loop_payload['id'] ?? 'preview' ) )
+		);
+		$session        = $this->begin_editor_render_session( absint( $payload['editor_post_id'] ?? 0 ) );
+		$has_loop       = ! empty( $loop_settings );
+
+		EditorContext::get_instance()->set_forced_editor_request( true );
+
+		try {
+			if ( $has_loop ) {
+				$runtime_state = LoopRenderService::get_instance()->build_runtime_state(
+					$loop_settings,
+					$instance_id,
+					true,
+					null
+				);
+				LoopRenderService::get_instance()->push_loop_context( $runtime_state );
+			}
+
+			$html = ElementTreeRenderService::get_instance()->render_widget_content( $widget_payload );
+
+			if ( '' === $html ) {
+				wp_send_json_error(
+					[
+						'message' => __( 'Unable to render the search composition preview.', 'directorist-elementor' ),
 					],
 					500
 				);
@@ -475,7 +538,9 @@ class EditorPreviewController {
 				continue;
 			}
 
-			if ( 'directorist_homepage_search' === sanitize_key( (string) ( $element['widgetType'] ?? '' ) ) ) {
+			$element_type = sanitize_key( (string) ( $element['widgetType'] ?? $element['elType'] ?? '' ) );
+
+			if ( 'directorist_homepage_search' === $element_type ) {
 				return is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
 			}
 

@@ -8,6 +8,7 @@
 namespace DirectoristElementor\ElementorV4\Assets;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\Render\SearchFormRenderService;
 use DirectoristElementor\Core\Plugin;
 use DirectoristElementor\Traits\Singleton;
 use Elementor\Plugin as ElementorPlugin;
@@ -108,6 +109,8 @@ class EditorAssetManager {
 				DirectoristBridge::get_instance()->get_directory_slug_options()
 			),
 			'customFieldWidgetNamesByDirectory' => $this->get_custom_field_widget_names_by_directory(),
+			'searchFormFieldsByDirectory' => SearchFormRenderService::get_instance()->get_search_fields_by_directory(),
+			'searchFieldWidgetTypes' => SearchFormRenderService::get_instance()->get_field_widget_types(),
 			'viewLabels'       => [
 				'grid' => __( 'Grid', 'directorist-elementor' ),
 				'list' => __( 'List', 'directorist-elementor' ),
@@ -134,6 +137,7 @@ class EditorAssetManager {
 					'taxonomyArchive' => 'directorist_elementor_v4_preview_taxonomy_archive',
 					'pricingPlans'    => 'directorist_elementor_v4_preview_pricing_plans',
 					'authorProfile'   => 'directorist_elementor_v4_preview_author_profile',
+					'searchComposition' => 'directorist_elementor_v4_preview_search_composition',
 				],
 			],
 		];

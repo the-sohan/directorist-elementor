@@ -339,7 +339,9 @@ class FrontendLoopController {
 				continue;
 			}
 
-			if ( 'directorist_homepage_search' === sanitize_key( (string) ( $element['widgetType'] ?? '' ) ) ) {
+			$element_type = sanitize_key( (string) ( $element['widgetType'] ?? $element['elType'] ?? '' ) );
+
+			if ( 'directorist_homepage_search' === $element_type ) {
 				return is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
 			}
 

@@ -79,6 +79,8 @@ class DirectoristBridge {
 			'directory_type_ids'        => [],
 			'default_directory_type_id' => 0,
 			'directory_type_id'         => 0,
+			'search_settings'           => [],
+			'search_elements'           => [],
 		];
 
 		$template_id = $this->resolve_home_search_result_template_id();
@@ -131,6 +133,10 @@ class DirectoristBridge {
 		$contract['directory_type_ids']        = $directory_ids;
 		$contract['default_directory_type_id'] = $default_id;
 		$contract['directory_type_id']         = $default_id;
+		$contract['search_settings']           = $search_settings;
+		$contract['search_elements']           = is_array( $contract_elements['search']['elements'] ?? null )
+			? (array) $contract_elements['search']['elements']
+			: [];
 
 		$this->home_search_contract_cache = $contract;
 		return $contract;
@@ -282,7 +288,9 @@ class DirectoristBridge {
 				continue;
 			}
 
-			if ( 'directorist_homepage_search' === sanitize_key( (string) ( $element['widgetType'] ?? '' ) ) ) {
+			$element_type = sanitize_key( (string) ( $element['widgetType'] ?? $element['elType'] ?? '' ) );
+
+			if ( 'directorist_homepage_search' === $element_type ) {
 				return $element;
 			}
 

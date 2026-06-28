@@ -12,6 +12,8 @@ use DirectoristElementor\ElementorV4\Elements\Loop\HomepageSearchLoopElement;
 use DirectoristElementor\ElementorV4\Elements\Loop\ListingCardTemplateElement;
 use DirectoristElementor\ElementorV4\Elements\Loop\ListingsLoopElement;
 use DirectoristElementor\ElementorV4\Elements\Pricing\PricingPlansElement;
+use DirectoristElementor\ElementorV4\Widgets\Loop\HomepageSearchWidget;
+use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsSearchWidget;
 use DirectoristElementor\Traits\Singleton;
 
 class ElementRegistrar {
@@ -43,6 +45,8 @@ class ElementRegistrar {
 
 		$elements_manager->register_element_type( new ListingsLoopElement() );
 		$elements_manager->register_element_type( new HomepageSearchLoopElement() );
+		$elements_manager->register_element_type( new ListingsSearchWidget() );
+		$elements_manager->register_element_type( new HomepageSearchWidget() );
 		$elements_manager->register_element_type( new ListingCardTemplateElement() );
 		$elements_manager->register_element_type( new PricingPlansElement() );
 		$elements_manager->register_element_type( new AuthorProfileElement() );

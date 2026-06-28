@@ -9,9 +9,25 @@ namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\CategoryRegistrar;
+use DirectoristElementor\ElementorV4\Render\SearchFormRenderService;
 use Elementor\Controls_Manager;
 
 abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
+
+	/**
+	 * Custom fields are available both as listing-card fields and contextual search fields.
+	 *
+	 * @return array<int,string>
+	 */
+	public function get_categories(): array {
+		$categories = [ CategoryRegistrar::CATEGORY_CUSTOM ];
+
+		if ( SearchFormRenderService::get_instance()->is_search_field_widget( $this->get_name() ) ) {
+			$categories[] = CategoryRegistrar::CATEGORY_SEARCH_FIELDS;
+		}
+
+		return $categories;
+	}
 
 	/**
 	 * Custom field widgets belong to the custom field category.

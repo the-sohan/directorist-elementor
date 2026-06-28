@@ -48,6 +48,13 @@ class RenderContext {
 	protected array $author_profile_context_stack = [];
 
 	/**
+	 * Search form context stack.
+	 *
+	 * @var array<int,array<string,mixed>>
+	 */
+	protected array $search_form_context_stack = [];
+
+	/**
 	 * Push loop context.
 	 *
 	 * @param string $instance_id Instance id.
@@ -174,6 +181,18 @@ class RenderContext {
 	}
 
 	/**
+	 * Push search form context.
+	 *
+	 * @param array $context Search form context.
+	 * @return array<string,mixed>
+	 */
+	public function push_search_form_context( array $context ): array {
+		$this->search_form_context_stack[] = $context;
+
+		return $context;
+	}
+
+	/**
 	 * Get current loop context.
 	 *
 	 * @return array<string,mixed>
@@ -229,6 +248,17 @@ class RenderContext {
 	}
 
 	/**
+	 * Get current search form context.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function current_search_form_context(): array {
+		$context = end( $this->search_form_context_stack );
+
+		return is_array( $context ) ? $context : [];
+	}
+
+	/**
 	 * Pop listing context.
 	 *
 	 * @return array<string,mixed>
@@ -257,6 +287,17 @@ class RenderContext {
 	 */
 	public function pop_pricing_plan_context(): array {
 		$context = array_pop( $this->pricing_plan_context_stack );
+
+		return is_array( $context ) ? $context : [];
+	}
+
+	/**
+	 * Pop search form context.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function pop_search_form_context(): array {
+		$context = array_pop( $this->search_form_context_stack );
 
 		return is_array( $context ) ? $context : [];
 	}

@@ -192,6 +192,10 @@ class ListingCardTitleWidget extends AbstractPresetFieldWidget {
 	 * @return void
 	 */
 	protected function render(): void {
+		if ( $this->maybe_render_search_field() ) {
+			return;
+		}
+
 		$settings   = $this->get_settings_for_display();
 		$listing_id = $this->get_current_listing_id();
 

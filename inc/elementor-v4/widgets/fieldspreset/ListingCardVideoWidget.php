@@ -298,6 +298,10 @@ class ListingCardVideoWidget extends AbstractMediaFieldWidget {
 	}
 
 	protected function render(): void {
+		if ( $this->maybe_render_search_field() ) {
+			return;
+		}
+
 		$listing_id = $this->resolve_listing_id();
 
 		if ( $listing_id <= 0 ) {

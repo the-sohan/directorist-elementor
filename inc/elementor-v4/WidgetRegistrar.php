@@ -62,11 +62,9 @@ use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardVideoWidget
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardViewCountWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardWebsiteWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardZipCodeWidget;
-use DirectoristElementor\ElementorV4\Widgets\Loop\HomepageSearchWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsFiltersWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsHeaderWidget;
 use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsPaginationWidget;
-use DirectoristElementor\ElementorV4\Widgets\Loop\ListingsSearchWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanActionButtonWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanActiveBadgeWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanDescriptionWidget;
@@ -77,6 +75,8 @@ use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanRecommendedBadge
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTitleWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTrialNoteWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTypeBadgeWidget;
+use DirectoristElementor\ElementorV4\Widgets\Search\SearchDirectoryTypesWidget;
+use DirectoristElementor\ElementorV4\Widgets\Search\SearchSubmitButtonWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingAuthorInfoWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBackWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBookmarkWidget;
@@ -152,8 +152,8 @@ class WidgetRegistrar {
 			new AllListingsWidget(),
 			new AllCategoriesWidget(),
 			new AllLocationsWidget(),
-			new HomepageSearchWidget(),
-			new ListingsSearchWidget(),
+			new SearchDirectoryTypesWidget(),
+			new SearchSubmitButtonWidget(),
 			new ListingsHeaderWidget(),
 			new ListingsFiltersWidget(),
 			new ListingsPaginationWidget(),

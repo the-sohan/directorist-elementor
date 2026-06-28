@@ -8,8 +8,24 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
 use DirectoristElementor\ElementorV4\CategoryRegistrar;
+use DirectoristElementor\ElementorV4\Render\SearchFormRenderService;
 
 abstract class AbstractPresetFieldWidget extends AbstractLoopAwareWidget {
+
+	/**
+	 * Preset fields are available both as listing-card fields and contextual search fields.
+	 *
+	 * @return array<int,string>
+	 */
+	public function get_categories(): array {
+		$categories = [ CategoryRegistrar::CATEGORY_PRESET ];
+
+		if ( SearchFormRenderService::get_instance()->is_search_field_widget( $this->get_name() ) ) {
+			$categories[] = CategoryRegistrar::CATEGORY_SEARCH_FIELDS;
+		}
+
+		return $categories;
+	}
 
 	/**
 	 * Preset field widgets belong to the preset field category.
@@ -46,5 +62,14 @@ abstract class AbstractPresetFieldWidget extends AbstractLoopAwareWidget {
 				$description
 			)
 		);
+	}
+
+	/**
+	 * Render this field as a composable search field when search context exists.
+	 *
+	 * @return bool
+	 */
+	protected function maybe_render_search_field(): bool {
+		return SearchFormRenderService::get_instance()->maybe_render_search_field_widget( $this );
 	}
 }

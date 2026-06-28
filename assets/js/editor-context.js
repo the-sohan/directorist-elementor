@@ -3,6 +3,10 @@
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const HOME_SEARCH_LOOP_WIDGET = 'directorist_homepage_search_loop';
 	const HOME_SEARCH_WIDGET = 'directorist_homepage_search';
+	const LISTINGS_SEARCH_WIDGET = 'directorist_listings_search';
+	const SEARCH_WIDGETS = [ LISTINGS_SEARCH_WIDGET, HOME_SEARCH_WIDGET ];
+	const SEARCH_DIRECTORY_TYPES_WIDGET = 'directorist_search_directory_types';
+	const SEARCH_SUBMIT_BUTTON_WIDGET = 'directorist_search_submit_button';
 	const LOOP_WIDGETS = [ LOOP_WIDGET, HOME_SEARCH_LOOP_WIDGET ];
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const PRICING_PLANS_WIDGET = 'directorist_pricing_plans';
@@ -18,6 +22,7 @@
 	const CATEGORY_OTHERS = 'directorist-others-fields';
 	const CATEGORY_PRESET = 'directorist-listing-card-preset-fields';
 	const CATEGORY_CUSTOM = 'directorist-listing-card-custom-fields';
+	const CATEGORY_SEARCH_FIELDS = 'directorist-search-form-fields';
 	const CATEGORY_PRICING_PLAN = 'directorist-pricing-plan-fields';
 	const CATEGORY_AUTHOR = 'directorist-author-fields';
 	const DIRECTORIST_CATEGORIES = [
@@ -25,6 +30,7 @@
 		CATEGORY_OTHERS,
 		CATEGORY_PRESET,
 		CATEGORY_CUSTOM,
+		CATEGORY_SEARCH_FIELDS,
 		CATEGORY_PRICING_PLAN,
 		CATEGORY_AUTHOR,
 	];
@@ -62,8 +68,16 @@
 			ancestor: LOOP_WIDGETS,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
-		directorist_listings_search: {
+		[ LISTINGS_SEARCH_WIDGET ]: {
 			ancestor: LOOP_WIDGET,
+			disallowAncestor: CARD_TEMPLATE_WIDGET,
+		},
+		[ SEARCH_DIRECTORY_TYPES_WIDGET ]: {
+			ancestor: LOOP_WIDGETS,
+			disallowAncestor: [ CARD_TEMPLATE_WIDGET, LISTINGS_SEARCH_WIDGET, HOME_SEARCH_WIDGET ],
+		},
+		[ SEARCH_SUBMIT_BUTTON_WIDGET ]: {
+			ancestor: SEARCH_WIDGETS,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
 		directorist_listings_header: {
@@ -272,6 +286,10 @@
 			allowSingleDocument: true,
 		},
 		directorist_listing_card_website: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
+		directorist_listing_card_video: {
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
 		},
@@ -523,20 +541,35 @@
 	let initRetryTimer = 0;
 	let panelMutationObserver = null;
 	let lastSelectedContainer = null;
+	let directoristRefreshEventsBound = false;
+
+	function getSafePanelView() {
+		if (
+			! window.elementor ||
+			'function' !== typeof window.elementor.getPanelView
+		) {
+			return null;
+		}
+
+		try {
+			return window.elementor.getPanelView() || null;
+		} catch ( error ) {
+			void error;
+			return null;
+		}
+	}
 
 	function releasePanelLoadingState() {
 		if (
 			! document.body ||
 			! document.body.classList.contains( 'elementor-panel-loading' ) ||
 			! window.$e ||
-			'function' !== typeof window.$e.internal ||
-			! window.elementor ||
-			'function' !== typeof window.elementor.getPanelView
+			'function' !== typeof window.$e.internal
 		) {
 			return;
 		}
 
-		const panelView = window.elementor.getPanelView();
+		const panelView = getSafePanelView();
 
 		if ( ! panelView || ! panelView.$el || ! panelView.$el.length ) {
 			return;
@@ -591,14 +624,7 @@
 	}
 
 	function getCurrentPanelPageView() {
-		if (
-			! window.elementor ||
-			'function' !== typeof window.elementor.getPanelView
-		) {
-			return null;
-		}
-
-		const panelView = window.elementor.getPanelView();
+		const panelView = getSafePanelView();
 
 		try {
 			return panelView && 'function' === typeof panelView.getCurrentPageView
@@ -838,6 +864,83 @@
 		return 0;
 	}
 
+	function getSearchCompositionContainer( selectedContainer ) {
+		if ( ! selectedContainer ) {
+			return null;
+		}
+
+		return findAncestorWidgetContainer( selectedContainer, SEARCH_WIDGETS );
+	}
+
+	function isSearchCompositionContext( selectedContainer ) {
+		return !! getSearchCompositionContainer( selectedContainer );
+	}
+
+	function getActiveSearchDirectoryId( selectedContainer ) {
+		const searchContainer = getSearchCompositionContainer( selectedContainer );
+		const settings = getContainerSettingsModel( searchContainer );
+
+		if ( settings ) {
+			const activeDirectoryId = toPositiveInt( settings.get( 'active_directory_type_id' ) );
+
+			if ( activeDirectoryId > 0 ) {
+				return activeDirectoryId;
+			}
+
+			const defaultDirectoryId = toPositiveInt( settings.get( 'default_directory_type_id' ) );
+
+			if ( defaultDirectoryId > 0 ) {
+				return defaultDirectoryId;
+			}
+
+			const directoryTypeIds = settings.get( 'directory_type_ids' );
+
+			if ( Array.isArray( directoryTypeIds ) && directoryTypeIds.length ) {
+				return toPositiveInt( directoryTypeIds[ 0 ] );
+			}
+		}
+
+		return getActiveLoopDirectoryId( selectedContainer );
+	}
+
+	function getSearchFieldWidgetTypesForDirectory( directoryTypeId ) {
+		const config = window.directoristElementorV4Editor || {};
+		const fieldsByDirectory = config.searchFormFieldsByDirectory || {};
+		const fields = fieldsByDirectory[ String( directoryTypeId ) ] || {};
+
+		return Object.keys( fields ).reduce( ( widgetTypes, fieldKey ) => {
+			const field = fields[ fieldKey ] || {};
+			const widgetType = String( field.widget_type || '' ).trim();
+
+			if ( widgetType && -1 === widgetTypes.indexOf( widgetType ) ) {
+				widgetTypes.push( widgetType );
+			}
+
+			return widgetTypes;
+		}, [] );
+	}
+
+	function isSearchFieldWidget( widgetType ) {
+		const config = window.directoristElementorV4Editor || {};
+		const widgetTypes = Array.isArray( config.searchFieldWidgetTypes )
+			? config.searchFieldWidgetTypes
+			: [];
+
+		return -1 !== widgetTypes.indexOf( widgetType );
+	}
+
+	function isSearchFieldWidgetAvailableForDirectory( widgetType, directoryTypeId ) {
+		if ( ! isSearchFieldWidget( widgetType ) ) {
+			return true;
+		}
+
+		if ( directoryTypeId <= 0 ) {
+			return false;
+		}
+
+		return -1 !== getSearchFieldWidgetTypesForDirectory( directoryTypeId ).indexOf( widgetType );
+	}
+
 	function getActiveCustomFieldDirectoryId( selectedContainer ) {
 		const cardDirectoryId = getActiveCardTemplateDirectoryId( selectedContainer );
 
@@ -905,6 +1008,13 @@
 
 	function canUseWidget( widgetType, selectedContainer ) {
 		const rule = RULES[ widgetType ];
+
+		if ( isSearchFieldWidget( widgetType ) && isSearchCompositionContext( selectedContainer ) ) {
+			return isSearchFieldWidgetAvailableForDirectory(
+				widgetType,
+				getActiveSearchDirectoryId( selectedContainer )
+			);
+		}
 
 		if ( ! rule ) {
 			return true;
@@ -989,10 +1099,22 @@
 		}
 
 		if ( CATEGORY_PRESET === categorySlug ) {
+			if ( isSearchCompositionContext( selectedContainer ) ) {
+				return false;
+			}
+
 			return isDirectoristAnySingleListingDocument() ||
 				matchesInsertionContext( selectedContainer, CARD_TEMPLATE_WIDGET ) ||
 				matchesInsertionContext( selectedContainer, ALL_CATEGORIES_WIDGET ) ||
 				matchesInsertionContext( selectedContainer, ALL_LOCATIONS_WIDGET );
+		}
+
+		if ( CATEGORY_CUSTOM === categorySlug && isSearchCompositionContext( selectedContainer ) ) {
+			return false;
+		}
+
+		if ( CATEGORY_SEARCH_FIELDS === categorySlug ) {
+			return isSearchCompositionContext( selectedContainer );
 		}
 
 		if ( CATEGORY_PRICING_PLAN === categorySlug ) {
@@ -1317,11 +1439,10 @@
 		}
 
 		try {
-			const panelView =
-				window.elementor && typeof window.elementor.getPanelView === 'function'
-					? window.elementor.getPanelView()
-					: null;
-			const footerView = panelView && panelView.footer ? panelView.footer.currentView : null;
+			const panelView = getSafePanelView();
+			const footerView = panelView && panelView.footer && panelView.footer.currentView
+				? panelView.footer.currentView
+				: null;
 
 			if ( footerView && typeof footerView.removeSubMenuItem === 'function' ) {
 				footerView.removeSubMenuItem( 'saver-options', { name: 'conditions' } );
@@ -1385,6 +1506,16 @@
 		} );
 
 		return true;
+	}
+
+	function bindDirectoristRefreshEvents() {
+		if ( directoristRefreshEventsBound || ! window.addEventListener ) {
+			return;
+		}
+
+		directoristRefreshEventsBound = true;
+		window.addEventListener( 'directorist-elementor-context-refresh', scheduleApply );
+		window.addEventListener( 'directorist-search-form-nav-tab-reloaded', scheduleApply );
 	}
 
 	const TAXONOMY_WIDGETS = [
@@ -1551,12 +1682,14 @@
 		if ( didInit ) {
 			scheduleApply();
 			observePanelMutations();
+			bindDirectoristRefreshEvents();
 			return;
 		}
 
 		didInit = true;
 		scheduleApply();
 		observePanelMutations();
+		bindDirectoristRefreshEvents();
 
 		if ( window.elementor && typeof window.elementor.on === 'function' ) {
 			window.elementor.on( 'preview:loaded', scheduleApply );

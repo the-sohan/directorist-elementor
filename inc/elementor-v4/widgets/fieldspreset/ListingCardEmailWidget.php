@@ -50,6 +50,10 @@ class ListingCardEmailWidget extends AbstractIconTextFieldWidget {
 	}
 
 	protected function render(): void {
+		if ( $this->maybe_render_search_field() ) {
+			return;
+		}
+
 		$listing_id = $this->get_current_listing_id();
 
 		if ( $listing_id <= 0 ) {

@@ -14,6 +14,7 @@ use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Render\LoopRenderService;
+use DirectoristElementor\ElementorV4\Render\SearchFormRenderService;
 use Elementor\Controls_Manager;
 use Elementor\Includes\Elements\Container;
 
@@ -154,10 +155,31 @@ class ListingsLoopElement extends Container {
 	 */
 	protected function get_default_children_elements(): array {
 		return [
-			$this->get_default_child_widget( 'directorist_listings_search', __( 'Listings Search', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_search_directory_types', __( 'Search Directory Types', 'directorist-elementor' ) ),
+			$this->get_default_search_element( 'directorist_listings_search', __( 'Listings Search', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_listings_header', __( 'Listings Header', 'directorist-elementor' ) ),
 			$this->get_default_card_template_element(),
 			$this->get_default_child_widget( 'directorist_listings_pagination', __( 'Listings Pagination', 'directorist-elementor' ) ),
+		];
+	}
+
+	/**
+	 * Build a default search composition element payload.
+	 *
+	 * @param string $element_type Elementor element type.
+	 * @param string $title Element title.
+	 * @return array<string,mixed>
+	 */
+	protected function get_default_search_element( string $element_type, string $title ): array {
+		return [
+			'elType'          => $element_type,
+			'settings'        => [
+				'_title' => $title,
+			],
+			'elements'        => SearchFormRenderService::get_instance()->get_default_search_child_elements(),
+			'editor_settings' => [
+				'title' => $title,
+			],
 		];
 	}
 

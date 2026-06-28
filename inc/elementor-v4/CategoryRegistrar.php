@@ -43,6 +43,11 @@ class CategoryRegistrar {
 	public const CATEGORY_AUTHOR = 'directorist-author-fields';
 
 	/**
+	 * Directorist search form field widget category slug.
+	 */
+	public const CATEGORY_SEARCH_FIELDS = 'directorist-search-form-fields';
+
+	/**
 	 * Ordered category definitions matching Gutenberg.
 	 *
 	 * @var array<int,array{slug:string,title:string,icon:string}>
@@ -67,6 +72,11 @@ class CategoryRegistrar {
 			'slug'  => self::CATEGORY_CUSTOM,
 			'title' => 'Directorist Custom Fields',
 			'icon'  => 'fa fa-sliders',
+		],
+		[
+			'slug'  => self::CATEGORY_SEARCH_FIELDS,
+			'title' => 'Directorist Search Fields',
+			'icon'  => 'fa fa-search',
 		],
 		[
 			'slug'  => self::CATEGORY_PRICING_PLAN,

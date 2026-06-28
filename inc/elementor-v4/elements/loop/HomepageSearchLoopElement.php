@@ -65,7 +65,7 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 	 * @return string
 	 */
 	protected function get_editor_notice(): string {
-		return __( 'Compose this result template with Homepage Search, header, filters, pagination, and card template. Directory selection belongs to the Homepage Search widget.', 'directorist-elementor' );
+		return __( 'Compose this result template with Search Directory Types, Homepage Search, header, filters, pagination, and card template.', 'directorist-elementor' );
 	}
 
 	/**
@@ -75,7 +75,8 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 	 */
 	protected function get_default_children_elements(): array {
 		return [
-			$this->get_default_child_widget( 'directorist_homepage_search', __( 'Homepage Search', 'directorist-elementor' ) ),
+			$this->get_default_child_widget( 'directorist_search_directory_types', __( 'Search Directory Types', 'directorist-elementor' ) ),
+			$this->get_default_search_element( 'directorist_homepage_search', __( 'Homepage Search', 'directorist-elementor' ) ),
 			$this->get_default_child_widget( 'directorist_listings_header', __( 'Listings Header', 'directorist-elementor' ) ),
 			$this->get_default_card_template_element(),
 			$this->get_default_child_widget( 'directorist_listings_pagination', __( 'Listings Pagination', 'directorist-elementor' ) ),
@@ -394,7 +395,9 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 				continue;
 			}
 
-			if ( 'directorist_homepage_search' === sanitize_key( (string) ( $element['widgetType'] ?? '' ) ) ) {
+			$element_type = sanitize_key( (string) ( $element['widgetType'] ?? $element['elType'] ?? '' ) );
+
+			if ( 'directorist_homepage_search' === $element_type ) {
 				return is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
 			}
 

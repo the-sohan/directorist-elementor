@@ -43,14 +43,36 @@ class ElementTreeRenderService {
 	public function render_widget_content( array $element_data ): string {
 		$element = $this->create_element_instance( $element_data );
 
-		if ( ! $element || ! method_exists( $element, 'render_content' ) ) {
+		if ( ! $element ) {
 			return '';
 		}
 
-		ob_start();
-		$element->render_content();
+		if ( method_exists( $element, 'render_directorist_preview_content' ) ) {
+			return trim( (string) $element->render_directorist_preview_content() );
+		}
 
-		return trim( (string) ob_get_clean() );
+		if ( 'widget' !== sanitize_key( (string) ( $element_data['elType'] ?? 'widget' ) ) && method_exists( $element, 'print_element' ) ) {
+			ob_start();
+			$element->print_element();
+
+			return trim( (string) ob_get_clean() );
+		}
+
+		if ( method_exists( $element, 'render_content' ) ) {
+			ob_start();
+			$element->render_content();
+
+			return trim( (string) ob_get_clean() );
+		}
+
+		if ( method_exists( $element, 'print_element' ) ) {
+			ob_start();
+			$element->print_element();
+
+			return trim( (string) ob_get_clean() );
+		}
+
+		return '';
 	}
 
 	/**
