@@ -293,6 +293,10 @@
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,
 		},
+		directorist_listing_card_business_hours: {
+			ancestor: CARD_TEMPLATE_WIDGET,
+			allowSingleDocument: true,
+		},
 		directorist_listing_card_zip_code: {
 			ancestor: CARD_TEMPLATE_WIDGET,
 			allowSingleDocument: true,

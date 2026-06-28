@@ -80,6 +80,11 @@ class ExtensionStatusService {
 			'classes'   => [ 'DirectoristPricingPlan\\App\\App' ],
 			'functions' => [ 'directorist_pricing_plan_repository', 'directorist_get_pricing_plan_by_id' ],
 		],
+		'business_hours' => [
+			'constants' => [ 'BDBH_VERSION' ],
+			'classes'   => [ 'BD_Business_Hour' ],
+			'functions' => [ 'show_business_hours', 'directorist_business_open_close_status' ],
+		],
 	];
 
 	/**

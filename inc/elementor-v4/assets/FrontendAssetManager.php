@@ -89,10 +89,7 @@ class FrontendAssetManager {
 	 * @return void
 	 */
 	public function enqueue_frontend_styles(): void {
-		wp_add_inline_style(
-			'elementor-frontend',
-			AssetManager::get_inline_styles()
-		);
+		AssetManager::add_inline_styles_to_handle( 'elementor-frontend' );
 	}
 
 	/**

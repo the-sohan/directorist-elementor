@@ -25,6 +25,7 @@ class EditorAssetManager {
 		add_action( 'elementor/editor/before_enqueue_scripts', [ $this, 'enqueue_nested_editor_scripts' ] );
 		add_action( 'elementor/editor/after_enqueue_scripts', [ $this, 'enqueue_editor_scripts' ] );
 		add_action( 'elementor/editor/after_enqueue_styles', [ $this, 'enqueue_editor_styles' ] );
+		add_action( 'elementor/preview/enqueue_styles', [ $this, 'enqueue_preview_styles' ] );
 	}
 
 	/**
@@ -87,10 +88,20 @@ class EditorAssetManager {
 	 * @return void
 	 */
 	public function enqueue_editor_styles(): void {
-		wp_add_inline_style(
-			'elementor-editor',
-			AssetManager::get_inline_styles()
-		);
+		AssetManager::add_inline_styles_to_handle( 'elementor-editor' );
+	}
+
+	/**
+	 * Add shared styles to the Elementor preview iframe.
+	 *
+	 * The editor chrome and preview iframe use different style handles. The
+	 * iframe renders frontend markup, so it needs the same shared rules as the
+	 * public frontend.
+	 *
+	 * @return void
+	 */
+	public function enqueue_preview_styles(): void {
+		AssetManager::add_inline_styles_to_handle( 'elementor-frontend' );
 	}
 
 	/**

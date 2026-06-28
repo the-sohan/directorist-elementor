@@ -42,6 +42,7 @@ use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeFavori
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeFeaturedWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeNewWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgePopularWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBusinessHoursWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardCategoryWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingDescriptionWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardExcerptWidget;
@@ -212,6 +213,7 @@ class WidgetRegistrar {
 			new ListingCardBadgePopularWidget(),
 			new ListingCardImagesSliderWidget(),
 			new ListingCardVideoWidget(),
+			new ListingCardBusinessHoursWidget(),
 			new ListingCardThumbnailWidget(),
 			new ListingCardTitleWidget(),
 			new ListingCardExcerptWidget(),
