@@ -403,6 +403,7 @@ class LoopRenderService {
 	public function extract_utility_state_from_elements( array $elements ): array {
 		$state = [
 			'filters_mobile_floating' => false,
+			'has_pagination_widget'   => false,
 		];
 
 		$walk = static function( array $branch ) use ( &$walk, &$state ): void {
@@ -413,6 +414,10 @@ class LoopRenderService {
 
 				$widget_type = sanitize_key( (string) ( $element['widgetType'] ?? '' ) );
 
+				if ( 'directorist_listings_pagination' === $widget_type ) {
+					$state['has_pagination_widget'] = true;
+				}
+
 				if ( 'directorist_listings_filters' === $widget_type ) {
 					$settings = is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
 
@@ -421,7 +426,7 @@ class LoopRenderService {
 					}
 				}
 
-				if ( ! empty( $state['filters_mobile_floating'] ) ) {
+				if ( ! empty( $state['filters_mobile_floating'] ) && ! empty( $state['has_pagination_widget'] ) ) {
 					return;
 				}
 
@@ -431,7 +436,7 @@ class LoopRenderService {
 					$walk( $children );
 				}
 
-				if ( ! empty( $state['filters_mobile_floating'] ) ) {
+				if ( ! empty( $state['filters_mobile_floating'] ) && ! empty( $state['has_pagination_widget'] ) ) {
 					return;
 				}
 			}

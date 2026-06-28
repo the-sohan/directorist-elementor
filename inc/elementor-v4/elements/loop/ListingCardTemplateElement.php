@@ -1488,9 +1488,11 @@ class ListingCardTemplateElement extends Container {
 	 * @return void
 	 */
 	protected function render_loop_map_view( array $loop_context ): void {
-		$controller          = $loop_context['controller'] ?? null;
-		$asset_loader_class = null;
-		$map_template_context = MapCardTemplateContext::get_instance();
+		$controller            = $loop_context['controller'] ?? null;
+		$asset_loader_class    = null;
+		$map_template_context  = MapCardTemplateContext::get_instance();
+		$utility_state         = is_array( $loop_context['utility_state'] ?? null ) ? (array) $loop_context['utility_state'] : [];
+		$has_pagination_widget = ! empty( $utility_state['has_pagination_widget'] );
 
 		if ( class_exists( '\\Directorist\\Asset_Loader\\Asset_Loader' ) ) {
 			$asset_loader_class = '\\Directorist\\Asset_Loader\\Asset_Loader';
@@ -1529,7 +1531,7 @@ class ListingCardTemplateElement extends Container {
 					);
 				}
 
-				if ( ! empty( $controller->show_pagination ) && method_exists( $controller, 'pagination' ) ) {
+				if ( ! $has_pagination_widget && ! empty( $controller->show_pagination ) && method_exists( $controller, 'pagination' ) ) {
 					$controller->pagination();
 				}
 			} finally {
