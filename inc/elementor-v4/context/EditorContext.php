@@ -76,9 +76,13 @@ class EditorContext {
 	 */
 	public function resolve_preview_view_type( array $settings ): string {
 		$active_view_type = sanitize_key( (string) ( $settings['active_view_type'] ?? '' ) );
+		$display_mode     = sanitize_key( (string) ( $settings['display_mode'] ?? 'default' ) );
+		$default_view_type = 'map_list' === $display_mode
+			? sanitize_key( (string) ( $settings['map_list_view_type'] ?? $settings['view_type'] ?? 'grid' ) )
+			: sanitize_key( (string) ( $settings['view_type'] ?? 'grid' ) );
 		$view_type        = in_array( $active_view_type, [ 'grid', 'list', 'map' ], true )
 			? $active_view_type
-			: sanitize_key( (string) ( $settings['view_type'] ?? 'grid' ) );
+			: $default_view_type;
 
 		return in_array( $view_type, [ 'grid', 'list', 'map' ], true ) ? $view_type : 'grid';
 	}

@@ -981,6 +981,8 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 		$this->with_active_loop_context(
 			function() use ( $settings, &$rendered ) {
 				$controller              = $this->get_cloned_loop_controller();
+				$loop_context            = $this->get_loop_context();
+				$display_mode            = LoopRenderService::get_instance()->normalize_display_mode( $loop_context['display_mode'] ?? 'default' );
 				$utility_state           = $this->resolve_header_utility_state();
 				$has_filters_widget      = ! empty( $utility_state['has_filters_widget'] );
 				$filters_mobile_floating = ! empty( $utility_state['filters_mobile_floating'] );
@@ -1004,6 +1006,16 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				$controller->listing_filters_button  = '';
 				$controller->options['listing_filters_button'] = '';
 
+				if ( 'map_list' === $display_mode && 'map' === sanitize_key( (string) ( $controller->view ?? '' ) ) ) {
+					$controller->view = 'grid';
+					if ( is_array( $controller->atts ?? null ) ) {
+						$controller->atts['view'] = 'grid';
+					}
+					if ( is_array( $controller->params ?? null ) ) {
+						$controller->params['view'] = 'grid';
+					}
+				}
+
 				if ( $show_filter_button ) {
 					$controller->advanced_filter         = true;
 					$controller->has_filters_button      = true;
@@ -1016,18 +1028,19 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				}
 
 				if ( $controller->display_viewas_dropdown ) {
+					$available_views = 'map_list' === $display_mode ? [ 'grid', 'list' ] : [ 'grid', 'list', 'map' ];
 					$view_types = array_values(
 						array_filter(
 							array_map(
 								static fn( $view_type ): string => sanitize_key( (string) $view_type ),
 								(array) ( $settings['view_type'] ?? [ 'grid', 'list', 'map' ] )
 							),
-							static fn( string $view_type ): bool => in_array( $view_type, [ 'grid', 'list', 'map' ], true )
+							static fn( string $view_type ): bool => in_array( $view_type, $available_views, true )
 						)
 					);
 
 					if ( empty( $view_types ) ) {
-						$view_types = [ 'grid', 'list', 'map' ];
+						$view_types = $available_views;
 					}
 
 					$view_labels = [

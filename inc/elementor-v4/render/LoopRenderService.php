@@ -79,6 +79,7 @@ class LoopRenderService {
 			'active_view'          => $active_view,
 			'display_mode'         => $display_mode,
 			'slider_settings'      => $this->resolve_slider_settings( $settings ),
+			'map_list_settings'    => $this->resolve_map_list_settings( $settings ),
 			'listing_ids'          => $listing_ids,
 			'total'                => (int) ( $query_result['total'] ?? 0 ),
 			'max_pages'            => (int) ( $query_result['max_pages'] ?? 1 ),
@@ -108,6 +109,13 @@ class LoopRenderService {
 
 		if ( '' !== $active_view ) {
 			$query_settings['view_type'] = $active_view;
+
+			if (
+				'map_list' === $this->normalize_display_mode( $query_settings['display_mode'] ?? 'default' ) &&
+				in_array( $active_view, [ 'grid', 'list' ], true )
+			) {
+				$query_settings['map_list_view_type'] = $active_view;
+			}
 		}
 
 		if (
@@ -264,7 +272,7 @@ class LoopRenderService {
 	public function push_loop_context( array $runtime_state ): array {
 		$query_args = is_array( $runtime_state['query_args'] ?? null ) ? (array) $runtime_state['query_args'] : [];
 		$display_mode = $this->normalize_display_mode( $runtime_state['display_mode'] ?? 'default' );
-		$pagination_type = 'slider' === $display_mode
+		$pagination_type = in_array( $display_mode, [ 'slider', 'map_list' ], true )
 			? 'numbered'
 			: (string) ( $query_args['pagination_type'] ?? 'numbered' );
 
@@ -284,6 +292,7 @@ class LoopRenderService {
 				'empty_message'              => (string) ( $runtime_state['empty_message'] ?? '' ),
 				'display_mode'               => $display_mode,
 				'slider_settings'            => is_array( $runtime_state['slider_settings'] ?? null ) ? (array) $runtime_state['slider_settings'] : $this->resolve_slider_settings( [] ),
+				'map_list_settings'          => is_array( $runtime_state['map_list_settings'] ?? null ) ? (array) $runtime_state['map_list_settings'] : $this->resolve_map_list_settings( [] ),
 				'pagination_type'            => $pagination_type,
 				'listings_columns'           => (int) ( $query_args['columns'] ?? 3 ),
 				'directory_type_ids'         => array_values( array_map( 'absint', (array) ( $query_args['directory_type_ids'] ?? [] ) ) ),
@@ -303,11 +312,13 @@ class LoopRenderService {
 	 * @return string
 	 */
 	public function resolve_display_mode( array $settings, string $active_view = 'grid' ): string {
-		if ( 'map' === sanitize_key( $active_view ) ) {
+		$display_mode = $this->normalize_display_mode( $settings['display_mode'] ?? 'default' );
+
+		if ( 'map' === sanitize_key( $active_view ) && 'map_list' !== $display_mode ) {
 			return 'default';
 		}
 
-		return $this->normalize_display_mode( $settings['display_mode'] ?? 'default' );
+		return $display_mode;
 	}
 
 	/**
@@ -319,7 +330,51 @@ class LoopRenderService {
 	public function normalize_display_mode( $value ): string {
 		$value = sanitize_key( (string) $value );
 
-		return 'slider' === $value ? 'slider' : 'default';
+		return in_array( $value, [ 'slider', 'map_list' ], true ) ? $value : 'default';
+	}
+
+	/**
+	 * Resolve listings-with-map settings used by render and frontend runtime.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @return array<string,mixed>
+	 */
+	public function resolve_map_list_settings( array $settings ): array {
+		$position = sanitize_key( (string) ( $settings['map_list_map_position'] ?? 'right' ) );
+		$position = in_array( $position, [ 'right', 'left', 'top', 'bottom' ], true ) ? $position : 'right';
+
+		return [
+			'map_position'  => $position,
+			'map_height'    => max( 220, absint( $settings['map_list_map_height'] ?? 520 ) ),
+			'map_width'     => max( 25, min( 70, absint( $settings['map_list_map_width'] ?? 42 ) ) ),
+			'sticky_map'    => $this->normalize_switcher_setting( $settings, 'map_list_sticky_map', false ),
+			'fit_on_load'   => $this->normalize_switcher_setting( $settings, 'map_list_fit_on_load', true ),
+			'hover_focus'   => $this->normalize_switcher_setting( $settings, 'map_list_hover_focus', true ),
+			'hover_zoom'    => max( 1, min( 22, absint( $settings['map_list_hover_zoom'] ?? 14 ) ) ),
+			'show_map_card' => $this->normalize_switcher_setting( $settings, 'map_list_show_map_card', true ),
+		];
+	}
+
+	/**
+	 * Normalize Elementor switcher settings while preserving an explicit off state.
+	 *
+	 * @param array<string,mixed> $settings Settings.
+	 * @param string              $key Setting key.
+	 * @param bool                $default Default when the setting has never been saved.
+	 * @return bool
+	 */
+	protected function normalize_switcher_setting( array $settings, string $key, bool $default ): bool {
+		if ( ! array_key_exists( $key, $settings ) ) {
+			return $default;
+		}
+
+		$value = $settings[ $key ];
+
+		if ( '' === $value || null === $value || false === $value ) {
+			return false;
+		}
+
+		return $this->normalize_slider_bool( $value, $default );
 	}
 
 	/**
@@ -471,6 +526,11 @@ class LoopRenderService {
 	 */
 	public function resolve_editor_preview_limit( array $settings ): int {
 		$active_view = EditorContext::get_instance()->resolve_preview_view_type( $settings );
+		$display_mode = $this->normalize_display_mode( $settings['display_mode'] ?? 'default' );
+
+		if ( 'map_list' === $display_mode ) {
+			return max( 1, absint( $settings['listings_per_page'] ?? 6 ) );
+		}
 
 		if ( 'map' === $active_view ) {
 			return 1;

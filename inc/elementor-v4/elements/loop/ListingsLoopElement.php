@@ -351,6 +351,20 @@ class ListingsLoopElement extends Container {
 		);
 
 		$this->add_control(
+			'display_mode',
+			[
+				'label'   => __( 'Display Mode', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'default',
+				'options' => [
+					'default' => __( 'Default', 'directorist-elementor' ),
+					'slider'  => __( 'Slider', 'directorist-elementor' ),
+					'map_list' => __( 'Listings with Map', 'directorist-elementor' ),
+				],
+			]
+		);
+
+		$this->add_control(
 			'view_type',
 			[
 				'label'   => __( 'Default View', 'directorist-elementor' ),
@@ -361,18 +375,24 @@ class ListingsLoopElement extends Container {
 					'list' => __( 'List', 'directorist-elementor' ),
 					'map'  => __( 'Map', 'directorist-elementor' ),
 				],
+				'condition' => [
+					'display_mode!' => 'map_list',
+				],
 			]
 		);
 
 		$this->add_control(
-			'display_mode',
+			'map_list_view_type',
 			[
-				'label'   => __( 'Display Mode', 'directorist-elementor' ),
+				'label'   => __( 'Default View', 'directorist-elementor' ),
 				'type'    => Controls_Manager::SELECT,
-				'default' => 'default',
+				'default' => 'grid',
 				'options' => [
-					'default' => __( 'Default', 'directorist-elementor' ),
-					'slider'  => __( 'Slider', 'directorist-elementor' ),
+					'grid' => __( 'Grid', 'directorist-elementor' ),
+					'list' => __( 'List', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'display_mode' => 'map_list',
 				],
 			]
 		);
@@ -617,6 +637,141 @@ class ListingsLoopElement extends Container {
 		);
 
 		$this->add_control(
+			'map_list_notice',
+			[
+				'type'            => Controls_Manager::RAW_HTML,
+				'raw'             => esc_html__( 'Listings with Map renders grid or list cards beside a synchronized map. Map view switches are treated as grid cards with the map pane visible.', 'directorist-elementor' ),
+				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
+				'condition'       => [
+					'display_mode' => 'map_list',
+				],
+			]
+		);
+
+		$this->add_control(
+			'map_list_map_position',
+			[
+				'label'     => __( 'Map Position', 'directorist-elementor' ),
+				'type'      => Controls_Manager::SELECT,
+				'default'   => 'right',
+				'options'   => [
+					'right'  => __( 'Right', 'directorist-elementor' ),
+					'left'   => __( 'Left', 'directorist-elementor' ),
+					'top'    => __( 'Top', 'directorist-elementor' ),
+					'bottom' => __( 'Bottom', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'display_mode' => 'map_list',
+				],
+			]
+		);
+
+		$this->add_control(
+			'map_list_map_height',
+			[
+				'label'     => __( 'Map Height', 'directorist-elementor' ),
+				'type'      => Controls_Manager::NUMBER,
+				'default'   => 520,
+				'min'       => 220,
+				'max'       => 1200,
+				'step'      => 10,
+				'condition' => [
+					'display_mode' => 'map_list',
+				],
+			]
+		);
+
+		$this->add_control(
+			'map_list_map_width',
+			[
+				'label'     => __( 'Map Width (%)', 'directorist-elementor' ),
+				'type'      => Controls_Manager::NUMBER,
+				'default'   => 42,
+				'min'       => 25,
+				'max'       => 70,
+				'step'      => 1,
+				'condition' => [
+					'display_mode'          => 'map_list',
+					'map_list_map_position' => [ 'left', 'right' ],
+				],
+			]
+		);
+
+		$this->add_control(
+			'map_list_sticky_map',
+			[
+				'label'        => __( 'Sticky Map', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'condition'    => [
+					'display_mode' => 'map_list',
+				],
+			]
+		);
+
+		$this->add_control(
+			'map_list_fit_on_load',
+			[
+				'label'        => __( 'Fit Map to Listings', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'condition'    => [
+					'display_mode' => 'map_list',
+				],
+			]
+		);
+
+		$this->add_control(
+			'map_list_hover_focus',
+			[
+				'label'        => __( 'Focus Map on Listing Hover', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Yes', 'directorist-elementor' ),
+				'label_off'    => __( 'No', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'condition'    => [
+					'display_mode' => 'map_list',
+				],
+			]
+		);
+
+		$this->add_control(
+			'map_list_hover_zoom',
+			[
+				'label'     => __( 'Hover Zoom Level', 'directorist-elementor' ),
+				'type'      => Controls_Manager::NUMBER,
+				'default'   => 14,
+				'min'       => 1,
+				'max'       => 22,
+				'condition' => [
+					'display_mode'          => 'map_list',
+					'map_list_hover_focus'  => 'yes',
+				],
+			]
+		);
+
+		$this->add_control(
+			'map_list_show_map_card',
+			[
+				'label'        => __( 'Show Map Card', 'directorist-elementor' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Show', 'directorist-elementor' ),
+				'label_off'    => __( 'Hide', 'directorist-elementor' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'condition'    => [
+					'display_mode' => 'map_list',
+				],
+			]
+		);
+
+		$this->add_control(
 			'listings_per_page',
 			[
 				'label'   => __( 'Listings Per Page', 'directorist-elementor' ),
@@ -664,8 +819,20 @@ class ListingsLoopElement extends Container {
 					'numbered'        => __( 'Numbered', 'directorist-elementor' ),
 					'infinite_scroll' => __( 'Infinite Scroll', 'directorist-elementor' ),
 				],
-				'condition' => [
-					'display_mode!' => 'slider',
+				'conditions' => [
+					'relation' => 'and',
+					'terms'    => [
+						[
+							'name'     => 'display_mode',
+							'operator' => '!==',
+							'value'    => 'slider',
+						],
+						[
+							'name'     => 'display_mode',
+							'operator' => '!==',
+							'value'    => 'map_list',
+						],
+					],
 				],
 			]
 		);
@@ -887,18 +1054,36 @@ class ListingsLoopElement extends Container {
 		$active_author    = (int) ( $runtime_state['active_author'] ?? 0 );
 		$active_view      = (string) ( $runtime_state['active_view'] ?? 'grid' );
 		$display_mode     = LoopRenderService::get_instance()->normalize_display_mode( $runtime_state['display_mode'] ?? 'default' );
+		$map_list_settings = is_array( $runtime_state['map_list_settings'] ?? null )
+			? (array) $runtime_state['map_list_settings']
+			: LoopRenderService::get_instance()->resolve_map_list_settings( $settings );
 		$listing_ids      = array_values( array_map( 'absint', (array) ( $runtime_state['listing_ids'] ?? [] ) ) );
 		$data_atts        = is_array( $runtime_state['data_atts'] ?? null ) ? (array) $runtime_state['data_atts'] : [];
+		$wrapper_classes  = $this->get_loop_wrapper_classes( $active_view, $display_mode );
+		$loop_style       = LoopRenderService::get_instance()->build_loop_style(
+			$settings,
+			$active_view,
+			(int) ( $query_args['columns'] ?? 0 )
+		);
+
+		if ( 'map_list' === $display_mode ) {
+			$map_position      = sanitize_key( (string) ( $map_list_settings['map_position'] ?? 'right' ) );
+			$map_position      = in_array( $map_position, [ 'right', 'left', 'top', 'bottom' ], true ) ? $map_position : 'right';
+			$wrapper_classes[] = 'directorist-elementor-loop--map-position-' . sanitize_html_class( $map_position );
+
+			if ( ! empty( $map_list_settings['sticky_map'] ) ) {
+				$wrapper_classes[] = 'directorist-elementor-loop--map-sticky';
+			}
+
+			$loop_style .= '--direl-map-list-map-height:' . max( 220, absint( $map_list_settings['map_height'] ?? 520 ) ) . 'px;';
+			$loop_style .= '--direl-map-list-map-width:' . max( 25, min( 70, absint( $map_list_settings['map_width'] ?? 42 ) ) ) . '%;';
+		}
 
 		$this->add_render_attribute(
 			'_wrapper',
 			[
-				'class'               => $this->get_loop_wrapper_classes( $active_view, $display_mode ),
-				'style'               => LoopRenderService::get_instance()->build_loop_style(
-					$settings,
-					$active_view,
-					(int) ( $query_args['columns'] ?? 0 )
-				),
+				'class'               => $wrapper_classes,
+				'style'               => $loop_style,
 				'data-atts'           => ! empty( $data_atts ) ? wp_json_encode( $data_atts ) : null,
 				'data-direl-view'      => $active_view,
 				'data-direl-directory' => (string) $active_directory,
@@ -912,6 +1097,14 @@ class ListingsLoopElement extends Container {
 				'data-current-page'   => (string) (int) ( $runtime_state['current_page'] ?? 1 ),
 				'data-max-pages'      => (string) (int) ( $runtime_state['max_pages'] ?? 1 ),
 				'data-direl-instance'  => $instance_id,
+				'data-map-list-position' => 'map_list' === $display_mode ? (string) ( $map_list_settings['map_position'] ?? 'right' ) : null,
+				'data-map-list-map-height' => 'map_list' === $display_mode ? (string) max( 220, absint( $map_list_settings['map_height'] ?? 520 ) ) : null,
+				'data-map-list-map-width' => 'map_list' === $display_mode ? (string) max( 25, min( 70, absint( $map_list_settings['map_width'] ?? 42 ) ) ) : null,
+				'data-map-list-sticky-map' => 'map_list' === $display_mode ? ( ! empty( $map_list_settings['sticky_map'] ) ? '1' : '0' ) : null,
+				'data-map-list-fit-on-load' => 'map_list' === $display_mode ? ( ! empty( $map_list_settings['fit_on_load'] ) ? '1' : '0' ) : null,
+				'data-map-list-hover-focus' => 'map_list' === $display_mode ? ( ! empty( $map_list_settings['hover_focus'] ) ? '1' : '0' ) : null,
+				'data-map-list-hover-zoom' => 'map_list' === $display_mode ? (string) max( 1, min( 22, absint( $map_list_settings['hover_zoom'] ?? 14 ) ) ) : null,
+				'data-map-list-show-map-card' => 'map_list' === $display_mode ? ( ! empty( $map_list_settings['show_map_card'] ) ? '1' : '0' ) : null,
 			]
 		);
 	}
@@ -1087,7 +1280,8 @@ class ListingsLoopElement extends Container {
 				} )
 				.value()
 			: [];
-		const previewView = settings.active_view_type || settings.view_type || 'grid';
+		const previewView = settings.active_view_type || ( 'map_list' === settings.display_mode ? settings.map_list_view_type : settings.view_type ) || 'grid';
+		const availableViewTypes = [ 'grid', 'list', 'map' ];
 		const seenDirectories = {};
 		const directoryTabs = [];
 		const viewIcons = {
@@ -1146,7 +1340,7 @@ class ListingsLoopElement extends Container {
 					<# } ); #>
 				</div>
 				<div class="directorist-elementor-loop__view-tabs">
-					<# _.each( [ 'grid', 'list', 'map' ], function( viewType ) { #>
+					<# _.each( availableViewTypes, function( viewType ) { #>
 						<button
 							type="button"
 							class="directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--view {{ viewType === previewView ? 'is-active' : '' }}"

@@ -52,6 +52,7 @@
 	const loopDisplayModeClasses = [
 		'directorist-elementor-loop--display-default',
 		'directorist-elementor-loop--display-slider',
+		'directorist-elementor-loop--display-map_list',
 	];
 	const cardTemplateViewClasses = [
 		'directorist-elementor-card-template--grid',
@@ -769,6 +770,12 @@
 	}
 
 	function resolveLoopFrontendView( settings ) {
+		if ( 'map_list' === String( getSettingValue( settings, 'display_mode', 'default' ) ) ) {
+			return normalizeLoopView( getSettingValue( settings, 'map_list_view_type', '' ) ) ||
+				normalizeLoopView( getSettingValue( settings, 'view_type', '' ) ) ||
+				'grid';
+		}
+
 		return normalizeLoopView( getSettingValue( settings, 'view_type', '' ) ) || 'grid';
 	}
 
@@ -778,10 +785,19 @@
 
 	function resolveLoopDisplayMode( settings, activeView ) {
 		const resolvedView = normalizeLoopView( activeView ) || resolveLoopPreviewView( settings );
+		const displayMode = String( getSettingValue( settings, 'display_mode', 'default' ) );
 
-		return 'slider' === String( getSettingValue( settings, 'display_mode', 'default' ) ) && 'map' !== resolvedView
+		if ( 'map_list' === displayMode ) {
+			return 'map_list';
+		}
+
+		return 'slider' === displayMode && 'map' !== resolvedView
 			? 'slider'
 			: 'default';
+	}
+
+	function getLoopAvailableViews() {
+		return [ 'grid', 'list', 'map' ];
 	}
 
 	function setSettingValue( container, key, value ) {
@@ -4436,11 +4452,11 @@
 		const run = function() {
 			if ( 'function' === typeof init ) {
 				init( root );
-				return;
 			}
 
 			if ( 'function' === typeof rootWindow.CustomEvent && 'function' === typeof rootWindow.dispatchEvent ) {
 				rootWindow.dispatchEvent( new rootWindow.CustomEvent( 'directorist-instant-search-reloaded' ) );
+				rootWindow.dispatchEvent( new rootWindow.CustomEvent( 'directorist-reload-listings-map-archive' ) );
 			}
 		};
 
@@ -5126,6 +5142,8 @@
 		const $root = view.$el;
 		const directoryTabs = getLoopDirectoryTabs( settings, container );
 		const $directoryTabs = $root.find( '.directorist-elementor-loop__directory-tabs' ).first();
+		const availableViews = getLoopAvailableViews();
+		const $viewTabs = $root.find( '.directorist-elementor-loop__view-tabs' ).first();
 
 		if ( $directoryTabs.length ) {
 			const currentDirectoryIds = $directoryTabs
@@ -5148,6 +5166,40 @@
 						'data-direl-loop-directory': String( tab.id ),
 						text: tab.label,
 					} ).appendTo( $directoryTabs );
+				} );
+			}
+		}
+
+		if ( $viewTabs.length ) {
+			const currentViews = $viewTabs
+				.find( '[data-direl-loop-view]' )
+				.map( function() {
+					return String( $( this ).attr( 'data-direl-loop-view' ) || '' );
+				} )
+				.get();
+
+			if ( currentViews.join( ',' ) !== availableViews.join( ',' ) ) {
+				const viewIcons = {
+					grid: 'eicon-gallery-grid',
+					list: 'eicon-post-list',
+					map: 'eicon-google-maps',
+				};
+
+				$viewTabs.empty();
+
+				availableViews.forEach( function( viewType ) {
+					$( '<button />', {
+						type: 'button',
+						class: 'directorist-elementor-loop__scope-button directorist-elementor-loop__scope-button--view',
+						'data-direl-loop-view': viewType,
+						'aria-label': getViewLabel( viewType ),
+						title: getViewLabel( viewType ),
+					} )
+						.append( $( '<i />', {
+							class: viewIcons[ viewType ] || '',
+							'aria-hidden': 'true',
+						} ) )
+						.appendTo( $viewTabs );
 				} );
 			}
 		}
@@ -5180,7 +5232,7 @@
 		$root
 			.find( '.directorist-elementor-listings-pagination' )
 			.closest( '.elementor-element' )
-			.toggle( 'slider' !== displayMode );
+			.toggle( -1 === [ 'slider', 'map_list' ].indexOf( displayMode ) );
 	}
 
 	function syncLoopDescendantCardTemplates( container ) {
@@ -5745,7 +5797,7 @@
 				if ( settings ) {
 					this.listenTo(
 						settings,
-						'change:active_directory_type_id change:active_view_type change:directory_type_ids change:default_directory_type_id change:view_type change:columns change:columns_tablet change:columns_mobile change:card_gap change:listings_per_page change:pagination_type change:display_mode change:slides_per_view change:slides_per_view_tablet change:slides_per_view_mobile change:show_arrow_navigation change:show_dot_navigation change:slider_autoplay change:slider_effect change:slider_grid_rows change:pause_on_hover change:autoplay_delay change:transition_speed',
+						'change:active_directory_type_id change:active_view_type change:directory_type_ids change:default_directory_type_id change:view_type change:map_list_view_type change:columns change:columns_tablet change:columns_mobile change:card_gap change:listings_per_page change:pagination_type change:display_mode change:slides_per_view change:slides_per_view_tablet change:slides_per_view_mobile change:show_arrow_navigation change:show_dot_navigation change:slider_autoplay change:slider_effect change:slider_grid_rows change:pause_on_hover change:autoplay_delay change:transition_speed change:map_list_map_position change:map_list_map_height change:map_list_map_width change:map_list_sticky_map change:map_list_fit_on_load change:map_list_hover_focus change:map_list_hover_zoom change:map_list_show_map_card',
 						this.onDirectoristLoopStateChange
 					);
 				}

@@ -49,8 +49,14 @@ class QueryArgsBuilder {
 			$default_directory_type_id = (int) $directory_type_ids[0];
 		}
 
-		$view_type = sanitize_key( (string) ( $settings['view_type'] ?? 'grid' ) );
-		$view_type = in_array( $view_type, [ 'grid', 'list', 'map' ], true ) ? $view_type : 'grid';
+		$display_mode = sanitize_key( (string) ( $settings['display_mode'] ?? 'default' ) );
+		$display_mode = in_array( $display_mode, [ 'slider', 'map_list' ], true ) ? $display_mode : 'default';
+
+		$view_type = 'map_list' === $display_mode
+			? sanitize_key( (string) ( $settings['map_list_view_type'] ?? $settings['view_type'] ?? 'grid' ) )
+			: sanitize_key( (string) ( $settings['view_type'] ?? 'grid' ) );
+		$allowed_view_types = 'map_list' === $display_mode ? [ 'grid', 'list' ] : [ 'grid', 'list', 'map' ];
+		$view_type = in_array( $view_type, $allowed_view_types, true ) ? $view_type : 'grid';
 
 		$order_by = sanitize_key( (string) ( $settings['order_by'] ?? 'date' ) );
 		$order_by = in_array( $order_by, $this->allowed_orderby_values, true ) ? $order_by : 'date';
@@ -61,10 +67,15 @@ class QueryArgsBuilder {
 		$pagination_type = sanitize_key( (string) ( $settings['pagination_type'] ?? 'numbered' ) );
 		$pagination_type = in_array( $pagination_type, $this->allowed_pagination_types, true ) ? $pagination_type : 'numbered';
 
-		$display_mode = sanitize_key( (string) ( $settings['display_mode'] ?? 'default' ) );
-		$display_mode = 'slider' === $display_mode && 'map' !== $view_type ? 'slider' : 'default';
+		if ( 'slider' === $display_mode && 'map' === $view_type ) {
+			$display_mode = 'default';
+		}
 
-		if ( 'slider' === $display_mode ) {
+		if ( 'map_list' === $display_mode && 'map' === $view_type ) {
+			$view_type = 'grid';
+		}
+
+		if ( in_array( $display_mode, [ 'slider', 'map_list' ], true ) ) {
 			$pagination_type = 'numbered';
 		}
 

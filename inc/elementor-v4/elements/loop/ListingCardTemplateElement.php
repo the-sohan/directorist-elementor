@@ -1302,6 +1302,29 @@ class ListingCardTemplateElement extends Container {
 	 */
 	protected function render_loop_cards( array $settings, array $loop_context ): void {
 		$active_view = sanitize_key( (string) ( $loop_context['active_view'] ?? 'grid' ) );
+		$display_mode = sanitize_key( (string) ( $loop_context['display_mode'] ?? 'default' ) );
+
+		if ( 'map' === $active_view && $this->is_editor_context() ) {
+			if ( 'map_list' === $display_mode ) {
+				$loop_context['map_list_settings'] = is_array( $loop_context['map_list_settings'] ?? null )
+					? (array) $loop_context['map_list_settings']
+					: [];
+				$loop_context['map_list_settings']['show_map_card'] = true;
+			}
+
+			$this->render_loop_map_view( $loop_context, true, 'directorist-elementor-card-template__map-preview' );
+
+			return;
+		}
+
+		if ( 'map_list' === $display_mode ) {
+			$map_list_view = 'map' === $active_view ? 'grid' : $active_view;
+			$listing_ids   = array_values( array_map( 'absint', (array) ( $loop_context['listing_ids'] ?? [] ) ) );
+
+			$this->render_loop_map_list_cards( $settings, $loop_context, $listing_ids, $map_list_view );
+
+			return;
+		}
 
 		if ( 'map' === $active_view ) {
 			$this->render_loop_map_view( $loop_context );
@@ -1313,7 +1336,6 @@ class ListingCardTemplateElement extends Container {
 		$empty_message  = trim( (string) ( $loop_context['empty_message'] ?? '' ) );
 		$empty_message  = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
 		$pagination_type = sanitize_key( (string) ( $loop_context['pagination_type'] ?? 'numbered' ) );
-		$display_mode    = sanitize_key( (string) ( $loop_context['display_mode'] ?? 'default' ) );
 		$cards_classes   = [
 			'directorist-elementor-loop__cards',
 			'directorist-archive-items',
@@ -1349,6 +1371,97 @@ class ListingCardTemplateElement extends Container {
 
 		$this->render_loop_card_items( $settings, $loop_context, $listing_ids, $active_view );
 
+		echo '</div>';
+	}
+
+	/**
+	 * Render listings and map side-by-side from the same loop query.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param array<string,mixed> $loop_context Loop context.
+	 * @param array<int,int>      $listing_ids Listing ids.
+	 * @param string              $active_view Active card view.
+	 * @return void
+	 */
+	protected function render_loop_map_list_cards( array $settings, array $loop_context, array $listing_ids, string $active_view ): void {
+		$map_settings = is_array( $loop_context['map_list_settings'] ?? null ) ? (array) $loop_context['map_list_settings'] : [];
+		$position     = sanitize_key( (string) ( $map_settings['map_position'] ?? 'right' ) );
+		$position     = in_array( $position, [ 'right', 'left', 'top', 'bottom' ], true ) ? $position : 'right';
+		$empty_message = trim( (string) ( $loop_context['empty_message'] ?? '' ) );
+		$empty_message = '' !== $empty_message ? $empty_message : __( 'No listings matched the current settings.', 'directorist-elementor' );
+		$map_first     = in_array( $position, [ 'left', 'top' ], true );
+		$map_height    = max( 220, absint( $map_settings['map_height'] ?? 520 ) );
+		$map_width     = max( 25, min( 70, absint( $map_settings['map_width'] ?? 42 ) ) );
+		$wrapper_attrs = [
+			'class'                  => [
+				'directorist-elementor-map-list',
+				'directorist-elementor-map-list--' . sanitize_html_class( $position ),
+				'directorist-elementor-map-list--view-' . sanitize_html_class( $active_view ),
+				! empty( $map_settings['sticky_map'] ) ? 'directorist-elementor-map-list--sticky' : '',
+			],
+			'data-directorist-elementor-map-list' => '1',
+			'data-map-list-position' => $position,
+			'style'                  => '--direl-map-list-map-height:' . $map_height . 'px;--direl-map-list-map-width:' . $map_width . '%;',
+			'data-fit-on-load'       => ! empty( $map_settings['fit_on_load'] ) ? '1' : '0',
+			'data-hover-focus'       => ! empty( $map_settings['hover_focus'] ) ? '1' : '0',
+			'data-hover-zoom'        => (string) max( 1, min( 22, absint( $map_settings['hover_zoom'] ?? 14 ) ) ),
+			'data-show-map-card'     => ! empty( $map_settings['show_map_card'] ) ? '1' : '0',
+		];
+
+		echo '<div ' . $this->format_html_attributes( $wrapper_attrs ) . '>';
+
+		if ( $map_first ) {
+			$this->render_loop_map_list_map_pane( $loop_context );
+		}
+
+		echo '<div class="directorist-elementor-map-list__list-pane">';
+
+		if ( empty( $listing_ids ) ) {
+			echo wp_kses_post(
+				$this->render_placeholder(
+					__( 'Listing Card Template', 'directorist-elementor' ),
+					$empty_message,
+					$empty_message
+				)
+			);
+		} else {
+			printf(
+				'<div class="%s">',
+				esc_attr(
+					implode(
+						' ',
+						[
+							'directorist-elementor-loop__cards',
+							'directorist-archive-items',
+							'directorist-archive-' . sanitize_html_class( $active_view ) . '-view',
+						]
+					)
+				)
+			);
+			$this->render_loop_card_items( $settings, $loop_context, $listing_ids, $active_view );
+			echo '</div>';
+		}
+
+		echo '</div>';
+
+		if ( ! $map_first ) {
+			$this->render_loop_map_list_map_pane( $loop_context );
+		}
+
+		echo '</div>';
+
+		$this->render_loop_fallback_pagination( $loop_context );
+	}
+
+	/**
+	 * Render the map pane for listings-with-map.
+	 *
+	 * @param array<string,mixed> $loop_context Loop context.
+	 * @return void
+	 */
+	protected function render_loop_map_list_map_pane( array $loop_context ): void {
+		echo '<div class="directorist-elementor-map-list__map-pane">';
+		$this->render_loop_map_view( $loop_context, false, 'directorist-elementor-map-list__map' );
 		echo '</div>';
 	}
 
@@ -1456,9 +1569,9 @@ class ListingCardTemplateElement extends Container {
 			try {
 				if ( $as_slides ) {
 					echo '<div class="swiper-slide">';
-					echo '<article class="directorist-elementor-loop__item directorist-elementor-loop__item--slider">';
+					echo '<article class="directorist-elementor-loop__item directorist-elementor-loop__item--slider" data-directorist-listing-id="' . esc_attr( (string) $listing_id ) . '">';
 				} else {
-					echo '<article class="directorist-elementor-loop__item">';
+					echo '<article class="directorist-elementor-loop__item" data-directorist-listing-id="' . esc_attr( (string) $listing_id ) . '">';
 				}
 
 				$this->render_single_listing_card( [], $settings, $directory_type_id, $active_view );
@@ -1487,12 +1600,19 @@ class ListingCardTemplateElement extends Container {
 	 * @param array<string,mixed> $loop_context Active loop context.
 	 * @return void
 	 */
-	protected function render_loop_map_view( array $loop_context ): void {
+	protected function render_loop_map_view( array $loop_context, bool $render_pagination = true, string $extra_class = '' ): void {
 		$controller            = $loop_context['controller'] ?? null;
 		$asset_loader_class    = null;
 		$map_template_context  = MapCardTemplateContext::get_instance();
-		$utility_state         = is_array( $loop_context['utility_state'] ?? null ) ? (array) $loop_context['utility_state'] : [];
-		$has_pagination_widget = ! empty( $utility_state['has_pagination_widget'] );
+		$map_list_settings     = is_array( $loop_context['map_list_settings'] ?? null ) ? (array) $loop_context['map_list_settings'] : [];
+		$display_mode          = sanitize_key( (string) ( $loop_context['display_mode'] ?? 'default' ) );
+		$show_map_card         = 'map_list' !== $display_mode || ! array_key_exists( 'show_map_card', $map_list_settings ) || ! empty( $map_list_settings['show_map_card'] );
+		$classes               = array_filter(
+			[
+				'directorist-elementor-loop__map',
+				sanitize_html_class( $extra_class ),
+			]
+		);
 
 		if ( class_exists( '\\Directorist\\Asset_Loader\\Asset_Loader' ) ) {
 			$asset_loader_class = '\\Directorist\\Asset_Loader\\Asset_Loader';
@@ -1500,7 +1620,7 @@ class ListingCardTemplateElement extends Container {
 			$asset_loader_class = '\\Directorist_Asset_Loader';
 		}
 
-		echo '<div class="directorist-elementor-loop__map">';
+		echo '<div class="' . esc_attr( implode( ' ', $classes ) ) . '">';
 
 		if ( null !== $asset_loader_class ) {
 			if ( method_exists( $asset_loader_class, 'enqueue_map_styles' ) ) {
@@ -1513,7 +1633,7 @@ class ListingCardTemplateElement extends Container {
 		}
 
 		if ( is_object( $controller ) && method_exists( $controller, 'render_map' ) ) {
-			$map_template_context->push( $this );
+			$map_template_context->push( $this, $show_map_card );
 
 			try {
 				ob_start();
@@ -1531,8 +1651,8 @@ class ListingCardTemplateElement extends Container {
 					);
 				}
 
-				if ( ! $has_pagination_widget && ! empty( $controller->show_pagination ) && method_exists( $controller, 'pagination' ) ) {
-					$controller->pagination();
+				if ( $render_pagination ) {
+					$this->render_loop_fallback_pagination( $loop_context );
 				}
 			} finally {
 				$map_template_context->pop();
@@ -1547,6 +1667,27 @@ class ListingCardTemplateElement extends Container {
 		}
 
 		echo '</div>';
+	}
+
+	/**
+	 * Render controller pagination when no pagination child widget exists.
+	 *
+	 * @param array<string,mixed> $loop_context Active loop context.
+	 * @return void
+	 */
+	protected function render_loop_fallback_pagination( array $loop_context ): void {
+		$controller            = $loop_context['controller'] ?? null;
+		$utility_state         = is_array( $loop_context['utility_state'] ?? null ) ? (array) $loop_context['utility_state'] : [];
+		$has_pagination_widget = ! empty( $utility_state['has_pagination_widget'] );
+
+		if (
+			! $has_pagination_widget &&
+			is_object( $controller ) &&
+			! empty( $controller->show_pagination ) &&
+			method_exists( $controller, 'pagination' )
+		) {
+			$controller->pagination();
+		}
 	}
 
 	/**

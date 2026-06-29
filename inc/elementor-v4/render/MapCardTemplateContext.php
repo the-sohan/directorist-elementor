@@ -1,6 +1,6 @@
 <?php
 /**
- * Temporary template override context for Elementor map card rendering.
+ * Scoped template override context for Elementor map card rendering.
  *
  * @package DirectoristElementor
  */
@@ -14,11 +14,11 @@ class MapCardTemplateContext {
 	use Singleton;
 
 	/**
-	 * Active card template element stack.
+	 * Active card template render context stack.
 	 *
-	 * @var array<int,ListingCardTemplateElement>
+	 * @var array<int,array{widget:ListingCardTemplateElement,show_map_card:bool}>
 	 */
-	protected array $widget_stack = [];
+	protected array $context_stack = [];
 
 	/**
 	 * Constructor.
@@ -33,10 +33,14 @@ class MapCardTemplateContext {
 	 * Push the active card template element before Directorist renders map cards.
 	 *
 	 * @param ListingCardTemplateElement $widget Card template element.
+	 * @param bool                       $show_map_card Whether popup card markup should render.
 	 * @return void
 	 */
-	public function push( ListingCardTemplateElement $widget ): void {
-		$this->widget_stack[] = $widget;
+	public function push( ListingCardTemplateElement $widget, bool $show_map_card = true ): void {
+		$this->context_stack[] = [
+			'widget'        => $widget,
+			'show_map_card' => $show_map_card,
+		];
 	}
 
 	/**
@@ -45,7 +49,7 @@ class MapCardTemplateContext {
 	 * @return void
 	 */
 	public function pop(): void {
-		array_pop( $this->widget_stack );
+		array_pop( $this->context_stack );
 	}
 
 	/**
@@ -54,9 +58,25 @@ class MapCardTemplateContext {
 	 * @return ListingCardTemplateElement|null
 	 */
 	public function current_widget(): ?ListingCardTemplateElement {
-		$widget = end( $this->widget_stack );
+		$context = end( $this->context_stack );
+		$widget  = is_array( $context ) ? ( $context['widget'] ?? null ) : null;
 
 		return $widget instanceof ListingCardTemplateElement ? $widget : null;
+	}
+
+	/**
+	 * Determine whether the active map render should output popup card markup.
+	 *
+	 * @return bool
+	 */
+	public function should_render_current_map_card(): bool {
+		$context = end( $this->context_stack );
+
+		if ( ! is_array( $context ) ) {
+			return true;
+		}
+
+		return ! isset( $context['show_map_card'] ) || true === (bool) $context['show_map_card'];
 	}
 
 	/**
@@ -66,6 +86,10 @@ class MapCardTemplateContext {
 	 * @return string
 	 */
 	public function render_current_map_card_markup( int $listing_id = 0 ): string {
+		if ( ! $this->should_render_current_map_card() ) {
+			return '';
+		}
+
 		$widget = $this->current_widget();
 
 		if ( ! $widget ) {

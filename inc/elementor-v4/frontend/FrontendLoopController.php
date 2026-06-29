@@ -272,6 +272,13 @@ class FrontendLoopController {
 		if ( in_array( $active_view, [ 'grid', 'list', 'map' ], true ) ) {
 			$settings['active_view_type'] = $active_view;
 			$settings['view_type']        = $active_view;
+
+			if (
+				'map_list' === sanitize_key( (string) ( $settings['display_mode'] ?? 'default' ) ) &&
+				in_array( $active_view, [ 'grid', 'list' ], true )
+			) {
+				$settings['map_list_view_type'] = $active_view;
+			}
 		}
 
 		$requested_directory_id = $this->resolve_requested_directory_type_id( $request, $settings );
