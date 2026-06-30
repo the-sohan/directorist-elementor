@@ -75,7 +75,7 @@ class CategoryRegistrar {
 		],
 		[
 			'slug'  => self::CATEGORY_SEARCH_FIELDS,
-			'title' => 'Directorist Search Fields',
+			'title' => 'Directory Search Fields',
 			'icon'  => 'fa fa-search',
 		],
 		[

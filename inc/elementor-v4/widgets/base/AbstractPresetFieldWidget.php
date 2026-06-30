@@ -8,6 +8,7 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
 use DirectoristElementor\ElementorV4\CategoryRegistrar;
+use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Render\SearchFormRenderService;
 
 abstract class AbstractPresetFieldWidget extends AbstractLoopAwareWidget {
@@ -43,6 +44,32 @@ abstract class AbstractPresetFieldWidget extends AbstractLoopAwareWidget {
 	 */
 	public function get_keywords(): array {
 		return array_merge( parent::get_keywords(), [ 'card', 'preset' ] );
+	}
+
+	/**
+	 * Add search composition wrapper classes before Elementor prints the widget wrapper.
+	 *
+	 * @return void
+	 */
+	public function before_render() {
+		$search_form_render_service = SearchFormRenderService::get_instance();
+
+		if (
+			$search_form_render_service->is_search_field_widget( $this->get_name() ) &&
+			! empty( RenderContext::get_instance()->current_search_form_context() )
+		) {
+			$this->add_render_attribute(
+				'_wrapper',
+				'class',
+				[
+					'directorist-elementor-search-composition-item',
+					'directorist-elementor-search-field-widget',
+					'directorist-elementor-search-field-widget--' . sanitize_html_class( $this->get_name() ),
+				]
+			);
+		}
+
+		parent::before_render();
 	}
 
 	/**

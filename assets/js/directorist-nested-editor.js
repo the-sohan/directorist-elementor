@@ -28,6 +28,7 @@
 	let navigatorObserver = null;
 	let navigatorSyncQueued = false;
 	const cardScopePersistTimers = new Map();
+	const searchScopePersistTimers = new Map();
 	const cardPanelRestoreTimers = new Map();
 	const branchSyncLocks = new Set();
 	const cardTemplateSettingsLocks = new Set();
@@ -103,7 +104,9 @@
 				directoryFallback: 'Directory',
 				firstSelectedDirectory: 'Use First Selected Directory',
 				cardTemplateTitle: 'Listing Card Template',
+				searchTemplateTitle: 'Search Fields',
 			},
+			searchFormFieldsByDirectory: config.searchFormFieldsByDirectory || {},
 			preview: config.preview || {},
 		};
 	}
@@ -1978,6 +1981,454 @@
 				persistCardTemplateActiveScope( container, null, options );
 			}, delay || 120 )
 		);
+	}
+
+	function buildSearchBranchKey( directoryTypeId ) {
+		return `dir-${ toInt( directoryTypeId ) }`;
+	}
+
+	function getSearchScopeDisplayTitle( directoryTypeId ) {
+		return getDirectoryLabel( directoryTypeId );
+	}
+
+	function getSearchCompositionScopeState( container ) {
+		const loopEditingState = getLoopEditingState( container );
+
+		if ( loopEditingState ) {
+			return {
+				key: buildSearchBranchKey( loopEditingState.activeDirectoryId ),
+				directoryTypeId: String( toInt( loopEditingState.activeDirectoryId ) ),
+				label: getSearchScopeDisplayTitle( loopEditingState.activeDirectoryId ),
+			};
+		}
+
+		const settings = getContainerSettings( container );
+		const activeKey = String( getSettingValue( settings, 'active_search_template_key', '' ) || '' );
+		const activeDirectoryId = toInt(
+			getSettingValue(
+				settings,
+				'default_directory_type_id',
+				Object.keys( getEditorConfig().directoryOptions || {} )[ 0 ] || 0
+			)
+		);
+		const key = activeKey || buildSearchBranchKey( activeDirectoryId );
+
+		return {
+			key,
+			directoryTypeId: String( activeDirectoryId ),
+			label: getSearchScopeDisplayTitle( activeDirectoryId ),
+		};
+	}
+
+	function parseSearchTemplateScopes( value ) {
+		if ( value && 'object' === typeof value && ! Array.isArray( value ) ) {
+			return $.extend( true, {}, value );
+		}
+
+		if ( 'string' !== typeof value || ! value.trim() ) {
+			return {};
+		}
+
+		try {
+			const parsed = JSON.parse( value );
+
+			return parsed && 'object' === typeof parsed && ! Array.isArray( parsed ) ? parsed : {};
+		} catch ( error ) {
+			return {};
+		}
+	}
+
+	function getSearchTemplateScopes( container ) {
+		const settings = getContainerSettings( container );
+
+		return parseSearchTemplateScopes( getSettingValue( settings, 'scoped_search_templates', '{}' ) );
+	}
+
+	function setSearchTemplateScopes( container, scopes ) {
+		setSettingValue( container, 'scoped_search_templates', JSON.stringify( scopes || {} ) );
+	}
+
+	function normalizeSearchTemplateScope( scope, fallbackState ) {
+		const source = scope && 'object' === typeof scope && ! Array.isArray( scope ) ? scope : {};
+		const fallback = fallbackState || {};
+		const directoryTypeId = String( toInt( source.directory_type_id ?? fallback.directoryTypeId ?? 0 ) );
+
+		return {
+			directory_type_id: directoryTypeId,
+			label: String( source.label || fallback.label || getSearchScopeDisplayTitle( directoryTypeId ) ),
+			elements: normalizeSearchCompositionElements( source.elements ),
+		};
+	}
+
+	function normalizeSearchTemplateScopeForState( scope, state ) {
+		const normalized = normalizeSearchTemplateScope( scope, state );
+		const directoryTypeId = String( toInt( state && state.directoryTypeId ) );
+
+		normalized.directory_type_id = directoryTypeId;
+		normalized.label = String(
+			state && state.label
+				? state.label
+				: getSearchScopeDisplayTitle( directoryTypeId )
+		);
+
+		return normalized;
+	}
+
+	function normalizeSearchCompositionElements( elements ) {
+		if ( ! Array.isArray( elements ) ) {
+			return [];
+		}
+
+		return $.extend( true, [], elements ).filter( function( element ) {
+			return (
+				element &&
+				'object' === typeof element &&
+				! element.hidden &&
+				SEARCH_DIRECTORY_TYPES_WIDGET !== String( element.widgetType || '' )
+			);
+		} );
+	}
+
+	function getSearchFieldDefaultElementsForDirectory( directoryTypeId ) {
+		const config = getEditorConfig();
+		const fieldsByDirectory = config.searchFormFieldsByDirectory || {};
+		const fields = fieldsByDirectory[ String( toInt( directoryTypeId ) ) ] || {};
+		const elements = [];
+
+		Object.keys( fields ).forEach( function( fieldKey ) {
+			const field = fields[ fieldKey ] || {};
+			const widgetType = String( field.widget_type || '' );
+
+			if ( ! widgetType || ! Object.keys( getElementTypeConfig( widgetType ) ).length ) {
+				return;
+			}
+
+			const label = String( field.label || field.title || field.search_field_key || fieldKey );
+			const settings = {
+				_title: label,
+				directorist_search_context: 'yes',
+				directorist_search_field_key: String( field.search_field_key || fieldKey ),
+				directorist_search_field_label: label,
+				directorist_search_widget_name: String( field.widget_name || '' ),
+				directorist_search_design_type: String( field.design_type || '' ),
+				directory_type_id: toInt( directoryTypeId ),
+			};
+
+			if ( 'custom' === String( field.widget_group || '' ) ) {
+				settings.custom_field = `${ toInt( directoryTypeId ) }|${ String( field.field_key || fieldKey ) }`;
+			}
+
+			elements.push( {
+				elType: 'widget',
+				widgetType,
+				settings,
+				elements: [],
+				editor_settings: {
+					title: label,
+				},
+			} );
+		} );
+
+		if ( Object.keys( getElementTypeConfig( 'directorist_search_submit_button' ) ).length ) {
+			elements.push( {
+				elType: 'widget',
+				widgetType: 'directorist_search_submit_button',
+				settings: {
+					_title: 'Search Button',
+					directory_type_id: toInt( directoryTypeId ),
+				},
+				elements: [],
+				editor_settings: {
+					title: 'Search Button',
+				},
+			} );
+		}
+
+		return elements;
+	}
+
+	function getSearchCompositionDefaultElements( container, state ) {
+		const generated = getSearchFieldDefaultElementsForDirectory( state && state.directoryTypeId );
+
+		if ( generated.length ) {
+			return generated;
+		}
+
+		const config = getElementTypeConfig( getContainerType( container ) );
+
+		return cloneDefaultChildren(
+			config.directorist_default_search_elements ||
+			config.default_children ||
+			( config.defaults && config.defaults.elements ) ||
+			[]
+		);
+	}
+
+	function serializeSearchCompositionChildren( container ) {
+		const elements =
+			container &&
+			container.model &&
+			'function' === typeof container.model.get
+				? container.model.get( 'elements' )
+				: null;
+		const children = [];
+
+		if ( elements && 'function' === typeof elements.forEach ) {
+			elements.forEach( function( childModel ) {
+				const child = serializeElementModel( childModel );
+
+				if ( child && SEARCH_DIRECTORY_TYPES_WIDGET !== String( child.widgetType || '' ) ) {
+					children.push( child );
+				}
+			} );
+		}
+
+		return children;
+	}
+
+	function getSearchElementDirectoryId( element ) {
+		const settings = element && element.settings && 'object' === typeof element.settings
+			? element.settings
+			: {};
+
+		return toInt( settings.directory_type_id );
+	}
+
+	function doSearchElementsBelongToDirectory( elements, directoryTypeId ) {
+		const normalized = normalizeSearchCompositionElements( elements );
+		const targetId = toInt( directoryTypeId );
+
+		if ( ! normalized.length || targetId <= 0 ) {
+			return false;
+		}
+
+		return normalized.every( function( element ) {
+			const elementDirectoryId = getSearchElementDirectoryId( element );
+
+			return elementDirectoryId <= 0 || elementDirectoryId === targetId;
+		} );
+	}
+
+	function persistSearchCompositionActiveScope( container, scopeState, options ) {
+		if ( ! isSearchCompositionWidget( getContainerType( container ) ) ) {
+			return false;
+		}
+
+		options = options || {};
+
+		const lockKey = getContainerLockKey( container, 'search-composition-scope' );
+
+		if ( branchSyncLocks.has( lockKey ) && ! scopeState ) {
+			return false;
+		}
+
+		const state = scopeState || getSearchCompositionScopeState( container );
+
+		if ( ! state || ! state.key ) {
+			return false;
+		}
+
+		const scopes = getSearchTemplateScopes( container );
+		const nextScope = normalizeSearchTemplateScope( {
+			directory_type_id: state.directoryTypeId,
+			label: state.label,
+			elements: serializeSearchCompositionChildren( container ),
+		}, state );
+		const currentSerialized = JSON.stringify( scopes[ state.key ] || {} );
+		const nextSerialized = JSON.stringify( nextScope );
+
+		if ( ! options.force && currentSerialized === nextSerialized ) {
+			return false;
+		}
+
+		scopes[ state.key ] = nextScope;
+		setSearchTemplateScopes( container, scopes );
+
+		return true;
+	}
+
+	function scheduleSearchCompositionActiveScopePersist( container, delay, options ) {
+		if ( ! isSearchCompositionWidget( getContainerType( container ) ) ) {
+			return;
+		}
+
+		options = options || {};
+
+		const lockKey = getContainerLockKey( container, 'search-composition-scope' );
+
+		if ( searchScopePersistTimers.has( lockKey ) ) {
+			window.clearTimeout( searchScopePersistTimers.get( lockKey ) );
+		}
+
+		searchScopePersistTimers.set(
+			lockKey,
+			window.setTimeout( function() {
+				searchScopePersistTimers.delete( lockKey );
+
+				if ( branchSyncLocks.has( lockKey ) ) {
+					scheduleSearchCompositionActiveScopePersist( container, delay || 120, options );
+					return;
+				}
+
+				persistSearchCompositionActiveScope( container, null, options );
+			}, delay || 120 )
+		);
+	}
+
+	function isOnlySearchTemplateStorageChange( changedKeys ) {
+		return (
+			Array.isArray( changedKeys ) &&
+			changedKeys.length > 0 &&
+			changedKeys.every( function( key ) {
+				return -1 !== [ 'active_search_template_key', 'scoped_search_templates' ].indexOf( key );
+			} )
+		);
+	}
+
+	function replaceSearchCompositionChildren( container, elements ) {
+		if (
+			! container ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return;
+		}
+
+		getChildContainers( container ).slice().reverse().forEach( function( childContainer ) {
+			window.$e.run( 'document/elements/delete', {
+				container: childContainer,
+				force: true,
+			} );
+		} );
+
+		normalizeSearchCompositionElements( elements ).forEach( function( element, index ) {
+			window.$e.run( 'document/elements/create', {
+				container,
+				model: buildElementModelWithIds( element ),
+				options: {
+					edit: false,
+					at: index,
+				},
+			} );
+		} );
+	}
+
+	function isContainerDescendantOf( container, ancestor ) {
+		let current = normalizeContainer( container );
+		const target = normalizeContainer( ancestor );
+
+		while ( current ) {
+			if ( current === target || ( target && current.id && target.id && current.id === target.id ) ) {
+				return true;
+			}
+
+			current = current.parent || null;
+		}
+
+		return false;
+	}
+
+	function syncSearchCompositionScope( container ) {
+		if (
+			! isSearchCompositionWidget( getContainerType( container ) ) ||
+			! window.$e ||
+			'function' !== typeof window.$e.run
+		) {
+			return;
+		}
+
+		const settings = getContainerSettings( container );
+		const desired = getSearchCompositionScopeState( container );
+		const currentKey = String( getSettingValue( settings, 'active_search_template_key', '' ) || '' );
+		const lockKey = getContainerLockKey( container, 'search-composition-scope' );
+
+		if ( ! desired.key || branchSyncLocks.has( lockKey ) ) {
+			return;
+		}
+
+		branchSyncLocks.add( lockKey );
+
+		try {
+			if ( ! currentKey ) {
+				const scopes = getSearchTemplateScopes( container );
+				let targetScope = normalizeSearchTemplateScopeForState( scopes[ desired.key ], desired );
+
+				if ( ! targetScope.elements.length ) {
+					const currentChildren = serializeSearchCompositionChildren( container );
+					targetScope = normalizeSearchTemplateScope( {
+						directory_type_id: desired.directoryTypeId,
+						label: desired.label,
+						elements: doSearchElementsBelongToDirectory( currentChildren, desired.directoryTypeId )
+							? currentChildren
+							: getSearchCompositionDefaultElements( container, desired ),
+					}, desired );
+				}
+
+				scopes[ desired.key ] = targetScope;
+				setSearchTemplateScopes( container, scopes );
+				setSettingValue( container, 'active_search_template_key', desired.key );
+
+				if ( ! doSearchElementsBelongToDirectory( serializeSearchCompositionChildren( container ), desired.directoryTypeId ) ) {
+					replaceSearchCompositionChildren( container, targetScope.elements || [] );
+				}
+
+				return;
+			}
+
+			if ( currentKey === desired.key ) {
+				const scopes = getSearchTemplateScopes( container );
+				const currentScope = normalizeSearchTemplateScopeForState( scopes[ desired.key ], desired );
+
+				if ( ! currentScope.elements.length ) {
+					scopes[ desired.key ] = normalizeSearchTemplateScope( {
+						directory_type_id: desired.directoryTypeId,
+						label: desired.label,
+						elements: getSearchCompositionDefaultElements( container, desired ),
+					}, desired );
+					setSearchTemplateScopes( container, scopes );
+					replaceSearchCompositionChildren( container, scopes[ desired.key ].elements || [] );
+					return;
+				}
+
+				persistSearchCompositionActiveScope( container, desired );
+				return;
+			}
+
+			const scopes = getSearchTemplateScopes( container );
+			const previousScope = normalizeSearchTemplateScope( scopes[ currentKey ], desired );
+			const previousState = {
+				key: currentKey,
+				directoryTypeId: previousScope.directory_type_id || desired.directoryTypeId,
+				label: previousScope.label || desired.label,
+			};
+			const selectedContainer = getSelectedEditorContainer();
+			const shouldSelectSearchContainer = isContainerDescendantOf( selectedContainer, container );
+
+			persistSearchCompositionActiveScope( container, previousState );
+
+			const latestScopes = getSearchTemplateScopes( container );
+			const targetScope = normalizeSearchTemplateScopeForState( latestScopes[ desired.key ], desired );
+
+			if ( ! targetScope.elements.length ) {
+				targetScope.elements = getSearchCompositionDefaultElements( container, desired );
+			}
+
+			if ( JSON.stringify( latestScopes[ desired.key ] || {} ) !== JSON.stringify( targetScope ) ) {
+				latestScopes[ desired.key ] = targetScope;
+				setSearchTemplateScopes( container, latestScopes );
+			}
+
+			setSettingValue( container, 'active_search_template_key', desired.key );
+			replaceSearchCompositionChildren( container, targetScope.elements || [] );
+
+			if ( shouldSelectSearchContainer ) {
+				selectContainer( container );
+			}
+		} finally {
+			window.setTimeout( function() {
+				branchSyncLocks.delete( lockKey );
+			}, 0 );
+		}
 	}
 
 	function isOnlyCardTemplateStorageChange( changedKeys ) {
@@ -4558,10 +5009,20 @@
 		} );
 	}
 
-	function syncSearchCompositionEditorState( container ) {
+	function syncSearchCompositionEditorState( container, options ) {
 		if ( ! isSearchCompositionWidget( getContainerType( container ) ) ) {
 			return;
 		}
+
+		options = options || {};
+
+		window.requestAnimationFrame( function() {
+			if ( ! options.skipScope ) {
+				syncSearchCompositionScope( container );
+			}
+
+			syncEditorDeviceModeForContainer( container );
+		} );
 	}
 
 	function requestSearchCompositionPreview( container ) {
@@ -4580,6 +5041,8 @@
 			return;
 		}
 
+		syncSearchCompositionScope( container );
+		persistSearchCompositionActiveScope( container );
 		bindSearchCompositionPreviewSurfaceClick( container );
 		$previewSurface.attr( 'data-direl-preview-state', 'loading' );
 
@@ -5253,6 +5716,24 @@
 		} );
 	}
 
+	function syncLoopDescendantSearchCompositions( container ) {
+		if ( ! isLoopWidget( getContainerType( container ) ) ) {
+			return;
+		}
+
+		walkDescendantContainers( container, function( descendantContainer ) {
+			if ( isSearchCompositionWidget( getContainerType( descendantContainer ) ) ) {
+				syncSearchCompositionEditorState( descendantContainer );
+				queuePreviewRequest(
+					`search:${ descendantContainer.id || '' }`,
+					function() {
+						requestSearchCompositionPreview( descendantContainer );
+					}
+				);
+			}
+		} );
+	}
+
 	function syncLoopDescendantUtilityWidgets( container ) {
 		if ( ! isLoopWidget( getContainerType( container ) ) ) {
 			return;
@@ -5286,10 +5767,11 @@
 				function() {
 					requestLoopPreview( container );
 				}
-			);
-			syncLoopDescendantUtilityWidgets( container );
-			syncLoopDescendantCardTemplates( container );
-		} );
+				);
+				syncLoopDescendantUtilityWidgets( container );
+				syncLoopDescendantCardTemplates( container );
+				syncLoopDescendantSearchCompositions( container );
+			} );
 	}
 	function getDefaultChildrenModels( container ) {
 		if ( ! container || ! container.model ) {
@@ -6967,8 +7449,17 @@
 					selectContainer( targetContainer );
 				},
 
-				onDirectoristSearchCompositionStateChange: function() {
+				onDirectoristSearchCompositionStateChange: function( changedModel ) {
+					const changedKeys = changedModel && changedModel.changed
+						? Object.keys( changedModel.changed )
+						: [];
+
 					bindCardTemplateDescendantBindings( this );
+					if ( isOnlySearchTemplateStorageChange( changedKeys ) ) {
+						syncSearchCompositionEditorState( this.getContainer(), { skipScope: true } );
+						return;
+					}
+
 					syncSearchCompositionEditorState( this.getContainer() );
 					queuePreviewRequest(
 						`search:${ this.getContainer().id || '' }`,
@@ -6977,6 +7468,7 @@
 				},
 
 				onDirectoristCardTemplateDescendantSettingsChange: function() {
+					scheduleSearchCompositionActiveScopePersist( this.getContainer(), 40, { force: true } );
 					queuePreviewRequest(
 						`search:${ this.getContainer().id || '' }`,
 						() => requestSearchCompositionPreview( this.getContainer() ),
@@ -6986,6 +7478,7 @@
 
 				onDirectoristCardTemplateDescendantStructureChange: function() {
 					bindCardTemplateDescendantBindings( this );
+					scheduleSearchCompositionActiveScopePersist( this.getContainer(), 20, { force: true } );
 					queuePreviewRequest(
 						`search:${ this.getContainer().id || '' }`,
 						() => requestSearchCompositionPreview( this.getContainer() ),

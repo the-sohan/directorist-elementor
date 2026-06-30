@@ -1025,6 +1025,13 @@
 		}
 
 		if (
+			isSearchCompositionContext( selectedContainer ) &&
+			SEARCH_SUBMIT_BUTTON_WIDGET !== widgetType
+		) {
+			return false;
+		}
+
+		if (
 			! isCustomFieldWidgetAvailableForDirectory(
 				widgetType,
 				getActiveCustomFieldDirectoryId( selectedContainer )

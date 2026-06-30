@@ -32,6 +32,26 @@ class SearchSubmitButtonWidget extends AbstractDirectoristWidget {
 		return CategoryRegistrar::CATEGORY_SEARCH_FIELDS;
 	}
 
+	/**
+	 * Mark the button wrapper as a search composition item before Elementor prints it.
+	 *
+	 * @return void
+	 */
+	public function before_render() {
+		if ( ! empty( RenderContext::get_instance()->current_search_form_context() ) ) {
+			$this->add_render_attribute(
+				'_wrapper',
+				'class',
+				[
+					'directorist-elementor-search-composition-item',
+					'directorist-elementor-search-submit-widget',
+				]
+			);
+		}
+
+		parent::before_render();
+	}
+
 	protected function register_widget_controls(): void {
 		$this->start_controls_section(
 			'section_button_content',

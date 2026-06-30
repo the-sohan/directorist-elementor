@@ -16,6 +16,7 @@ use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
 use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use DirectoristElementor\ElementorV4\Render\SearchFormRenderService;
+use Elementor\Controls_Manager;
 use Elementor\Includes\Elements\Container;
 
 abstract class AbstractSearchCompositionWidget extends Container {
@@ -109,10 +110,48 @@ abstract class AbstractSearchCompositionWidget extends Container {
 
 	protected function register_controls() {
 		$this->register_widget_controls();
+
+		$this->start_controls_section(
+			'section_search_template_state',
+			[
+				'label' => __( 'Template State', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'active_search_template_key',
+			[
+				'type'    => Controls_Manager::HIDDEN,
+				'default' => '',
+			]
+		);
+
+		$this->add_control(
+			'scoped_search_templates',
+			[
+				'type'    => Controls_Manager::HIDDEN,
+				'default' => '{}',
+			]
+		);
+
+		$this->end_controls_section();
+
 		parent::register_controls();
 	}
 
 	protected function register_widget_controls(): void {
+	}
+
+	/**
+	 * Print element content.
+	 *
+	 * Elementor containers render frontend output through print_content(), while
+	 * direct preview calls use render(). Keep both paths on the same renderer.
+	 *
+	 * @return void
+	 */
+	protected function print_content() {
+		$this->render();
 	}
 
 	protected function is_editor_context(): bool {
@@ -268,7 +307,8 @@ abstract class AbstractSearchCompositionWidget extends Container {
 			return false;
 		}
 
-		$children = $this->get_render_child_raw_elements();
+		$directory_type_id = $this->get_controller_directory_type_id( $controller );
+		$children          = $this->get_render_child_raw_elements_for_directory( $directory_type_id );
 		if ( empty( $children ) ) {
 			if ( $this->is_editor_context() ) {
 				echo wp_kses_post(
@@ -286,7 +326,7 @@ abstract class AbstractSearchCompositionWidget extends Container {
 		$context    = [
 			'controller'          => $controller,
 			'searchform'          => $search_form,
-			'directory_type_id'   => $this->get_controller_directory_type_id( $controller ),
+			'directory_type_id'   => $directory_type_id,
 			'directory_type_ids'  => $this->get_context_directory_type_ids(),
 			'query_id'            => absint( $this->get_loop_context()['query_args']['query_id'] ?? 0 ),
 			'suppress_submit'     => $suppress_submit,
@@ -475,6 +515,16 @@ abstract class AbstractSearchCompositionWidget extends Container {
 	 * @return array<int,array<string,mixed>>
 	 */
 	protected function get_render_child_raw_elements(): array {
+		return $this->get_render_child_raw_elements_for_directory( $this->get_active_search_directory_type_id() );
+	}
+
+	/**
+	 * Get raw child payloads for the active directory branch.
+	 *
+	 * @param int $directory_type_id Directory type id.
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function get_render_child_raw_elements_for_directory( int $directory_type_id ): array {
 		if ( is_array( $this->render_child_raw_elements ) ) {
 			return $this->render_child_raw_elements;
 		}
@@ -484,16 +534,135 @@ abstract class AbstractSearchCompositionWidget extends Container {
 			$raw_data = $this->get_raw_data();
 		}
 
-		$normalized = [];
-		foreach ( array_values( (array) ( $raw_data['elements'] ?? [] ) ) as $raw_child ) {
-			if ( is_array( $raw_child ) && empty( $raw_child['hidden'] ) ) {
-				$normalized[] = $raw_child;
-			}
-		}
+		$settings          = is_array( $raw_data['settings'] ?? null ) ? (array) $raw_data['settings'] : $this->get_settings_for_display();
+		$fallback_elements = is_array( $raw_data['elements'] ?? null ) ? (array) $raw_data['elements'] : [];
+		$normalized        = $this->resolve_search_children_from_payload( $settings, $fallback_elements, $directory_type_id );
 
 		$this->render_child_raw_elements = $normalized;
 
 		return $this->render_child_raw_elements;
+	}
+
+	/**
+	 * Resolve search children from scoped template settings with raw children fallback.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param array<int,mixed>    $fallback_elements Raw fallback children.
+	 * @param int                 $directory_type_id Directory type id.
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function resolve_search_children_from_payload( array $settings, array $fallback_elements, int $directory_type_id ): array {
+		$templates = $this->get_scoped_search_templates( $settings );
+
+		if ( ! empty( $templates ) ) {
+			$scope_key = $this->build_search_template_key( $directory_type_id );
+			$template  = $templates[ $scope_key ] ?? null;
+
+			return is_array( $template )
+				? $this->normalize_search_child_elements( (array) ( $template['elements'] ?? [] ) )
+				: [];
+		}
+
+		return $this->normalize_search_child_elements( $fallback_elements );
+	}
+
+	/**
+	 * Build a scoped storage key for a directory search template.
+	 *
+	 * @param int $directory_type_id Directory type id.
+	 * @return string
+	 */
+	protected function build_search_template_key( int $directory_type_id ): string {
+		return 'dir-' . absint( $directory_type_id );
+	}
+
+	/**
+	 * Decode scoped search templates from widget settings.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @return array<string,array<string,mixed>>
+	 */
+	protected function get_scoped_search_templates( array $settings ): array {
+		$raw = $settings['scoped_search_templates'] ?? '{}';
+
+		if ( is_string( $raw ) ) {
+			$decoded = json_decode( html_entity_decode( $raw, ENT_QUOTES, 'UTF-8' ), true );
+		} else {
+			$decoded = $raw;
+		}
+
+		if ( ! is_array( $decoded ) ) {
+			return [];
+		}
+
+		$templates = [];
+
+		foreach ( $decoded as $key => $template ) {
+			if ( ! is_string( $key ) || ! is_array( $template ) || ! preg_match( '/^dir-\d+$/', $key ) ) {
+				continue;
+			}
+
+			$scope_key = sanitize_key( $key );
+			$templates[ $scope_key ] = [
+				'directory_type_id' => absint( $template['directory_type_id'] ?? 0 ),
+				'label'             => sanitize_text_field( (string) ( $template['label'] ?? '' ) ),
+				'elements'          => $this->normalize_search_child_elements( (array) ( $template['elements'] ?? [] ) ),
+			];
+		}
+
+		return $templates;
+	}
+
+	/**
+	 * Normalize raw search child elements for rendering.
+	 *
+	 * @param array<int,mixed> $elements Raw children.
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function normalize_search_child_elements( array $elements ): array {
+		$normalized = [];
+
+		foreach ( array_values( $elements ) as $raw_child ) {
+			if ( ! is_array( $raw_child ) || ! empty( $raw_child['hidden'] ) ) {
+				continue;
+			}
+
+			if ( 'directorist_search_directory_types' === sanitize_key( (string) ( $raw_child['widgetType'] ?? '' ) ) ) {
+				continue;
+			}
+
+			$normalized[] = $raw_child;
+		}
+
+		return $normalized;
+	}
+
+	/**
+	 * Resolve the current search directory id from loop context.
+	 *
+	 * @return int
+	 */
+	protected function get_active_search_directory_type_id(): int {
+		$controller = $this->get_loop_controller();
+
+		if ( is_object( $controller ) ) {
+			$directory_type_id = $this->get_controller_directory_type_id( $controller );
+
+			if ( $directory_type_id > 0 ) {
+				return $directory_type_id;
+			}
+		}
+
+		$loop_context = $this->get_loop_context();
+		$active       = absint( $loop_context['active_directory'] ?? $loop_context['default_directory_type_id'] ?? 0 );
+
+		if ( $active > 0 ) {
+			return $active;
+		}
+
+		$settings = $this->get_settings_for_display();
+
+		return absint( $settings['default_directory_type_id'] ?? 0 );
 	}
 
 	/**

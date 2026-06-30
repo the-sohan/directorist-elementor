@@ -81,6 +81,7 @@ class DirectoristBridge {
 			'directory_type_id'         => 0,
 			'search_settings'           => [],
 			'search_elements'           => [],
+			'search_element'            => [],
 		];
 
 		$template_id = $this->resolve_home_search_result_template_id();
@@ -136,6 +137,9 @@ class DirectoristBridge {
 		$contract['search_settings']           = $search_settings;
 		$contract['search_elements']           = is_array( $contract_elements['search']['elements'] ?? null )
 			? (array) $contract_elements['search']['elements']
+			: [];
+		$contract['search_element']            = is_array( $contract_elements['search'] ?? null )
+			? (array) $contract_elements['search']
 			: [];
 
 		$this->home_search_contract_cache = $contract;

@@ -8,7 +8,10 @@
 namespace DirectoristElementor\ElementorV4\Frontend;
 
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
+use DirectoristElementor\ElementorV4\Context\InstanceState;
+use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
+use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use DirectoristElementor\Traits\Singleton;
 
 class FrontendLoopController {
@@ -185,9 +188,13 @@ class FrontendLoopController {
 		$listings->directory_type_nav_template();
 		$nav_markup = ob_get_clean();
 
-		ob_start();
-		$listings->basic_search_form_template();
-		$form_markup = ob_get_clean();
+		$form_markup = $this->render_homepage_search_contract_form( $contract, $directory_ids, $selected_directory_id );
+
+		if ( '' === $form_markup ) {
+			ob_start();
+			$listings->basic_search_form_template();
+			$form_markup = ob_get_clean();
+		}
 
 		wp_send_json_success(
 			[
@@ -197,6 +204,95 @@ class FrontendLoopController {
 				'default_directory_type_id' => $selected_directory_id,
 			]
 		);
+	}
+
+	/**
+	 * Render the saved Homepage Search widget form under the requested directory.
+	 *
+	 * @param array<string,mixed> $contract Homepage search contract.
+	 * @param array<int,int>      $directory_ids Selected directory ids.
+	 * @param int                 $selected_directory_id Selected directory id.
+	 * @return string
+	 */
+	protected function render_homepage_search_contract_form( array $contract, array $directory_ids, int $selected_directory_id ): string {
+		$search_element = is_array( $contract['search_element'] ?? null ) ? (array) $contract['search_element'] : [];
+
+		if ( empty( $search_element ) ) {
+			return '';
+		}
+
+		$settings = [
+			'query_mode'                   => 'default',
+			'query_type'                   => 'regular',
+			'directory_type_ids'           => $directory_ids,
+			'default_directory_type_id'    => $selected_directory_id,
+			'active_directory_type_id'     => $selected_directory_id,
+			'view_type'                    => 'grid',
+			'columns'                      => 3,
+			'listings_per_page'            => 1,
+			'order_by'                     => 'date',
+			'order'                        => 'DESC',
+			'pagination_type'              => 'numbered',
+			'directorist_elementor_source' => 'homepage-search',
+		];
+		$instance_id = InstanceState::get_instance()->normalize_instance_id( 'direl-home-search-ajax' );
+
+		$runtime_state = LoopRenderService::get_instance()->build_runtime_state(
+			$settings,
+			$instance_id,
+			false,
+			1
+		);
+		$runtime_state['active_directory'] = $selected_directory_id;
+
+		LoopRenderService::get_instance()->push_loop_context( $runtime_state );
+
+		try {
+			$markup = ElementTreeRenderService::get_instance()->render_widget_content( $search_element );
+		} finally {
+			RenderContext::get_instance()->pop_loop_context();
+		}
+
+		return $this->extract_first_markup_by_class( $markup, 'directorist-elementor-listings-search__form' );
+	}
+
+	/**
+	 * Extract the first element matching a class from rendered markup.
+	 *
+	 * @param string $markup Rendered markup.
+	 * @param string $class_name Target class.
+	 * @return string
+	 */
+	protected function extract_first_markup_by_class( string $markup, string $class_name ): string {
+		if ( '' === trim( $markup ) || ! class_exists( '\\DOMDocument' ) || ! class_exists( '\\DOMXPath' ) ) {
+			return trim( $markup );
+		}
+
+		$previous_errors = libxml_use_internal_errors( true );
+		$document        = new \DOMDocument();
+		$loaded          = $document->loadHTML(
+			'<?xml encoding="utf-8" ?><div id="direl-home-search-fragment">' . $markup . '</div>',
+			LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
+		);
+		libxml_clear_errors();
+		libxml_use_internal_errors( $previous_errors );
+
+		if ( ! $loaded ) {
+			return trim( $markup );
+		}
+
+		$xpath = new \DOMXPath( $document );
+		$query = sprintf(
+			"//*[contains(concat(' ', normalize-space(@class), ' '), ' %s ')]",
+			$class_name
+		);
+		$nodes = $xpath->query( $query );
+
+		if ( ! $nodes || $nodes->length <= 0 ) {
+			return trim( $markup );
+		}
+
+		return trim( (string) $document->saveHTML( $nodes->item( 0 ) ) );
 	}
 
 	/**

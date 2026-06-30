@@ -264,17 +264,17 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 		}
 
 		$contract = DirectoristBridge::get_instance()->resolve_home_search_contract();
+		$settings = is_array( $contract['search_settings'] ?? null ) ? (array) $contract['search_settings'] : [];
 		$elements = is_array( $contract['search_elements'] ?? null ) ? (array) $contract['search_elements'] : [];
 
-		if ( empty( $elements ) ) {
+		if ( empty( $settings ) && empty( $elements ) ) {
 			return parent::get_render_child_raw_elements();
 		}
 
-		return array_values(
-			array_filter(
-				$elements,
-				static fn( $element ): bool => is_array( $element ) && empty( $element['hidden'] )
-			)
+		return $this->resolve_search_children_from_payload(
+			$settings,
+			$elements,
+			$this->get_active_search_directory_type_id()
 		);
 	}
 
