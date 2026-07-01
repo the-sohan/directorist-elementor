@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4\Elements\Loop;
 
+use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use Elementor\Controls_Manager;
 
 class HomepageSearchLoopElement extends ListingsLoopElement {
@@ -90,6 +91,10 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 	 * @return void
 	 */
 	protected function register_loop_controls(): void {
+		$bridge                    = DirectoristBridge::get_instance();
+		$directory_options         = $bridge->get_directory_options();
+		$default_directory_options = [ 0 => __( 'Use First Selected Directory', 'directorist-elementor' ) ] + $directory_options;
+
 		$this->start_controls_section(
 			'section_loop_settings',
 			[
@@ -102,8 +107,31 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 			'home_search_loop_notice',
 			[
 				'type'            => Controls_Manager::RAW_HTML,
-				'raw'             => esc_html__( 'Homepage Search Loop always uses the submitted Homepage Search context. Configure directory types on the Homepage Search widget.', 'directorist-elementor' ),
+				'raw'             => esc_html__( 'Homepage Search Loop controls the directory context for this result template. Standalone Homepage Search widgets inherit this saved configuration.', 'directorist-elementor' ),
 				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
+			]
+		);
+
+		$this->add_control(
+			'directory_type_ids',
+			[
+				'label'       => __( 'Directory Types', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT2,
+				'multiple'    => true,
+				'label_block' => true,
+				'options'     => $directory_options,
+				'description' => __( 'Select one or more directories for this Homepage Search result flow.', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'default_directory_type_id',
+			[
+				'label'       => __( 'Default Directory', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT,
+				'default'     => 0,
+				'options'     => $default_directory_options,
+				'description' => __( 'Controls the initial active directory when multiple directories are selected.', 'directorist-elementor' ),
 			]
 		);
 
@@ -347,87 +375,7 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 		$settings['query_mode'] = 'default';
 		$settings['query_type'] = 'regular';
 		$settings['directorist_elementor_source'] = $this->get_loop_source();
-		$settings = $this->apply_homepage_search_child_settings( $settings );
 
 		return $settings;
-	}
-
-	/**
-	 * Apply directory behavior from the nested Homepage Search widget.
-	 *
-	 * @param array<string,mixed> $settings Loop settings.
-	 * @return array<string,mixed>
-	 */
-	protected function apply_homepage_search_child_settings( array $settings ): array {
-		$raw_data = $this->get_raw_data();
-		$children = is_array( $raw_data['elements'] ?? null ) ? (array) $raw_data['elements'] : [];
-		$search_settings = $this->find_homepage_search_settings( $children );
-
-		if ( empty( $search_settings ) ) {
-			return $settings;
-		}
-
-		$directory_ids = $this->normalize_directory_ids( $search_settings['directory_type_ids'] ?? [] );
-		$default_id    = absint( $search_settings['default_directory_type_id'] ?? 0 );
-
-		if ( $default_id > 0 && ! empty( $directory_ids ) && ! in_array( $default_id, $directory_ids, true ) ) {
-			$default_id = (int) $directory_ids[0];
-		}
-
-		if ( $default_id <= 0 && ! empty( $directory_ids ) ) {
-			$default_id = (int) $directory_ids[0];
-		}
-
-		$settings['directory_type_ids']        = $directory_ids;
-		$settings['default_directory_type_id'] = $default_id;
-
-		return $settings;
-	}
-
-	/**
-	 * Find nested Homepage Search widget settings.
-	 *
-	 * @param array<int,mixed> $elements Raw Elementor child elements.
-	 * @return array<string,mixed>
-	 */
-	protected function find_homepage_search_settings( array $elements ): array {
-		foreach ( $elements as $element ) {
-			if ( ! is_array( $element ) ) {
-				continue;
-			}
-
-			$element_type = sanitize_key( (string) ( $element['widgetType'] ?? $element['elType'] ?? '' ) );
-
-			if ( 'directorist_homepage_search' === $element_type ) {
-				return is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
-			}
-
-			if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
-				$settings = $this->find_homepage_search_settings( $element['elements'] );
-				if ( ! empty( $settings ) ) {
-					return $settings;
-				}
-			}
-		}
-
-		return [];
-	}
-
-	/**
-	 * Normalize directory IDs.
-	 *
-	 * @param mixed $value Raw setting.
-	 * @return array<int,int>
-	 */
-	protected function normalize_directory_ids( $value ): array {
-		if ( is_string( $value ) ) {
-			$value = array_filter( array_map( 'trim', explode( ',', $value ) ) );
-		}
-
-		if ( ! is_array( $value ) ) {
-			return [];
-		}
-
-		return array_values( array_unique( array_filter( array_map( 'absint', $value ) ) ) );
 	}
 }

@@ -10,10 +10,18 @@ namespace DirectoristElementor\ElementorV4\Widgets\Loop;
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
+use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
 use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use Elementor\Controls_Manager;
+use Elementor\Group_Control_Background;
+use Elementor\Group_Control_Border;
+use Elementor\Group_Control_Box_Shadow;
+use Elementor\Group_Control_Typography;
 
 class HomepageSearchWidget extends ListingsSearchWidget {
+	private const TAB_SEARCH_STYLE = 'directorist_homepage_search_style';
+	private const TAB_DIRECTORY_TYPES_STYLE = 'directorist_homepage_directory_types_style';
+
 	/**
 	 * Get element type.
 	 *
@@ -56,43 +64,478 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 	 * @return void
 	 */
 	protected function register_widget_controls(): void {
-		$directory_options         = DirectoristBridge::get_instance()->get_directory_options();
-		$default_directory_options = [ 0 => __( 'Use First Selected Directory', 'directorist-elementor' ) ] + $directory_options;
+		$this->register_homepage_search_style_tabs();
+		$this->register_hidden_homepage_search_state_controls();
+
+		parent::register_widget_controls();
+
+		foreach ( [ 'section_search_style_nav_wrap', 'section_search_style_nav' ] as $control_id ) {
+			if ( method_exists( $this, 'remove_control' ) ) {
+				$this->remove_control( $control_id );
+			}
+		}
+
+		$this->register_standalone_directory_types_style_controls();
+	}
+
+	/**
+	 * Homepage Search keeps hidden template state in the Settings section.
+	 *
+	 * @return bool
+	 */
+	protected function should_register_template_state_section(): bool {
+		return false;
+	}
+
+	/**
+	 * Get the Elementor top-level tab used by inherited search design controls.
+	 *
+	 * @return string
+	 */
+	protected function get_search_style_controls_tab(): string {
+		return self::TAB_SEARCH_STYLE;
+	}
+
+	/**
+	 * Register Homepage Search top-level design tabs.
+	 *
+	 * @return void
+	 */
+	protected function register_homepage_search_style_tabs(): void {
+		Controls_Manager::add_tab(
+			self::TAB_SEARCH_STYLE,
+			sprintf(
+				'<i class="eicon-search" aria-hidden="true"></i><span>%s</span>',
+				esc_html__( 'Search', 'directorist-elementor' )
+			)
+		);
+		Controls_Manager::add_tab(
+			self::TAB_DIRECTORY_TYPES_STYLE,
+			sprintf(
+				'<i class="eicon-folder" aria-hidden="true"></i><span>%s</span>',
+				esc_html__( 'Directory Types', 'directorist-elementor' )
+			)
+		);
+	}
+
+	/**
+	 * Register hidden template-state controls without exposing a Content tab.
+	 *
+	 * @return void
+	 */
+	protected function register_hidden_homepage_search_state_controls(): void {
+		$this->start_controls_section(
+			'section_homepage_search_template_state',
+			[
+				'label'     => __( 'Template State', 'directorist-elementor' ),
+				'tab'       => self::TAB_SEARCH_STYLE,
+				'condition' => [
+					'directorist_template_state_visible' => 'yes',
+				],
+			]
+		);
+
+		$this->register_template_state_controls();
+
+		$this->end_controls_section();
+	}
+
+	/**
+	 * Register style controls for the Directory Types markup injected by
+	 * standalone Homepage Search widgets.
+	 *
+	 * @return void
+	 */
+	protected function register_standalone_directory_types_style_controls(): void {
+		$wrapper_selector = '{{WRAPPER}} .directorist-elementor-homepage-search .directorist-elementor-homepage-search__directory-types';
+		$nav_selector     = $wrapper_selector . ' .directorist-type-nav, ' . $wrapper_selector . ' .directorist-type-nav ul';
+		$link_selector    = $wrapper_selector . ' .directorist-type-nav__link';
+		$active_selector  = $wrapper_selector . ' .directorist-type-nav__list__current .directorist-type-nav__link';
+		$icon_selector    = $link_selector . ' .directorist-icon-mask';
+		$svg_selector     = $link_selector . ' svg';
 
 		$this->start_controls_section(
-			'section_homepage_search_settings',
+			'section_homepage_directory_types_wrapper_style',
 			[
-				'label' => __( 'Settings', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_CONTENT,
+				'label' => __( 'Directory Types Wrapper', 'directorist-elementor' ),
+				'tab'   => self::TAB_DIRECTORY_TYPES_STYLE,
 			]
 		);
 
-		$this->add_control(
-			'directory_type_ids',
+		$this->add_responsive_control(
+			'homepage_directory_types_alignment',
 			[
-				'label'       => __( 'Directory Types', 'directorist-elementor' ),
-				'type'        => Controls_Manager::SELECT2,
-				'multiple'    => true,
-				'label_block' => true,
-				'options'     => $directory_options,
-				'description' => __( 'Select one or more directories this homepage search can submit to the result template.', 'directorist-elementor' ),
+				'label'   => __( 'Alignment', 'directorist-elementor' ),
+				'type'    => Controls_Manager::CHOOSE,
+				'options' => [
+					'flex-start' => [
+						'title' => __( 'Left', 'directorist-elementor' ),
+						'icon'  => 'eicon-text-align-left',
+					],
+					'center'     => [
+						'title' => __( 'Center', 'directorist-elementor' ),
+						'icon'  => 'eicon-text-align-center',
+					],
+					'flex-end'   => [
+						'title' => __( 'Right', 'directorist-elementor' ),
+						'icon'  => 'eicon-text-align-right',
+					],
+				],
+				'selectors' => [
+					$nav_selector => 'justify-content: {{VALUE}};',
+				],
 			]
 		);
 
-		$this->add_control(
-			'default_directory_type_id',
+		$this->add_responsive_control(
+			'homepage_directory_types_gap',
 			[
-				'label'       => __( 'Default Directory', 'directorist-elementor' ),
-				'type'        => Controls_Manager::SELECT,
-				'default'     => 0,
-				'options'     => $default_directory_options,
-				'description' => __( 'Controls the initial active directory when multiple directories are selected.', 'directorist-elementor' ),
+				'label'      => __( 'Gap', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'range'      => [
+					'px' => [
+						'min' => 0,
+						'max' => 80,
+					],
+				],
+				'selectors'  => [
+					$nav_selector => 'gap: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'homepage_directory_types_wrapper_background',
+				'selector' => $wrapper_selector,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'homepage_directory_types_wrapper_border',
+				'selector' => $wrapper_selector,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'homepage_directory_types_wrapper_shadow',
+				'selector' => $wrapper_selector,
+			]
+		);
+
+		$this->add_responsive_control(
+			'homepage_directory_types_wrapper_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%', 'em', 'rem' ],
+				'selectors'  => [
+					$wrapper_selector => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'homepage_directory_types_wrapper_margin',
+			[
+				'label'      => __( 'Margin', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%', 'em', 'rem' ],
+				'selectors'  => [
+					$wrapper_selector => 'margin: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'homepage_directory_types_wrapper_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					$wrapper_selector => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
 			]
 		);
 
 		$this->end_controls_section();
 
-		parent::register_widget_controls();
+		$this->start_controls_section(
+			'section_homepage_directory_type_item_style',
+			[
+				'label' => __( 'Directory Type', 'directorist-elementor' ),
+				'tab'   => self::TAB_DIRECTORY_TYPES_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'homepage_directory_type_typography',
+				'selector' => $link_selector,
+			]
+		);
+
+		$this->start_controls_tabs( 'tabs_homepage_directory_type_states' );
+
+		$this->start_controls_tab(
+			'tab_homepage_directory_type_normal',
+			[
+				'label' => __( 'Normal', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$link_selector => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_background',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$link_selector => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$link_selector => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+
+		$this->start_controls_tab(
+			'tab_homepage_directory_type_hover',
+			[
+				'label' => __( 'Hover', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_hover_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$link_selector . ':hover' => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_hover_background',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$link_selector . ':hover' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_hover_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$link_selector . ':hover' => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+
+		$this->start_controls_tab(
+			'tab_homepage_directory_type_active',
+			[
+				'label' => __( 'Active', 'directorist-elementor' ),
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_active_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$active_selector => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_active_background',
+			[
+				'label'     => __( 'Background', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$active_selector => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_active_border_color',
+			[
+				'label'     => __( 'Border Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$active_selector => 'border-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->end_controls_tab();
+		$this->end_controls_tabs();
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'homepage_directory_type_border',
+				'selector' => $link_selector,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'homepage_directory_type_shadow',
+				'selector' => $link_selector,
+			]
+		);
+
+		$this->add_responsive_control(
+			'homepage_directory_type_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'selectors'  => [
+					$link_selector => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'homepage_directory_type_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					$link_selector => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'section_homepage_directory_type_icon_style',
+			[
+				'label' => __( 'Directory Type Icon', 'directorist-elementor' ),
+				'tab'   => self::TAB_DIRECTORY_TYPES_STYLE,
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_icon_color',
+			[
+				'label'     => __( 'Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$icon_selector . '::after' => 'background-color: {{VALUE}};',
+					$svg_selector              => 'color: {{VALUE}}; fill: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_icon_hover_color',
+			[
+				'label'     => __( 'Hover Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$link_selector . ':hover .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
+					$link_selector . ':hover svg' => 'color: {{VALUE}}; fill: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'homepage_directory_type_icon_active_color',
+			[
+				'label'     => __( 'Active Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					$active_selector . ' .directorist-icon-mask::after' => 'background-color: {{VALUE}};',
+					$active_selector . ' svg' => 'color: {{VALUE}}; fill: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'homepage_directory_type_icon_size',
+			[
+				'label'      => __( 'Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'range'      => [
+					'px' => [
+						'min' => 8,
+						'max' => 80,
+					],
+				],
+				'selectors'  => [
+					$icon_selector => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+					$svg_selector  => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'homepage_directory_type_icon_gap',
+			[
+				'label'      => __( 'Gap', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'range'      => [
+					'px' => [
+						'min' => 0,
+						'max' => 40,
+					],
+				],
+				'selectors'  => [
+					$link_selector => 'gap: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->end_controls_section();
 	}
 
 	/**
@@ -220,11 +663,14 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 	 * @return array{directory_type_ids:array<int,int>,default_directory_type_id:int,contract_status:string}
 	 */
 	protected function get_homepage_search_directory_settings(): array {
-		$settings = $this->get_settings_for_display();
-
 		if ( $this->is_homepage_search_loop_context() ) {
-			$directory_ids = $this->normalize_directory_ids( $settings['directory_type_ids'] ?? [] );
-			$default_id    = $this->resolve_default_directory_id( $directory_ids, absint( $settings['default_directory_type_id'] ?? 0 ) );
+			$loop_context  = $this->get_loop_context();
+			$loop_settings = is_array( $loop_context['settings'] ?? null ) ? (array) $loop_context['settings'] : [];
+			$directory_ids = $this->normalize_directory_ids( $loop_settings['directory_type_ids'] ?? $loop_context['directory_type_ids'] ?? [] );
+			$default_id    = $this->resolve_default_directory_id(
+				$directory_ids,
+				absint( $loop_settings['default_directory_type_id'] ?? $loop_context['active_directory'] ?? 0 )
+			);
 
 			return [
 				'directory_type_ids'        => $directory_ids,
@@ -242,6 +688,73 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 			'default_directory_type_id' => $default_id,
 			'contract_status'           => sanitize_key( (string) ( $contract['status'] ?? 'missing_template' ) ),
 		];
+	}
+
+	/**
+	 * Render template-owned Directory Types before standalone search forms.
+	 *
+	 * @return void
+	 */
+	protected function render_before_search_form(): void {
+		$bridge = DirectoristBridge::get_instance();
+		$action = isset( $_REQUEST['action'] )
+			? sanitize_key( wp_unslash( (string) $_REQUEST['action'] ) )
+			: '';
+
+		if (
+			$this->is_homepage_search_loop_context() ||
+			$bridge->is_home_search_result_request() ||
+			'directorist_elementor_v4_render_homepage_search_form' === $action
+		) {
+			return;
+		}
+
+		$contract = $bridge->resolve_home_search_contract();
+		$element  = is_array( $contract['directory_types_element'] ?? null ) ? (array) $contract['directory_types_element'] : [];
+		$directory_ids = $this->normalize_directory_ids( $contract['directory_type_ids'] ?? [] );
+		$default_id    = $this->resolve_default_directory_id( $directory_ids, absint( $contract['default_directory_type_id'] ?? 0 ) );
+
+		if ( empty( $element ) || empty( $directory_ids ) ) {
+			return;
+		}
+
+		$bridge->enqueue_home_search_contract_styles( $contract );
+
+		$loop_settings = is_array( $contract['loop_settings'] ?? null ) ? (array) $contract['loop_settings'] : [];
+		$loop_settings['query_mode'] = 'default';
+		$loop_settings['query_type'] = 'regular';
+		$loop_settings['directory_type_ids'] = $directory_ids;
+		$loop_settings['default_directory_type_id'] = $default_id;
+		$loop_settings['active_directory_type_id'] = $default_id;
+		$loop_settings['directorist_elementor_source'] = 'homepage-search-loop';
+
+		$runtime_state = LoopRenderService::get_instance()->build_runtime_state(
+			$loop_settings,
+			InstanceState::get_instance()->normalize_instance_id( 'direl-home-search-directory-types' ),
+			$this->is_editor_context(),
+			$this->is_editor_context() ? 1 : null
+		);
+		$runtime_state['active_directory'] = $default_id;
+
+		LoopRenderService::get_instance()->push_loop_context( $runtime_state );
+
+		try {
+			echo '<div class="directorist-elementor-homepage-search__directory-types">';
+			echo ElementTreeRenderService::get_instance()->render_element( $element ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Elementor renders saved Directory Types widget output.
+			echo '</div>';
+		} finally {
+			RenderContext::get_instance()->pop_loop_context();
+		}
+	}
+
+	/**
+	 * Standalone Homepage Search can render template-owned Directory Types even
+	 * before search fields are composed.
+	 *
+	 * @return bool
+	 */
+	protected function should_render_empty_search_composition(): bool {
+		return ! $this->is_homepage_search_loop_context();
 	}
 
 	/**

@@ -534,12 +534,6 @@
 		'section_images_slider_flex',
 		'section_images_slider_masonry',
 	];
-	const HOME_SEARCH_BEHAVIOR_CONTROLS = [
-		'section_homepage_search_settings',
-		'directory_type_ids',
-		'default_directory_type_id',
-	];
-
 	let rafId = null;
 	let didInit = false;
 	let initRetryTimer = 0;
@@ -883,6 +877,11 @@
 	function getActiveSearchDirectoryId( selectedContainer ) {
 		const searchContainer = getSearchCompositionContainer( selectedContainer );
 		const settings = getContainerSettingsModel( searchContainer );
+		const loopDirectoryId = getActiveLoopDirectoryId( selectedContainer );
+
+		if ( loopDirectoryId > 0 ) {
+			return loopDirectoryId;
+		}
 
 		if ( settings ) {
 			const activeDirectoryId = toPositiveInt( settings.get( 'active_directory_type_id' ) );
@@ -903,8 +902,7 @@
 				return toPositiveInt( directoryTypeIds[ 0 ] );
 			}
 		}
-
-		return getActiveLoopDirectoryId( selectedContainer );
+		return 0;
 	}
 
 	function getSearchFieldWidgetTypesForDirectory( directoryTypeId ) {
@@ -1245,16 +1243,6 @@
 		} );
 	}
 
-	function applyHomepageSearchPanelVisibility( selectedContainer ) {
-		const isHomepageSearchWidget = selectedContainer && HOME_SEARCH_WIDGET === getContainerType( selectedContainer );
-		const isCanonicalSearch =
-			isHomepageSearchWidget && hasAncestorWidget( selectedContainer, HOME_SEARCH_LOOP_WIDGET );
-
-		HOME_SEARCH_BEHAVIOR_CONTROLS.forEach( ( controlName ) => {
-			setPanelControlVisibility( controlName, ! isHomepageSearchWidget || isCanonicalSearch );
-		} );
-	}
-
 	function getControlOptionsObject( controlModel ) {
 		if ( ! controlModel || 'function' !== typeof controlModel.get ) {
 			return {};
@@ -1395,7 +1383,6 @@
 			syncDirectoristCategoryVisibility( selectedContainer );
 			applyPaginationPanelVisibility( selectedContainer );
 			applyListingImagePanelVisibility( selectedContainer );
-			applyHomepageSearchPanelVisibility( selectedContainer );
 			applyCustomFieldPanelAvailability( selectedContainer );
 			suppressDirectorySingleConditionsUi();
 		} catch ( error ) {

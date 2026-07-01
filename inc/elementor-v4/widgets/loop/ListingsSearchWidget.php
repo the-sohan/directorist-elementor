@@ -52,6 +52,15 @@ class ListingsSearchWidget extends AbstractSearchCompositionWidget {
 	}
 
 	/**
+	 * Get the Elementor top-level tab used by search design controls.
+	 *
+	 * @return string
+	 */
+	protected function get_search_style_controls_tab(): string {
+		return Controls_Manager::TAB_STYLE;
+	}
+
+	/**
 	 * Register widget controls.
 	 *
 	 * @return void
@@ -61,7 +70,7 @@ class ListingsSearchWidget extends AbstractSearchCompositionWidget {
 			'section_search_style_container',
 			[
 				'label' => __( 'Search Container', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
+				'tab'   => $this->get_search_style_controls_tab(),
 			]
 		);
 
@@ -119,7 +128,7 @@ class ListingsSearchWidget extends AbstractSearchCompositionWidget {
 			'section_search_style_shell',
 			[
 				'label' => __( 'Search Box', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
+				'tab'   => $this->get_search_style_controls_tab(),
 			]
 		);
 
@@ -177,7 +186,7 @@ class ListingsSearchWidget extends AbstractSearchCompositionWidget {
 			'section_search_style_nav_wrap',
 			[
 				'label' => __( 'Directory Type Nav', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
+				'tab'   => $this->get_search_style_controls_tab(),
 			]
 		);
 
@@ -235,7 +244,7 @@ class ListingsSearchWidget extends AbstractSearchCompositionWidget {
 			'section_search_style_nav',
 			[
 				'label' => __( 'Directory Tabs', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
+				'tab'   => $this->get_search_style_controls_tab(),
 			]
 		);
 
@@ -364,7 +373,7 @@ class ListingsSearchWidget extends AbstractSearchCompositionWidget {
 			'section_search_style_fields_row',
 			[
 				'label' => __( 'Search Fields Row', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
+				'tab'   => $this->get_search_style_controls_tab(),
 			]
 		);
 
@@ -422,7 +431,7 @@ class ListingsSearchWidget extends AbstractSearchCompositionWidget {
 			'section_search_style_field_wrap',
 			[
 				'label' => __( 'Field Wrapper', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
+				'tab'   => $this->get_search_style_controls_tab(),
 			]
 		);
 
@@ -482,7 +491,7 @@ class ListingsSearchWidget extends AbstractSearchCompositionWidget {
 			'section_search_style_fields',
 			[
 				'label' => __( 'Field Input', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
+				'tab'   => $this->get_search_style_controls_tab(),
 			]
 		);
 
@@ -670,7 +679,7 @@ class ListingsSearchWidget extends AbstractSearchCompositionWidget {
 			'section_search_style_submit_area',
 			[
 				'label' => __( 'Submit Area', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
+				'tab'   => $this->get_search_style_controls_tab(),
 			]
 		);
 
@@ -728,7 +737,7 @@ class ListingsSearchWidget extends AbstractSearchCompositionWidget {
 			'section_search_style_button',
 			[
 				'label' => __( 'Submit Button', 'directorist-elementor' ),
-				'tab'   => Controls_Manager::TAB_STYLE,
+				'tab'   => $this->get_search_style_controls_tab(),
 			]
 		);
 

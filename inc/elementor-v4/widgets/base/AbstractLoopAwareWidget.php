@@ -308,8 +308,7 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 			$loop_settings['query_mode'] = 'default';
 			$loop_settings['query_type'] = 'regular';
 			$loop_settings['directorist_elementor_source'] = 'homepage-search-loop';
-			$loop_settings['editor_notice'] = __( 'Compose this result template with Homepage Search, header, filters, pagination, and card template. Directory selection belongs to the Homepage Search widget.', 'directorist-elementor' );
-			$loop_settings = $this->hydrate_homepage_search_loop_settings( $loop_settings, $loop_element );
+			$loop_settings['editor_notice'] = __( 'Compose this result template with Directory Types, Homepage Search, header, filters, pagination, and card template.', 'directorist-elementor' );
 		}
 		$instance_id   = InstanceState::get_instance()->normalize_instance_id(
 			'direl-loop-' . sanitize_key( (string) ( $loop_element['id'] ?? 'preview' ) )
@@ -333,94 +332,6 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 		}
 
 		return true;
-	}
-
-	/**
-	 * Copy Homepage Search child settings into an isolated editor loop context.
-	 *
-	 * Full Homepage Search Loop renders hydrate directory behavior from the
-	 * nested Homepage Search widget. Elementor can also server-render a selected
-	 * child widget by itself, so the reconstructed loop context must apply the
-	 * same child-owned directory contract.
-	 *
-	 * @param array<string,mixed> $settings Loop settings.
-	 * @param array<string,mixed> $loop_element Raw loop element.
-	 * @return array<string,mixed>
-	 */
-	protected function hydrate_homepage_search_loop_settings( array $settings, array $loop_element ): array {
-		$search_settings = $this->find_homepage_search_settings_in_elements(
-			is_array( $loop_element['elements'] ?? null ) ? (array) $loop_element['elements'] : []
-		);
-
-		if ( empty( $search_settings ) ) {
-			return $settings;
-		}
-
-		$directory_ids = $this->normalize_homepage_search_directory_ids( $search_settings['directory_type_ids'] ?? [] );
-		$default_id    = absint( $search_settings['default_directory_type_id'] ?? 0 );
-
-		if ( $default_id > 0 && ! empty( $directory_ids ) && ! in_array( $default_id, $directory_ids, true ) ) {
-			$default_id = (int) $directory_ids[0];
-		}
-
-		if ( $default_id <= 0 && ! empty( $directory_ids ) ) {
-			$default_id = (int) $directory_ids[0];
-		}
-
-		$settings['directory_type_ids']        = $directory_ids;
-		$settings['default_directory_type_id'] = $default_id;
-
-		return $settings;
-	}
-
-	/**
-	 * Find the first Homepage Search widget settings in a raw element branch.
-	 *
-	 * @param array<int,mixed> $elements Raw child elements.
-	 * @return array<string,mixed>
-	 */
-	protected function find_homepage_search_settings_in_elements( array $elements ): array {
-		foreach ( $elements as $element ) {
-			if ( ! is_array( $element ) ) {
-				continue;
-			}
-
-			$element_type = sanitize_key( (string) ( $element['widgetType'] ?? $element['elType'] ?? '' ) );
-
-			if ( 'directorist_homepage_search' === $element_type ) {
-				return is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
-			}
-
-			if ( empty( $element['elements'] ) || ! is_array( $element['elements'] ) ) {
-				continue;
-			}
-
-			$settings = $this->find_homepage_search_settings_in_elements( $element['elements'] );
-
-			if ( ! empty( $settings ) ) {
-				return $settings;
-			}
-		}
-
-		return [];
-	}
-
-	/**
-	 * Normalize Homepage Search directory ID settings.
-	 *
-	 * @param mixed $value Raw directory IDs.
-	 * @return array<int,int>
-	 */
-	protected function normalize_homepage_search_directory_ids( $value ): array {
-		if ( is_string( $value ) ) {
-			$value = array_filter( array_map( 'trim', explode( ',', $value ) ) );
-		}
-
-		if ( ! is_array( $value ) ) {
-			return [];
-		}
-
-		return array_values( array_unique( array_filter( array_map( 'absint', $value ) ) ) );
 	}
 
 	/**

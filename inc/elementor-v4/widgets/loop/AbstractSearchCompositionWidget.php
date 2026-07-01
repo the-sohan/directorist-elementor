@@ -111,13 +111,31 @@ abstract class AbstractSearchCompositionWidget extends Container {
 	protected function register_controls() {
 		$this->register_widget_controls();
 
-		$this->start_controls_section(
-			'section_search_template_state',
-			[
-				'label' => __( 'Template State', 'directorist-elementor' ),
-			]
-		);
+		if ( $this->should_register_template_state_section() ) {
+			$this->start_controls_section(
+				'section_search_template_state',
+				[
+					'label'     => __( 'Template State', 'directorist-elementor' ),
+					'condition' => [
+						'directorist_template_state_visible' => 'yes',
+					],
+				]
+			);
 
+			$this->register_template_state_controls();
+
+			$this->end_controls_section();
+		}
+
+		parent::register_controls();
+	}
+
+	/**
+	 * Register the hidden controls used by per-directory search composition.
+	 *
+	 * @return void
+	 */
+	protected function register_template_state_controls(): void {
 		$this->add_control(
 			'active_search_template_key',
 			[
@@ -133,10 +151,15 @@ abstract class AbstractSearchCompositionWidget extends Container {
 				'default' => '{}',
 			]
 		);
+	}
 
-		$this->end_controls_section();
-
-		parent::register_controls();
+	/**
+	 * Whether to create a standalone hidden Template State section.
+	 *
+	 * @return bool
+	 */
+	protected function should_register_template_state_section(): bool {
+		return true;
 	}
 
 	protected function register_widget_controls(): void {
@@ -255,13 +278,12 @@ abstract class AbstractSearchCompositionWidget extends Container {
 			return false;
 		}
 
-		$loop_settings = is_array( $loop_element['settings'] ?? null ) ? (array) $loop_element['settings'] : [];
-		if ( 'directorist_homepage_search_loop' === sanitize_key( (string) ( $loop_element['elType'] ?? '' ) ) ) {
-			$loop_settings['query_mode'] = 'default';
-			$loop_settings['query_type'] = 'regular';
-			$loop_settings['directorist_elementor_source'] = 'homepage-search-loop';
-			$loop_settings = $this->hydrate_homepage_search_loop_settings( $loop_settings, $loop_element );
-		}
+			$loop_settings = is_array( $loop_element['settings'] ?? null ) ? (array) $loop_element['settings'] : [];
+			if ( 'directorist_homepage_search_loop' === sanitize_key( (string) ( $loop_element['elType'] ?? '' ) ) ) {
+				$loop_settings['query_mode'] = 'default';
+				$loop_settings['query_type'] = 'regular';
+				$loop_settings['directorist_elementor_source'] = 'homepage-search-loop';
+			}
 
 		$instance_id = InstanceState::get_instance()->normalize_instance_id(
 			'direl-loop-' . sanitize_key( (string) ( $loop_element['id'] ?? 'preview' ) )
@@ -310,6 +332,41 @@ abstract class AbstractSearchCompositionWidget extends Container {
 		$directory_type_id = $this->get_controller_directory_type_id( $controller );
 		$children          = $this->get_render_child_raw_elements_for_directory( $directory_type_id );
 		if ( empty( $children ) ) {
+			if ( $this->should_render_empty_search_composition() ) {
+				$attributes = $this->build_loop_utility_attributes( $classes, $attributes );
+				$context    = [
+					'controller'          => $controller,
+					'searchform'          => $search_form,
+					'directory_type_id'   => $directory_type_id,
+					'directory_type_ids'  => $this->get_context_directory_type_ids(),
+					'query_id'            => absint( $this->get_loop_context()['query_args']['query_id'] ?? 0 ),
+					'suppress_submit'     => $suppress_submit,
+					'is_editor'           => $this->is_editor_context(),
+				];
+
+				echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
+				RenderContext::get_instance()->push_search_form_context( $context );
+
+				try {
+					$this->render_before_search_form();
+
+					if ( $this->is_editor_context() ) {
+						echo wp_kses_post(
+							$this->render_placeholder(
+								$this->get_title(),
+								__( 'Add Directorist search field widgets inside this search composition.', 'directorist-elementor' )
+							)
+						);
+					}
+				} finally {
+					RenderContext::get_instance()->pop_search_form_context();
+				}
+
+				echo '</div>';
+
+				return true;
+			}
+
 			if ( $this->is_editor_context() ) {
 				echo wp_kses_post(
 					$this->render_placeholder(
@@ -337,6 +394,7 @@ abstract class AbstractSearchCompositionWidget extends Container {
 		RenderContext::get_instance()->push_search_form_context( $context );
 
 		try {
+			$this->render_before_search_form();
 			echo '<div class="directorist-elementor-listings-search__form directorist-elementor-listings-archive-search-form directorist-elementor-search-composition__form">';
 			echo '<form action="' . esc_url( $action_url ) . '" class="directorist-search-form directorist-basic-search">';
 			echo '<div class="directorist-search-form__box">';
@@ -354,6 +412,23 @@ abstract class AbstractSearchCompositionWidget extends Container {
 		echo '</div>';
 
 		return true;
+	}
+
+	/**
+	 * Render optional markup before the search form.
+	 *
+	 * @return void
+	 */
+	protected function render_before_search_form(): void {
+	}
+
+	/**
+	 * Determine whether an empty search composition should still render its wrapper.
+	 *
+	 * @return bool
+	 */
+	protected function should_render_empty_search_composition(): bool {
+		return false;
 	}
 
 	/**
@@ -775,71 +850,6 @@ abstract class AbstractSearchCompositionWidget extends Container {
 		}
 
 		return null;
-	}
-
-	/**
-	 * Copy Homepage Search settings into isolated Homepage Search Loop renders.
-	 *
-	 * @param array<string,mixed> $settings Loop settings.
-	 * @param array<string,mixed> $loop_element Loop element.
-	 * @return array<string,mixed>
-	 */
-	protected function hydrate_homepage_search_loop_settings( array $settings, array $loop_element ): array {
-		$search_settings = $this->find_homepage_search_settings_in_elements(
-			is_array( $loop_element['elements'] ?? null ) ? (array) $loop_element['elements'] : []
-		);
-
-		if ( empty( $search_settings ) ) {
-			return $settings;
-		}
-
-		$directory_ids = $this->normalize_id_list( $search_settings['directory_type_ids'] ?? [] );
-		$default_id    = absint( $search_settings['default_directory_type_id'] ?? 0 );
-
-		if ( $default_id > 0 && ! empty( $directory_ids ) && ! in_array( $default_id, $directory_ids, true ) ) {
-			$default_id = (int) $directory_ids[0];
-		}
-
-		if ( $default_id <= 0 && ! empty( $directory_ids ) ) {
-			$default_id = (int) $directory_ids[0];
-		}
-
-		$settings['directory_type_ids'] = $directory_ids;
-		$settings['default_directory_type_id'] = $default_id;
-
-		return $settings;
-	}
-
-	/**
-	 * Find Homepage Search settings in raw children.
-	 *
-	 * @param array<int,mixed> $elements Elements.
-	 * @return array<string,mixed>
-	 */
-	protected function find_homepage_search_settings_in_elements( array $elements ): array {
-		foreach ( $elements as $element ) {
-			if ( ! is_array( $element ) ) {
-				continue;
-			}
-
-			$element_type = sanitize_key( (string) ( $element['widgetType'] ?? $element['elType'] ?? '' ) );
-
-			if ( 'directorist_homepage_search' === $element_type ) {
-				return is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
-			}
-
-			$children = is_array( $element['elements'] ?? null ) ? (array) $element['elements'] : [];
-			if ( empty( $children ) ) {
-				continue;
-			}
-
-			$settings = $this->find_homepage_search_settings_in_elements( $children );
-			if ( ! empty( $settings ) ) {
-				return $settings;
-			}
-		}
-
-		return [];
 	}
 
 	/**

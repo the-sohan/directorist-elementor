@@ -2,6 +2,8 @@
 	const LOOP_WIDGET = 'directorist_listings_loop';
 	const HOME_SEARCH_LOOP_WIDGET = 'directorist_homepage_search_loop';
 	const HOME_SEARCH_WIDGET = 'directorist_homepage_search';
+	const HOME_SEARCH_STYLE_TAB = 'directorist_homepage_search_style';
+	const HOME_SEARCH_DIRECTORY_TYPES_STYLE_TAB = 'directorist_homepage_directory_types_style';
 	const SEARCH_DIRECTORY_TYPES_WIDGET = 'directorist_search_directory_types';
 	const LISTINGS_PAGINATION_WIDGET = 'directorist_listings_pagination';
 	const LOOP_WIDGETS = [ LOOP_WIDGET, HOME_SEARCH_LOOP_WIDGET ];
@@ -1477,39 +1479,12 @@
 		}
 	}
 
-	function getHomepageSearchChildSettings( container ) {
-		if ( HOME_SEARCH_LOOP_WIDGET !== getContainerType( container ) || ! container || ! container.model ) {
-			return null;
-		}
-
-		let childSettings = null;
-
-		walkElementModels( container.model, function( elementModel, depth ) {
-			if ( childSettings || depth <= 0 || ! elementModel || 'function' !== typeof elementModel.get ) {
-				return;
-			}
-
-			const elementType = elementModel.get( 'widgetType' ) || elementModel.get( 'elType' ) || '';
-
-			if ( HOME_SEARCH_WIDGET === elementType ) {
-				childSettings = elementModel.get( 'settings' ) || null;
-			}
-		} );
-
-		return childSettings;
+	function getLoopDirectoryIds( settings, container ) {
+		return normalizeDirectoryIds( getSettingValue( settings, 'directory_type_ids', [] ) );
 	}
 
-	function getLoopDirectoryIds( settings, container ) {
-		const childSettings = getHomepageSearchChildSettings( container );
-		const childDirectoryIds = normalizeDirectoryIds(
-			getSettingValue( childSettings, 'directory_type_ids', [] )
-		);
-
-		if ( childDirectoryIds.length ) {
-			return childDirectoryIds;
-		}
-
-		return normalizeDirectoryIds( getSettingValue( settings, 'directory_type_ids', [] ) );
+	function getLoopDefaultDirectoryId( settings, container ) {
+		return toInt( getSettingValue( settings, 'default_directory_type_id', 0 ) );
 	}
 
 	function getLoopDirectoryTabs( settings, container ) {
@@ -3139,7 +3114,7 @@
 		const settings = getContainerSettings( container );
 		const loopTabs = getLoopDirectoryTabs( settings, container );
 		const activeDirectoryId = resolveLoopActiveDirectoryId( settings, container );
-		const defaultDirectoryId = toInt( getSettingValue( settings, 'default_directory_type_id', 0 ) );
+		const defaultDirectoryId = getLoopDefaultDirectoryId( settings, container );
 		const storedActiveDirectoryId = toInt( getSettingValue( settings, 'active_directory_type_id', 0 ) );
 		const defaultDirectoryVisible = loopTabs.some( ( tab ) => tab.id === defaultDirectoryId );
 		const activeView = normalizeLoopView( getSettingValue( settings, 'active_view_type', '' ) );
@@ -3150,21 +3125,21 @@
 		loopScopeNormalizationLocks.add( lockKey );
 
 		try {
-			if ( ! loopTabs.length ) {
-				if ( 0 !== storedActiveDirectoryId ) {
-					setSettingValue( container, 'active_directory_type_id', '0' );
+				if ( ! loopTabs.length ) {
+					if ( 0 !== storedActiveDirectoryId ) {
+						setSettingValue( container, 'active_directory_type_id', '0' );
+					}
+
+					if ( 0 !== defaultDirectoryId ) {
+						setSettingValue( container, 'default_directory_type_id', '0' );
+					}
+				} else if ( activeDirectoryId > 0 && activeDirectoryId !== storedActiveDirectoryId ) {
+					setSettingValue( container, 'active_directory_type_id', String( activeDirectoryId ) );
 				}
 
-				if ( 0 !== defaultDirectoryId ) {
+				if ( loopTabs.length && defaultDirectoryId > 0 && ! defaultDirectoryVisible ) {
 					setSettingValue( container, 'default_directory_type_id', '0' );
 				}
-			} else if ( activeDirectoryId > 0 && activeDirectoryId !== storedActiveDirectoryId ) {
-				setSettingValue( container, 'active_directory_type_id', String( activeDirectoryId ) );
-			}
-
-			if ( loopTabs.length && defaultDirectoryId > 0 && ! defaultDirectoryVisible ) {
-				setSettingValue( container, 'default_directory_type_id', '0' );
-			}
 
 			if ( ! activeView ) {
 				setSettingValue( container, 'active_view_type', frontendView );
@@ -3179,7 +3154,7 @@
 	}
 
 	function syncLoopDefaultDirectoryControl( container ) {
-		if ( LOOP_WIDGET !== getContainerType( container ) || ! container || ! container.model ) {
+		if ( ! isLoopWidget( getContainerType( container ) ) || ! container || ! container.model ) {
 			return;
 		}
 
@@ -4395,14 +4370,6 @@
 			const settings = elementModel.get( 'settings' );
 			const elements = elementModel.get( 'elements' );
 			const elementType = elementModel.get( 'widgetType' ) || elementModel.get( 'elType' ) || '';
-
-			if ( HOME_SEARCH_WIDGET === elementType && settings ) {
-				registerBinding(
-					settings,
-					'change:directory_type_ids change:default_directory_type_id',
-					view.onDirectoristLoopDescendantSettingsChange
-				);
-			}
 
 			if ( elements ) {
 				registerBinding(
@@ -7344,6 +7311,15 @@
 						BaseView.prototype.initialize.apply( this, arguments );
 					}
 
+					if (
+						this.model &&
+						'function' === typeof this.model.get &&
+						this.model.get( 'editSettings' ) &&
+						'function' === typeof this.model.get( 'editSettings' ).set
+					) {
+						this.model.get( 'editSettings' ).set( 'defaultEditRoute', 'content' );
+					}
+
 					const settings = this.model.get( 'settings' );
 					const elements = this.model.get( 'elements' );
 
@@ -7510,6 +7486,7 @@
 
 					bindCardTemplateDescendantBindings( this );
 					syncSearchCompositionEditorState( this.getContainer() );
+					ensureLoopContentTabActive( this );
 					queuePreviewRequest(
 						`search:${ this.getContainer().id || '' }`,
 						() => requestSearchCompositionPreview( this.getContainer() )
@@ -8152,6 +8129,7 @@
 		const BaseView = BaseTypeInstance.getView();
 		const BaseModel = BaseTypeInstance.getModel();
 		const SearchCompositionView = createSearchCompositionViewClass( BaseView, widgetType );
+		const defaultEditRoute = HOME_SEARCH_WIDGET === widgetType ? HOME_SEARCH_STYLE_TAB : 'content';
 		const SearchCompositionModel = BaseModel.extend( {
 			defaults: function() {
 				const parentDefaults =
@@ -8165,7 +8143,7 @@
 						{},
 						parentDefaults.defaultEditSettings || {},
 						{
-							defaultEditRoute: 'content',
+							defaultEditRoute,
 						}
 					),
 				} );
@@ -8456,6 +8434,36 @@
 		return true;
 	}
 
+	function registerHomepageSearchPanelTabs() {
+		if (
+			! window.$e ||
+			! window.$e.components ||
+			'function' !== typeof window.$e.components.get
+		) {
+			return false;
+		}
+
+		const panelEditor = window.$e.components.get( 'panel/editor' );
+
+		if (
+			! panelEditor ||
+			'function' !== typeof panelEditor.addTab ||
+			'function' !== typeof panelEditor.hasTab
+		) {
+			return false;
+		}
+
+		if ( ! panelEditor.hasTab( HOME_SEARCH_STYLE_TAB ) ) {
+			panelEditor.addTab( HOME_SEARCH_STYLE_TAB, { title: 'Search' }, 1 );
+		}
+
+		if ( ! panelEditor.hasTab( HOME_SEARCH_DIRECTORY_TYPES_STYLE_TAB ) ) {
+			panelEditor.addTab( HOME_SEARCH_DIRECTORY_TYPES_STYLE_TAB, { title: 'Directory Types' }, 2 );
+		}
+
+		return true;
+	}
+
 	function registerNestedElementTypes() {
 		const nestedRepeater = getNestedRepeaterExports();
 		const BaseType = getNestedElementTypeBase();
@@ -8500,11 +8508,12 @@
 		const searchCompositionTypeReady = SEARCH_COMPOSITION_WIDGETS.every( registerSearchCompositionElementType );
 		const nestedTypesReady = registerNestedElementTypes();
 		const panelReady = patchPanelElementAddToPage();
+		const homepageSearchPanelTabsReady = registerHomepageSearchPanelTabs();
 		const navigatorReady = initNavigatorObserver();
 
 		elementTypesRegistered = loopTypeReady && cardTemplateTypeReady && pricingPlansTypeReady && authorProfileTypeReady && searchCompositionTypeReady && nestedTypesReady;
 
-		if ( elementTypesRegistered && panelReady && navigatorReady ) {
+		if ( elementTypesRegistered && panelReady && homepageSearchPanelTabsReady && navigatorReady ) {
 			return;
 		}
 

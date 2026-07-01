@@ -1054,10 +1054,6 @@
 			}
 
 			replaceHomepageSearchMarkup(
-				$search.find( '.directorist-elementor-listings-search__nav, .directorist-elementor-listings-search-nav' ).first(),
-				response.data.nav
-			);
-			replaceHomepageSearchMarkup(
 				$search.find( '.directorist-elementor-listings-search__form, .directorist-elementor-listings-archive-search-form' ).first(),
 				response.data.form
 			);
@@ -1080,16 +1076,17 @@
 		}
 
 		const activeDirectoryId = toInt( $link.attr( 'data-listing_type_id' ), 0 );
-		const directorySlug = String( $link.attr( 'data-listing_type' ) || '' );
-		const directoryType = directorySlug || extractUrlQueryValue( $link.attr( 'href' ), 'directory_type' ) || 'all';
+			const directorySlug = String( $link.attr( 'data-listing_type' ) || '' );
+			const directoryType = directorySlug || extractUrlQueryValue( $link.attr( 'href' ), 'directory_type' ) || 'all';
 
-		$search
-			.find( '.directorist-type-nav__list' )
-			.removeClass( 'directorist-type-nav__list__current current' );
-		$link
-			.closest( '.directorist-type-nav__list' )
-			.addClass( 'directorist-type-nav__list__current current' );
-		$search.find( "input[name='directory_type']" ).val( directoryType );
+			const $nav = $link.closest( '.directorist-type-nav' );
+			$nav
+				.find( '.directorist-type-nav__list__current, li.current' )
+				.removeClass( 'directorist-type-nav__list__current current' );
+			$link
+				.closest( 'li' )
+				.addClass( 'directorist-type-nav__list__current current' );
+			$search.find( "input[name='directory_type']" ).val( directoryType );
 
 		if ( ! isHomepageSearchResultContext( $search ) ) {
 			refreshStandaloneHomepageSearchFields( $search, trigger );

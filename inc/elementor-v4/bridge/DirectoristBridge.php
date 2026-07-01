@@ -79,6 +79,8 @@ class DirectoristBridge {
 			'directory_type_ids'        => [],
 			'default_directory_type_id' => 0,
 			'directory_type_id'         => 0,
+			'loop_settings'             => [],
+			'directory_types_element'   => [],
 			'search_settings'           => [],
 			'search_elements'           => [],
 			'search_element'            => [],
@@ -118,8 +120,15 @@ class DirectoristBridge {
 		$search_settings = is_array( $contract_elements['search']['settings'] ?? null )
 			? (array) $contract_elements['search']['settings']
 			: [];
-		$directory_ids = $this->normalize_id_list( $search_settings['directory_type_ids'] ?? [] );
-		$default_id    = absint( $search_settings['default_directory_type_id'] ?? 0 );
+		$loop_settings = is_array( $contract_elements['loop']['settings'] ?? null )
+			? (array) $contract_elements['loop']['settings']
+			: [];
+		$directory_ids = $this->normalize_id_list( $loop_settings['directory_type_ids'] ?? [] );
+		$default_id    = absint(
+			$loop_settings['default_directory_type_id']
+			?? $loop_settings['active_directory_type_id']
+			?? 0
+		);
 
 		if ( $default_id > 0 && ! empty( $directory_ids ) && ! in_array( $default_id, $directory_ids, true ) ) {
 			$default_id = (int) $directory_ids[0];
@@ -134,6 +143,10 @@ class DirectoristBridge {
 		$contract['directory_type_ids']        = $directory_ids;
 		$contract['default_directory_type_id'] = $default_id;
 		$contract['directory_type_id']         = $default_id;
+		$contract['loop_settings']             = $loop_settings;
+		$contract['directory_types_element']   = is_array( $contract_elements['directory_types'] ?? null )
+			? (array) $contract_elements['directory_types']
+			: [];
 		$contract['search_settings']           = $search_settings;
 		$contract['search_elements']           = is_array( $contract_elements['search']['elements'] ?? null )
 			? (array) $contract_elements['search']['elements']
@@ -237,10 +250,11 @@ class DirectoristBridge {
 	 * Find the Homepage Search Loop and nested Homepage Search widget.
 	 *
 	 * @param array<int,mixed> $elements Elementor data tree.
-	 * @return array{loop:?array,search:?array}
+	 * @return array{loop:?array,search:?array,directory_types:?array}
 	 */
 	protected function find_home_search_contract_elements( array $elements ): array {
 		$first_loop = null;
+		$first_directory_types = null;
 
 		foreach ( $elements as $element ) {
 			if ( ! is_array( $element ) ) {
@@ -254,18 +268,34 @@ class DirectoristBridge {
 					$first_loop = $element;
 				}
 
-				$search = $this->find_first_homepage_search_widget( (array) ( $element['elements'] ?? [] ) );
+				$loop_children = (array) ( $element['elements'] ?? [] );
+				$directory_types = $this->find_first_widget_by_type(
+					$loop_children,
+					'directorist_search_directory_types'
+				);
+				if ( null === $first_directory_types && ! empty( $directory_types ) ) {
+					$first_directory_types = $directory_types;
+				}
+
+				$search = $this->find_first_homepage_search_widget( $loop_children );
 				if ( ! empty( $search ) ) {
 					return [
-						'loop'   => $element,
-						'search' => $search,
+						'loop'            => $element,
+						'search'          => $search,
+						'directory_types' => $directory_types,
 					];
 				}
 			}
 
 			if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
 				$result = $this->find_home_search_contract_elements( $element['elements'] );
+				if ( null === $first_directory_types && ! empty( $result['directory_types'] ) ) {
+					$first_directory_types = $result['directory_types'];
+				}
 				if ( ! empty( $result['search'] ) && ! empty( $result['loop'] ) ) {
+					if ( empty( $result['directory_types'] ) && null !== $first_directory_types ) {
+						$result['directory_types'] = $first_directory_types;
+					}
 					return $result;
 				}
 				if ( null === $first_loop && ! empty( $result['loop'] ) ) {
@@ -275,9 +305,61 @@ class DirectoristBridge {
 		}
 
 		return [
-			'loop'   => $first_loop,
-			'search' => null,
+			'loop'            => $first_loop,
+			'search'          => null,
+			'directory_types' => $first_directory_types,
 		];
+	}
+
+	/**
+	 * Find the first widget by type in an Elementor element tree.
+	 *
+	 * @param array<int,mixed> $elements Elementor data tree.
+	 * @param string           $widget_type Widget type.
+	 * @return array<string,mixed>|null
+	 */
+	protected function find_first_widget_by_type( array $elements, string $widget_type ): ?array {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			$element_type = sanitize_key( (string) ( $element['widgetType'] ?? $element['elType'] ?? '' ) );
+
+			if ( $widget_type === $element_type ) {
+				return $element;
+			}
+
+			if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
+				$matched = $this->find_first_widget_by_type( $element['elements'], $widget_type );
+				if ( ! empty( $matched ) ) {
+					return $matched;
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Enqueue generated Elementor CSS for the Homepage Search Result template.
+	 *
+	 * @param array<string,mixed>|null $contract Optional resolved contract.
+	 * @return void
+	 */
+	public function enqueue_home_search_contract_styles( ?array $contract = null ): void {
+		$contract = is_array( $contract ) ? $contract : $this->resolve_home_search_contract();
+		$template_id = absint( $contract['template_id'] ?? 0 );
+
+		if ( $template_id <= 0 || ! class_exists( '\\Elementor\\Core\\Files\\CSS\\Post' ) ) {
+			return;
+		}
+
+		$css_file = new \Elementor\Core\Files\CSS\Post( $template_id );
+
+		if ( method_exists( $css_file, 'enqueue' ) ) {
+			$css_file->enqueue();
+		}
 	}
 
 	/**
