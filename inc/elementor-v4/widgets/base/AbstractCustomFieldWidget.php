@@ -96,6 +96,8 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 			]
 		);
 
+		$this->register_custom_field_preview_listing_control();
+
 		if ( empty( $options ) ) {
 			$this->add_control(
 				'custom_field_notice',
@@ -203,6 +205,102 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 		}
 
 		$this->end_controls_section();
+	}
+
+	/**
+	 * Register the editor-only preview listing control for custom fields.
+	 *
+	 * @return void
+	 */
+	protected function register_custom_field_preview_listing_control(): void {
+		if ( ! $this->is_single_listing_template_context() ) {
+			return;
+		}
+
+		$this->add_control(
+			'preview_listing_id',
+			[
+				'label'       => __( 'Preview Listing', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SELECT2,
+				'label_block' => true,
+				'default'     => '',
+				'options'     => [ '' => __( 'Document Preview Listing', 'directorist-elementor' ) ] + DirectoristBridge::get_instance()->get_recent_listing_options( 100, $this->resolve_document_directory_type_id() ),
+				'description' => __( 'Editor-only preview listing for single listing templates.', 'directorist-elementor' ),
+			]
+		);
+	}
+
+	/**
+	 * Resolve listing id, honoring the custom-field editor preview selector.
+	 *
+	 * @return int
+	 */
+	protected function get_current_listing_id(): int {
+		$preview_listing_id = $this->resolve_editor_selected_preview_listing_id();
+
+		if ( $preview_listing_id > 0 ) {
+			return $preview_listing_id;
+		}
+
+		return parent::get_current_listing_id();
+	}
+
+	/**
+	 * Resolve selected editor preview listing id for custom fields.
+	 *
+	 * @return int
+	 */
+	protected function resolve_editor_selected_preview_listing_id(): int {
+		if ( ! $this->is_editor_context() || ! empty( $this->get_loop_context() ) || ! $this->is_single_listing_template_context() ) {
+			return 0;
+		}
+
+		$settings   = $this->get_settings_for_display();
+		$listing_id = absint( $settings['preview_listing_id'] ?? 0 );
+
+		if ( $listing_id <= 0 ) {
+			return 0;
+		}
+
+		return $this->is_listing_in_document_directory_type( $listing_id ) ? $listing_id : 0;
+	}
+
+	/**
+	 * Check whether the current editor document is a Directorist single listing template.
+	 *
+	 * @return bool
+	 */
+	protected function is_single_listing_template_context(): bool {
+		$post_type = DirectoristBridge::get_instance()->get_listing_post_type();
+
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$current_document = \Elementor\Plugin::$instance->documents->get_current();
+
+			if ( $current_document ) {
+				if ( method_exists( $current_document, 'get_name' ) ) {
+					$document_type = (string) $current_document->get_name();
+					if ( 0 === strpos( $document_type, 'directorist-single-listing' ) ) {
+						return true;
+					}
+				}
+
+				if ( method_exists( $current_document, 'get_settings' ) ) {
+					$preview_type = (string) $current_document->get_settings( 'preview_type' );
+					if ( 'single/' . $post_type === $preview_type ) {
+						return true;
+					}
+				}
+			}
+		}
+
+		$editor_post_id = $this->resolve_editor_document_post_id_from_request();
+		if ( $editor_post_id <= 0 ) {
+			return false;
+		}
+
+		$template_type = (string) get_post_meta( $editor_post_id, '_elementor_template_type', true );
+
+		return 0 === strpos( $template_type, 'directorist-single-listing' );
 	}
 
 	/**

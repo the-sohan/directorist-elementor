@@ -54,6 +54,8 @@ class ListingCardCustomButtonWidget extends AbstractCustomFieldWidget {
 			]
 		);
 
+		$this->register_custom_field_preview_listing_control();
+
 		if ( empty( $options ) ) {
 			$this->add_control(
 				'custom_field_notice',
