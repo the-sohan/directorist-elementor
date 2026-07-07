@@ -29,9 +29,24 @@ class ListingCardBadgePopularWidget extends AbstractBadgeFieldWidget {
 	}
 
 	protected function register_widget_controls(): void {
+		$this->register_badge_icon_controls(
+			'section_badge_popular_content',
+			__( 'Popular Badge', 'directorist-elementor' ),
+			[
+				'value'   => 'fas fa-fire',
+				'library' => 'fa-solid',
+			]
+		);
+
 		$this->register_badge_style_controls(
 			'section_badge_popular_style',
 			__( 'Popular Badge', 'directorist-elementor' ),
+			'.directorist-elementor-listing-card-badge-popular__badge'
+		);
+
+		$this->register_badge_icon_style_controls(
+			'section_badge_popular_icon_style',
+			__( 'Popular Icon', 'directorist-elementor' ),
 			'.directorist-elementor-listing-card-badge-popular__badge'
 		);
 	}
@@ -52,10 +67,17 @@ class ListingCardBadgePopularWidget extends AbstractBadgeFieldWidget {
 			return;
 		}
 
+		$default_icon = [
+			'value'   => 'fas fa-fire',
+			'library' => 'fa-solid',
+		];
+		$settings     = $this->get_settings_for_display();
+
 		$this->render_badge_markup(
 			(string) $labels['popular'],
 			'directorist-elementor-listing-card-badge-popular',
-			'directorist-elementor-listing-card-badge-popular__badge'
+			'directorist-elementor-listing-card-badge-popular__badge',
+			$this->get_badge_icon_markup( (array) ( $settings['badge_icon'] ?? [] ), $default_icon )
 		);
 	}
 }

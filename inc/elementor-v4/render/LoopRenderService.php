@@ -80,6 +80,7 @@ class LoopRenderService {
 			'display_mode'         => $display_mode,
 			'slider_settings'      => $this->resolve_slider_settings( $settings ),
 			'map_list_settings'    => $this->resolve_map_list_settings( $settings ),
+			'gap_values'           => $this->resolve_loop_gap_values( $settings ),
 			'listing_ids'          => $listing_ids,
 			'total'                => (int) ( $query_result['total'] ?? 0 ),
 			'max_pages'            => (int) ( $query_result['max_pages'] ?? 1 ),
@@ -293,6 +294,7 @@ class LoopRenderService {
 				'display_mode'               => $display_mode,
 				'slider_settings'            => is_array( $runtime_state['slider_settings'] ?? null ) ? (array) $runtime_state['slider_settings'] : $this->resolve_slider_settings( [] ),
 				'map_list_settings'          => is_array( $runtime_state['map_list_settings'] ?? null ) ? (array) $runtime_state['map_list_settings'] : $this->resolve_map_list_settings( [] ),
+				'gap_values'                 => is_array( $runtime_state['gap_values'] ?? null ) ? (array) $runtime_state['gap_values'] : $this->resolve_loop_gap_values( [] ),
 				'pagination_type'            => $pagination_type,
 				'listings_columns'           => (int) ( $query_args['columns'] ?? 3 ),
 				'directory_type_ids'         => array_values( array_map( 'absint', (array) ( $query_args['directory_type_ids'] ?? [] ) ) ),
@@ -714,15 +716,187 @@ class LoopRenderService {
 			$columns_mobile  = 1;
 		}
 
-		$gap = max( 0, absint( $settings['card_gap'] ?? 20 ) );
+		$display_mode = $this->normalize_display_mode( $settings['display_mode'] ?? 'default' );
+		$gaps         = $this->resolve_loop_gap_values( $settings );
+		$active_gap   = $this->resolve_active_loop_gap( $gaps, $active_view, $display_mode );
 
-		return sprintf(
-			'--direl-loop-columns:%1$d;--direl-loop-columns-tablet:%2$d;--direl-loop-columns-mobile:%3$d;--direl-loop-gap:%4$dpx;',
+		$style = sprintf(
+			'--direl-loop-columns:%1$d;--direl-loop-columns-tablet:%2$d;--direl-loop-columns-mobile:%3$d;--direl-loop-gap:%4$s;',
 			$columns_desktop,
 			$columns_tablet,
 			$columns_mobile,
-			$gap
+			$active_gap['desktop']
 		);
+
+		$style .= $this->build_loop_gap_style_variables( $gaps );
+
+		return $style;
+	}
+
+	/**
+	 * Resolve all loop gap values with old card_gap fallback support.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @return array<string,array{desktop:string,tablet:string,mobile:string}>
+	 */
+	public function resolve_loop_gap_values( array $settings ): array {
+		$legacy_card_gap = $this->normalize_loop_gap_css_value( $settings['card_gap'] ?? null, '20px' );
+
+		return [
+			'grid_card_gap'     => $this->resolve_responsive_loop_gap( $settings, 'grid_card_gap', $legacy_card_gap ),
+			'list_card_gap'     => $this->resolve_responsive_loop_gap( $settings, 'list_card_gap', $legacy_card_gap ),
+			'slider_card_gap'   => $this->resolve_responsive_loop_gap( $settings, 'slider_card_gap', '30px', '20px', '10px' ),
+			'map_list_card_gap' => $this->resolve_responsive_loop_gap( $settings, 'map_list_card_gap', $legacy_card_gap ),
+			'map_list_pane_gap' => $this->resolve_responsive_loop_gap( $settings, 'map_list_pane_gap', '24px' ),
+		];
+	}
+
+	/**
+	 * Build CSS variables for all loop gap controls.
+	 *
+	 * @param array<string,array{desktop:string,tablet:string,mobile:string}> $gaps Gap values.
+	 * @return string
+	 */
+	public function build_loop_gap_style_variables( array $gaps ): string {
+		$map = [
+			'grid_card_gap'     => '--direl-loop-grid-card-gap',
+			'list_card_gap'     => '--direl-loop-list-card-gap',
+			'slider_card_gap'   => '--direl-loop-slider-card-gap',
+			'map_list_card_gap' => '--direl-map-list-card-gap',
+			'map_list_pane_gap' => '--direl-map-list-pane-gap',
+		];
+		$style = '';
+
+		foreach ( $map as $key => $css_variable ) {
+			$values = is_array( $gaps[ $key ] ?? null ) ? $gaps[ $key ] : [];
+
+			foreach ( [ 'desktop' => '', 'tablet' => '-tablet', 'mobile' => '-mobile' ] as $device => $suffix ) {
+				$value = (string) ( $values[ $device ] ?? '' );
+
+				if ( '' === $value ) {
+					continue;
+				}
+
+				$style .= $css_variable . $suffix . ':' . esc_attr( $value ) . ';';
+			}
+		}
+
+		return $style;
+	}
+
+	/**
+	 * Resolve the active display gap used by legacy --direl-loop-gap consumers.
+	 *
+	 * @param array<string,array{desktop:string,tablet:string,mobile:string}> $gaps Gap values.
+	 * @param string                                                          $active_view Active view.
+	 * @param string                                                          $display_mode Display mode.
+	 * @return array{desktop:string,tablet:string,mobile:string}
+	 */
+	protected function resolve_active_loop_gap( array $gaps, string $active_view, string $display_mode ): array {
+		if ( 'slider' === $display_mode ) {
+			return $gaps['slider_card_gap'] ?? [ 'desktop' => '30px', 'tablet' => '20px', 'mobile' => '10px' ];
+		}
+
+		if ( 'map_list' === $display_mode ) {
+			return $gaps['map_list_card_gap'] ?? [ 'desktop' => '20px', 'tablet' => '20px', 'mobile' => '20px' ];
+		}
+
+		if ( 'list' === sanitize_key( $active_view ) || 'map' === sanitize_key( $active_view ) ) {
+			return $gaps['list_card_gap'] ?? [ 'desktop' => '20px', 'tablet' => '20px', 'mobile' => '20px' ];
+		}
+
+		return $gaps['grid_card_gap'] ?? [ 'desktop' => '20px', 'tablet' => '20px', 'mobile' => '20px' ];
+	}
+
+	/**
+	 * Resolve responsive gap values for one control.
+	 *
+	 * @param array<string,mixed> $settings Loop settings.
+	 * @param string              $key Setting key.
+	 * @param string              $fallback_desktop Desktop fallback.
+	 * @param string|null         $fallback_tablet Tablet fallback.
+	 * @param string|null         $fallback_mobile Mobile fallback.
+	 * @return array{desktop:string,tablet:string,mobile:string}
+	 */
+	protected function resolve_responsive_loop_gap(
+		array $settings,
+		string $key,
+		string $fallback_desktop,
+		?string $fallback_tablet = null,
+		?string $fallback_mobile = null
+	): array {
+		$desktop = $this->normalize_loop_gap_css_value( $settings[ $key ] ?? null, $fallback_desktop );
+		$tablet  = $this->normalize_loop_gap_css_value( $settings[ $key . '_tablet' ] ?? null, $fallback_tablet ?? $desktop );
+		$mobile  = $this->normalize_loop_gap_css_value( $settings[ $key . '_mobile' ] ?? null, $fallback_mobile ?? $tablet );
+
+		return [
+			'desktop' => $desktop,
+			'tablet'  => $tablet,
+			'mobile'  => $mobile,
+		];
+	}
+
+	/**
+	 * Normalize an Elementor slider value to a CSS length.
+	 *
+	 * @param mixed  $value Raw value.
+	 * @param string $fallback Fallback length.
+	 * @return string
+	 */
+	public function normalize_loop_gap_css_value( $value, string $fallback = '20px' ): string {
+		if ( is_array( $value ) ) {
+			$size = $value['size'] ?? null;
+			$unit = sanitize_key( (string) ( $value['unit'] ?? 'px' ) );
+
+			if ( is_numeric( $size ) && (float) $size >= 0 ) {
+				$unit = in_array( $unit, [ 'px', 'em', 'rem', '%' ], true ) ? $unit : 'px';
+
+				return $this->format_loop_gap_number( (float) $size ) . $unit;
+			}
+		}
+
+		if ( is_numeric( $value ) && (float) $value >= 0 ) {
+			return $this->format_loop_gap_number( (float) $value ) . 'px';
+		}
+
+		if ( is_string( $value ) ) {
+			$value = trim( $value );
+
+			if ( preg_match( '/^\d+(?:\.\d+)?(?:px|em|rem|%)$/', $value ) ) {
+				return $value;
+			}
+		}
+
+		return preg_match( '/^\d+(?:\.\d+)?(?:px|em|rem|%)$/', $fallback ) ? $fallback : '20px';
+	}
+
+	/**
+	 * Format numeric gap values without stripping significant integer zeros.
+	 *
+	 * @param float $value Numeric value.
+	 * @return string
+	 */
+	protected function format_loop_gap_number( float $value ): string {
+		if ( 0.0 === $value ) {
+			return '0';
+		}
+
+		return rtrim( rtrim( number_format( $value, 4, '.', '' ), '0' ), '.' );
+	}
+
+	/**
+	 * Convert a CSS length into a pixel number for Swiper's spaceBetween API.
+	 *
+	 * @param string $value CSS length.
+	 * @param int    $fallback Fallback pixels.
+	 * @return int
+	 */
+	public function loop_gap_css_value_to_swiper_px( string $value, int $fallback = 20 ): int {
+		if ( preg_match( '/^(\d+(?:\.\d+)?)(px)?$/', trim( $value ), $matches ) ) {
+			return max( 0, (int) round( (float) $matches[1] ) );
+		}
+
+		return max( 0, $fallback );
 	}
 
 	/**

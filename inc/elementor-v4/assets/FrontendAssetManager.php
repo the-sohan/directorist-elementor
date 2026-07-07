@@ -52,13 +52,18 @@ class FrontendAssetManager {
 					'ajaxUrl'            => admin_url( 'admin-ajax.php' ),
 					'action'             => 'directorist_elementor_v4_render_loop',
 					'homeSearchFormAction' => 'directorist_elementor_v4_render_homepage_search_form',
-					'nonce'              => wp_create_nonce( 'directorist_elementor_v4_frontend' ),
-					'currentDocumentId'  => $this->resolve_frontend_document_id(),
-					'currentRequestPostId' => $this->resolve_frontend_request_post_id(),
-					'currentPostId'      => $this->resolve_frontend_request_post_id(),
-					'homeSearchResultUrl'=> DirectoristBridge::get_instance()->get_home_search_result_url(),
-				]
-			) . ';',
+						'nonce'              => wp_create_nonce( 'directorist_elementor_v4_frontend' ),
+						'directoristNonce'   => wp_create_nonce( function_exists( 'directorist_get_nonce_key' ) ? directorist_get_nonce_key() : 'directorist_nonce' ),
+						'currentDocumentId'  => $this->resolve_frontend_document_id(),
+						'currentRequestPostId' => $this->resolve_frontend_request_post_id(),
+						'currentPostId'      => $this->resolve_frontend_request_post_id(),
+						'homeSearchResultUrl'=> DirectoristBridge::get_instance()->get_home_search_result_url(),
+						'i18n'               => [
+							'addedFavourite' => __( 'Added to favorites', 'directorist-elementor' ),
+							'pleaseLogin'    => __( 'Please login first', 'directorist-elementor' ),
+						],
+					]
+				) . ';',
 			'before'
 		);
 

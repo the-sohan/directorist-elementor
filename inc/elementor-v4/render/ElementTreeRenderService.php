@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4\Render;
 
+use DirectoristElementor\ElementorV4\Support\ElementDataNormalizer;
 use DirectoristElementor\Traits\Singleton;
 use Elementor\Element_Base;
 use Elementor\Plugin as ElementorPlugin;
@@ -101,6 +102,8 @@ class ElementTreeRenderService {
 	 * @return array<string,mixed>
 	 */
 	public function normalize_element_data( array $element_data ): array {
+		$element_data = ElementDataNormalizer::get_instance()->normalize_element( $element_data );
+
 		$normalized = [
 			'id'       => $this->normalize_element_id( $element_data['id'] ?? wp_generate_uuid4() ),
 			'elType'   => sanitize_key( (string) ( $element_data['elType'] ?? 'widget' ) ),

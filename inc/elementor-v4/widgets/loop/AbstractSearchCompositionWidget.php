@@ -112,22 +112,32 @@ abstract class AbstractSearchCompositionWidget extends Container {
 		$this->register_widget_controls();
 
 		if ( $this->should_register_template_state_section() ) {
-			$this->start_controls_section(
-				'section_search_template_state',
-				[
-					'label'     => __( 'Template State', 'directorist-elementor' ),
-					'condition' => [
-						'directorist_template_state_visible' => 'yes',
-					],
-				]
-			);
-
-			$this->register_template_state_controls();
-
-			$this->end_controls_section();
+			$this->register_hidden_search_template_state_controls();
 		}
 
-		parent::register_controls();
+		$this->register_directorist_advanced_controls();
+	}
+
+	/**
+	 * Register hidden search template state without exposing an empty Content tab.
+	 *
+	 * @return void
+	 */
+	protected function register_hidden_search_template_state_controls(): void {
+		$this->start_controls_section(
+			'section_search_template_state',
+			[
+				'label'     => __( 'Template State', 'directorist-elementor' ),
+				'tab'       => $this->get_search_style_controls_tab(),
+				'condition' => [
+					'directorist_template_state_visible' => 'yes',
+				],
+			]
+		);
+
+		$this->register_template_state_controls();
+
+		$this->end_controls_section();
 	}
 
 	/**
@@ -163,6 +173,93 @@ abstract class AbstractSearchCompositionWidget extends Container {
 	}
 
 	protected function register_widget_controls(): void {
+	}
+
+	/**
+	 * Get the Elementor top-level tab used by search design controls.
+	 *
+	 * @return string
+	 */
+	protected function get_search_style_controls_tab(): string {
+		return Controls_Manager::TAB_STYLE;
+	}
+
+	/**
+	 * Register safe wrapper controls without inheriting Container layout/design controls.
+	 *
+	 * @return void
+	 */
+	protected function register_directorist_advanced_controls(): void {
+		$this->start_controls_section(
+			'section_directorist_advanced',
+			[
+				'label' => __( 'Advanced', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_ADVANCED,
+			]
+		);
+
+		$this->add_control(
+			'_element_id',
+			[
+				'label'          => __( 'CSS ID', 'elementor' ),
+				'type'           => Controls_Manager::TEXT,
+				'default'        => '',
+				'title'          => __( 'Add your custom id WITHOUT the Pound key. e.g: my-id', 'elementor' ),
+				'style_transfer' => false,
+				'classes'        => 'elementor-control-direction-ltr',
+				'dynamic'        => [
+					'active' => true,
+				],
+				'ai'             => [
+					'active' => false,
+				],
+			]
+		);
+
+		$this->add_control(
+			'_css_classes',
+			[
+				'label'        => __( 'CSS Classes', 'elementor' ),
+				'type'         => Controls_Manager::TEXT,
+				'title'        => __( 'Add your custom class WITHOUT the dot. e.g: my-class', 'elementor' ),
+				'classes'      => 'elementor-control-direction-ltr',
+				'prefix_class' => '',
+				'dynamic'      => [
+					'active' => true,
+				],
+				'ai'           => [
+					'active' => false,
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'_section_responsive',
+			[
+				'label' => __( 'Responsive', 'elementor' ),
+				'tab'   => Controls_Manager::TAB_ADVANCED,
+			]
+		);
+
+		$this->add_control(
+			'responsive_description',
+			[
+				'raw'             => sprintf(
+					/* translators: 1: Link open tag, 2: Link close tag. */
+					__( 'Responsive visibility will take effect only on %1$s preview mode %2$s or live page, and not while editing in Elementor.', 'elementor' ),
+					'<a href="javascript: $e.run( \'panel/close\' )">',
+					'</a>'
+				),
+				'type'            => Controls_Manager::RAW_HTML,
+				'content_classes' => 'elementor-descriptor',
+			]
+		);
+
+		$this->add_hidden_device_controls();
+
+		$this->end_controls_section();
 	}
 
 	/**
@@ -401,7 +498,11 @@ abstract class AbstractSearchCompositionWidget extends Container {
 			echo '<div class="directorist-search-form-top directorist-flex directorist-align-center directorist-search-form-inline directorist-search-form__top directorist-elementor-search-composition__body">';
 			echo '<input type="hidden" name="directory_type" value="' . esc_attr( $this->get_controller_directory_type_slug( $controller ) ) . '">';
 			$this->render_raw_children( $this->filter_search_field_children( $children ) );
-			echo '</div></div></form></div>';
+			echo '</div>';
+			$this->render_search_form_box_extras( $search_form, $suppress_submit );
+			echo '</div>';
+			$this->render_after_search_form_box( $search_form, $suppress_submit );
+			echo '</form></div>';
 			if ( $this->is_editor_context() ) {
 				$this->render_editor_storage();
 			}
@@ -420,6 +521,52 @@ abstract class AbstractSearchCompositionWidget extends Container {
 	 * @return void
 	 */
 	protected function render_before_search_form(): void {
+	}
+
+	/**
+	 * Render optional markup inside the search form box after composed fields.
+	 *
+	 * @param Directorist_Listing_Search_Form $search_form Core search form model.
+	 * @param bool                            $suppress_submit Whether submit widgets are suppressed.
+	 * @return void
+	 */
+	protected function render_search_form_box_extras( Directorist_Listing_Search_Form $search_form, bool $suppress_submit ): void {
+		unset( $search_form, $suppress_submit );
+	}
+
+	/**
+	 * Render optional markup after the search form box but before closing form.
+	 *
+	 * @param Directorist_Listing_Search_Form $search_form Core search form model.
+	 * @param bool                            $suppress_submit Whether submit widgets are suppressed.
+	 * @return void
+	 */
+	protected function render_after_search_form_box( Directorist_Listing_Search_Form $search_form, bool $suppress_submit ): void {
+		unset( $suppress_submit );
+
+		if ( ! $this->has_advanced_filters( $search_form ) || ! method_exists( $search_form, 'advanced_search_form_fields_template' ) ) {
+			return;
+		}
+
+		echo '<div class="directorist-search-modal directorist-search-modal--advanced">';
+		$search_form->advanced_search_form_fields_template();
+		echo '</div>';
+	}
+
+	/**
+	 * Check whether the current search form has advanced filter fields.
+	 *
+	 * @param Directorist_Listing_Search_Form $search_form Core search form model.
+	 * @return bool
+	 */
+	protected function has_advanced_filters( Directorist_Listing_Search_Form $search_form ): bool {
+		if ( empty( $search_form->has_more_filters_button ) || ! method_exists( $search_form, 'get_advance_fields' ) ) {
+			return false;
+		}
+
+		$fields = $search_form->get_advance_fields();
+
+		return ! empty( $fields ) && is_array( $fields );
 	}
 
 	/**
@@ -521,6 +668,7 @@ abstract class AbstractSearchCompositionWidget extends Container {
 	protected function build_loop_utility_attributes( array $classes = [], array $attributes = [] ): array {
 		$loop_context = $this->get_loop_context();
 		$data_atts    = is_array( $loop_context['data_atts'] ?? null ) ? (array) $loop_context['data_atts'] : [];
+		$classes      = array_values( array_unique( array_merge( [ 'directorist-contents-wrap' ], $classes ) ) );
 
 		return array_merge(
 			[
@@ -884,7 +1032,7 @@ abstract class AbstractSearchCompositionWidget extends Container {
 		}
 
 		if ( $directory_type_id <= 0 ) {
-			$directory_type_id = absint( $controller->atts['default_directory_type'] ?? $controller->atts['directory_type_id'] ?? 0 );
+			$directory_type_id = absint( $controller->atts['default_directory_type'] ?? $controller->atts['default_directory_type_id'] ?? $controller->atts['directory_type_id'] ?? 0 );
 		}
 
 		return $directory_type_id;

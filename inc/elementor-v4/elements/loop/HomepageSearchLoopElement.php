@@ -198,6 +198,8 @@ class HomepageSearchLoopElement extends ListingsLoopElement {
 			]
 		);
 
+		$this->register_loop_gap_controls( false );
+
 		$this->add_control(
 			'listings_per_page',
 			[

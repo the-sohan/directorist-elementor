@@ -110,6 +110,9 @@ class EditorAssetManager {
 	 * @return array<string,mixed>
 	 */
 	protected function get_editor_config(): array {
+		$home_search_contract = DirectoristBridge::get_instance()->resolve_home_search_contract();
+		$home_search_directory_ids = $this->get_home_search_contract_directory_ids( $home_search_contract );
+
 		return [
 			'directoryOptions' => array_map(
 				'strval',
@@ -122,6 +125,7 @@ class EditorAssetManager {
 			'customFieldWidgetNamesByDirectory' => $this->get_custom_field_widget_names_by_directory(),
 			'searchFormFieldsByDirectory' => SearchFormRenderService::get_instance()->get_search_fields_by_directory(),
 			'searchFieldWidgetTypes' => SearchFormRenderService::get_instance()->get_field_widget_types(),
+			'homeSearchContractDirectoryTypeIds' => array_values( array_map( 'strval', $home_search_directory_ids ) ),
 			'viewLabels'       => [
 				'grid' => __( 'Grid', 'directorist-elementor' ),
 				'list' => __( 'List', 'directorist-elementor' ),
@@ -152,6 +156,45 @@ class EditorAssetManager {
 				],
 			],
 		];
+	}
+
+	/**
+	 * Resolve directory IDs from the homepage-search contract.
+	 *
+	 * @param array<string,mixed> $contract Homepage search contract.
+	 * @return array<int,int>
+	 */
+	protected function get_home_search_contract_directory_ids( array $contract ): array {
+		$directory_ids = $this->normalize_directory_ids( $contract['directory_type_ids'] ?? [] );
+
+		if ( ! empty( $directory_ids ) ) {
+			return $directory_ids;
+		}
+
+		return $this->normalize_directory_ids(
+			[
+				$contract['default_directory_type_id'] ?? 0,
+				$contract['directory_type_id'] ?? 0,
+			]
+		);
+	}
+
+	/**
+	 * Normalize directory IDs.
+	 *
+	 * @param mixed $value Raw IDs.
+	 * @return array<int,int>
+	 */
+	protected function normalize_directory_ids( $value ): array {
+		if ( is_string( $value ) ) {
+			$value = array_filter( array_map( 'trim', explode( ',', $value ) ) );
+		}
+
+		if ( ! is_array( $value ) ) {
+			return [];
+		}
+
+		return array_values( array_unique( array_filter( array_map( 'absint', $value ) ) ) );
 	}
 
 	/**

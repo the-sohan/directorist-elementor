@@ -1,17 +1,20 @@
 ( function( $, window, document ) {
 	const config = window.directoristElementorV4Frontend || {};
-	const LOOP_SELECTOR = '.directorist-elementor-loop[data-direl-loop-id]';
-	const HOME_SEARCH_SELECTOR = '.directorist-elementor-homepage-search';
-	const HOME_SEARCH_LOOP_SELECTOR = '.directorist-elementor-homepage-search-loop';
-	const HOME_SEARCH_FORM_SELECTOR = `${ HOME_SEARCH_SELECTOR } form.directorist-search-form, ${ HOME_SEARCH_SELECTOR } form.directorist-basic-search, ${ HOME_SEARCH_SELECTOR } form.directorist-advanced-search`;
-	const MAP_LIST_SELECTOR = '.directorist-elementor-map-list';
-	const LOOP_MAP_SELECTOR = `${ LOOP_SELECTOR } .directorist-elementor-loop__map`;
-	const MAP_PREVIEW_SELECTOR = '.directorist-elementor-card-template__map-preview';
+		const LOOP_SELECTOR = '.directorist-elementor-loop[data-direl-loop-id]';
+		const HOME_SEARCH_SELECTOR = '.directorist-elementor-homepage-search';
+		const HOME_SEARCH_LOOP_SELECTOR = '.directorist-elementor-homepage-search-loop';
+		const HOME_SEARCH_FORM_SELECTOR = `${ HOME_SEARCH_SELECTOR } form.directorist-search-form, ${ HOME_SEARCH_SELECTOR } form.directorist-basic-search, ${ HOME_SEARCH_SELECTOR } form.directorist-advanced-search, ${ HOME_SEARCH_SELECTOR } form.directorist-advanced-filter__form`;
+		const FAVORITE_FALLBACK_EVENT = 'click.directoristElementorFavoriteFallback';
+		const FAVORITE_SELECTOR = '.directorist-elementor-listing-card-badge-favorite__button.directorist-mark-as-favorite__btn';
+		const MAP_LIST_SELECTOR = '.directorist-elementor-map-list';
+		const LOOP_MAP_SELECTOR = `${ LOOP_SELECTOR } .directorist-elementor-loop__map`;
+		const MAP_PREVIEW_SELECTOR = '.directorist-elementor-card-template__map-preview';
 	const MAP_CONTEXT_SELECTOR = `${ MAP_LIST_SELECTOR }, ${ LOOP_MAP_SELECTOR }, ${ MAP_PREVIEW_SELECTOR }`;
 	const LISTING_ID_SELECTOR = '[data-directorist-listing-id]';
 	const MOBILE_MEDIA_QUERY = '(max-width: 991px)';
 	const pendingRequests = new Map();
 	const LOOP_FORM_SELECTOR = `${ LOOP_SELECTOR } form.directorist-search-form, ${ LOOP_SELECTOR } form.directorist-basic-search, ${ LOOP_SELECTOR } form.directorist-advanced-search, ${ LOOP_SELECTOR } form.directorist-advanced-filter__form`;
+	const SEARCH_MODAL_SCOPE_SELECTOR = `${ LOOP_SELECTOR }, ${ HOME_SEARCH_SELECTOR }`;
 	let infiniteScrollCheckScheduled = false;
 	let leafletPatchTimer = null;
 	let googlePatchTimer = null;
@@ -38,11 +41,101 @@
 		return Number.isFinite( parsed ) ? parsed : fallback;
 	}
 
-	function getLoopRoot( element ) {
-		const $element = $( element );
+		function getLoopRoot( element ) {
+			const $element = $( element );
 
-		return $element.closest( LOOP_SELECTOR );
-	}
+			return $element.closest( LOOP_SELECTOR );
+		}
+
+		function getFavoriteConfig() {
+			const directoristConfig = window.directorist || {};
+			const directoristI18n = directoristConfig.i18n_text || {};
+			const elementorI18n = config.i18n || {};
+
+			return {
+				ajaxUrl: directoristConfig.ajax_url || directoristConfig.ajaxurl || config.ajaxUrl || '',
+				nonce: directoristConfig.directorist_nonce || config.directoristNonce || '',
+				addedMessage: directoristI18n.added_favourite || elementorI18n.addedFavourite || 'Added to favorites',
+				loginMessage: directoristI18n.please_login || elementorI18n.pleaseLogin || 'Please login first',
+			};
+		}
+
+		function removeFavoriteTooltips() {
+			$( '.directorist-favorite-tooltip' ).hide();
+			$( '.directorist-favorite-tooltip span' ).remove();
+		}
+
+		function showFavoriteTooltip( $buttons, message ) {
+			$buttons
+				.children( '.directorist-favorite-tooltip' )
+				.empty()
+				.append( $( '<span />' ).text( message ) )
+				.fadeIn();
+
+			window.setTimeout( function() {
+				$buttons.children( '.directorist-favorite-tooltip' ).children( 'span' ).remove();
+			}, 3000 );
+		}
+
+		function initializeFavoriteFallback() {
+			if (
+				window.directorist_favorite_executed ||
+				window.directoristElementorFavoriteFallbackExecuted
+			) {
+				return;
+			}
+
+			const favoriteConfig = getFavoriteConfig();
+
+			if ( ! favoriteConfig.ajaxUrl || ! favoriteConfig.nonce ) {
+				return;
+			}
+
+			window.directoristElementorFavoriteFallbackExecuted = true;
+
+			$( document.body )
+				.off( FAVORITE_FALLBACK_EVENT, FAVORITE_SELECTOR )
+				.on( FAVORITE_FALLBACK_EVENT, FAVORITE_SELECTOR, function( event ) {
+					event.preventDefault();
+
+					const $button = $( this );
+					const listingId = $button.data( 'listing_id' );
+
+					if ( ! listingId ) {
+						return;
+					}
+
+					removeFavoriteTooltips();
+
+					$.post(
+						favoriteConfig.ajaxUrl,
+						{
+							action: 'atbdp-favourites-all-listing',
+							directorist_nonce: favoriteConfig.nonce,
+							post_id: listingId,
+						},
+						function( response ) {
+							const normalizedResponse = String( response );
+							const normalizedListingId = String( listingId );
+							const $listingButtons = $( `.directorist-fav_${ normalizedListingId }` );
+
+							if ( 'login_required' === normalizedResponse ) {
+								showFavoriteTooltip( $listingButtons, favoriteConfig.loginMessage );
+								return;
+							}
+
+							if ( 'false' === normalizedResponse ) {
+								$listingButtons.removeClass( 'directorist-added-to-favorite' );
+								removeFavoriteTooltips();
+								return;
+							}
+
+							$listingButtons.addClass( 'directorist-added-to-favorite' );
+							showFavoriteTooltip( $listingButtons, favoriteConfig.addedMessage );
+						}
+					);
+				} );
+		}
 
 	function isMobileViewport() {
 		return window.matchMedia( MOBILE_MEDIA_QUERY ).matches;
@@ -114,6 +207,27 @@
 		} );
 
 		return requestVars;
+	}
+
+	function collectHomepageSearchRequestVars( $search, form ) {
+		const requestVars = {};
+		const $forms = $search && $search.length
+			? $search.find( 'form.directorist-search-form, form.directorist-basic-search, form.directorist-advanced-search, form.directorist-advanced-filter__form' )
+			: $();
+
+		if ( $forms.length ) {
+			$forms.each( function() {
+				const formData = new window.FormData( this );
+
+				formData.forEach( function( value, key ) {
+					appendFieldValue( requestVars, key, value );
+				} );
+			} );
+
+			return requestVars;
+		}
+
+		return collectFormRequestVars( form );
 	}
 
 	function getHomepageSearchRoot( element ) {
@@ -939,6 +1053,201 @@
 		}
 	}
 
+	function getSearchModalScope( element ) {
+		if ( ! element || ! element.closest ) {
+			return null;
+		}
+
+		return element.closest( SEARCH_MODAL_SCOPE_SELECTOR );
+	}
+
+	function getSearchModalRoot( element ) {
+		const contentsWrap = element && element.closest
+			? element.closest( '.directorist-contents-wrap' )
+			: null;
+
+		if ( contentsWrap ) {
+			return contentsWrap;
+		}
+
+		return getSearchModalScope( element );
+	}
+
+	function getModalForTrigger( trigger ) {
+		const root = getSearchModalRoot( trigger );
+
+		if ( ! root ) {
+			return null;
+		}
+
+		if ( trigger.classList.contains( 'directorist-modal-btn--basic' ) ) {
+			return root.querySelector( '.directorist-search-modal--basic' );
+		}
+
+		if ( trigger.classList.contains( 'directorist-modal-btn--advanced' ) ) {
+			return root.querySelector( '.directorist-search-modal--advanced' );
+		}
+
+		if ( trigger.classList.contains( 'directorist-modal-btn--full' ) ) {
+			return root.querySelector( '.directorist-search-modal--full' );
+		}
+
+		return null;
+	}
+
+	function openSearchModal( modal ) {
+		if ( ! modal ) {
+			return;
+		}
+
+		const modalOverlay = modal.querySelector( '.directorist-search-modal__overlay' );
+		const modalContent = modal.querySelector( '.directorist-search-modal__contents' );
+		const activeContent = document.querySelector( '.directorist-content-active' );
+		const getCssVariable = ( element, variableName, fallback ) => {
+			if ( ! element || typeof window === 'undefined' ) {
+				return fallback;
+			}
+
+			const value = window
+				.getComputedStyle( element )
+				.getPropertyValue( variableName )
+				.trim();
+
+			return value || fallback;
+		};
+
+		if ( activeContent ) {
+			activeContent.classList.add( 'directorist-overlay-active' );
+		}
+
+		modal.style.visibility = 'visible';
+
+		if ( modalOverlay ) {
+			const overlayOpacity = getCssVariable(
+				modalOverlay,
+				'--directorist-gbi-search-more-filters-modal-overlay-opacity',
+				'1'
+			);
+			modalOverlay.style.cssText =
+				`opacity: ${ overlayOpacity }; visibility: visible; transition: 0.3s ease;`;
+		}
+
+		if ( ! modalContent ) {
+			return;
+		}
+
+		const modalOpacity = getCssVariable(
+			modalContent,
+			'--directorist-gbi-search-more-filters-modal-opacity',
+			'1'
+		);
+		modalContent.style.cssText =
+			`opacity: ${ modalOpacity }; visibility: visible; bottom: 50%; transform: translate(-50%, 50%)`;
+
+		if ( document.body.offsetWidth < 576 ) {
+			const bodyStyles = getComputedStyle( document.body );
+			const bodyBackdropStyle = bodyStyles && bodyStyles.backdropFilter
+				? bodyStyles.backdropFilter
+				: '';
+
+			if ( 'none' === bodyBackdropStyle || '' === bodyBackdropStyle ) {
+				modalContent.style.cssText += 'bottom: 0; transform: translate(-50%, 0)';
+			} else {
+				modalContent.style.cssText += 'bottom: 50%; transform: translate(-50%, 50%)';
+			}
+		}
+	}
+
+	function closeSearchModal( modal ) {
+		if ( ! modal ) {
+			return;
+		}
+
+		const modalOverlay = modal.querySelector( '.directorist-search-modal__overlay' );
+		const modalContent = modal.querySelector( '.directorist-search-modal__contents' );
+		const activeContent = document.querySelector( '.directorist-content-active' );
+
+		if ( activeContent ) {
+			activeContent.classList.remove( 'directorist-overlay-active' );
+		}
+
+		modal.style.visibility = 'hidden';
+
+		if ( modalOverlay ) {
+			modalOverlay.style.cssText = 'opacity: 0; visibility: hidden';
+		}
+
+		if ( modalContent ) {
+			modalContent.style.cssText = 'opacity: 0; visibility: hidden; bottom: -200px;';
+		}
+	}
+
+	function minimizeSearchModal( modal ) {
+		if ( ! modal ) {
+			return;
+		}
+
+		const modalContent = modal.querySelector( '.directorist-search-modal__contents' );
+		const modalMinimizer = modal.querySelector( '.directorist-search-modal__minimizer' );
+
+		if ( ! modalContent || ! modalMinimizer ) {
+			return;
+		}
+
+		if ( modalMinimizer.classList.contains( 'minimized' ) ) {
+			modalMinimizer.classList.remove( 'minimized' );
+			modalContent.style.bottom = '0';
+			return;
+		}
+
+		modalMinimizer.classList.add( 'minimized' );
+		modalContent.style.bottom = '-50%';
+	}
+
+	function installSearchModalController() {
+		if ( window.directoristElementorSearchModalControllerInstalled ) {
+			return;
+		}
+
+		window.directoristElementorSearchModalControllerInstalled = true;
+
+		document.addEventListener( 'click', function( event ) {
+			const target = event.target && event.target.closest
+				? event.target
+				: null;
+
+			if ( ! target ) {
+				return;
+			}
+
+			const modalTrigger = target.closest( '.directorist-modal-btn' );
+			if ( modalTrigger && getSearchModalScope( modalTrigger ) ) {
+				const modal = getModalForTrigger( modalTrigger );
+
+				if ( ! modal ) {
+					return;
+				}
+
+				stopNativeEvent( event );
+				openSearchModal( modal );
+				return;
+			}
+
+			const closeTrigger = target.closest( '.directorist-search-modal__contents__btn--close, .directorist-search-modal__overlay' );
+			if ( closeTrigger && getSearchModalScope( closeTrigger ) ) {
+				stopNativeEvent( event );
+				closeSearchModal( closeTrigger.closest( '.directorist-search-modal' ) );
+				return;
+			}
+
+			const minimizeTrigger = target.closest( '.directorist-search-modal__minimizer' );
+			if ( minimizeTrigger && getSearchModalScope( minimizeTrigger ) ) {
+				stopNativeEvent( event );
+				minimizeSearchModal( minimizeTrigger.closest( '.directorist-search-modal' ) );
+			}
+		}, true );
+	}
+
 	function isHomepageSearchResultContext( $search ) {
 		if ( '1' === String( $search.attr( 'data-home-search-result-context' ) || '' ) ) {
 			return true;
@@ -975,7 +1284,7 @@
 		}
 
 		const targetUrl = String( $search.attr( 'data-home-search-result-url' ) || config.homeSearchResultUrl || '' );
-		const requestVars = appendHomepageSearchContext( collectFormRequestVars( form ), $search );
+		const requestVars = appendHomepageSearchContext( collectHomepageSearchRequestVars( $search, form ), $search );
 
 		delete requestVars.paged;
 
@@ -1102,7 +1411,7 @@
 
 		resetHomepageSearchFormForDirectoryChange( $search, directoryType );
 
-		const requestVars = appendHomepageSearchContext( collectFormRequestVars( form ), $search );
+		const requestVars = appendHomepageSearchContext( collectHomepageSearchRequestVars( $search, form ), $search );
 		requestVars.directory_type = directoryType;
 		requestVars.paged = 1;
 
@@ -1192,6 +1501,8 @@
 			return;
 		}
 
+		markLoopResetting( $loop );
+
 		$loop.find( 'form.directorist-search-form, form.directorist-advanced-filter__form' ).each( function() {
 			resetLoopForm( $( this ) );
 		} );
@@ -1209,6 +1520,22 @@
 		} );
 
 		$search.find( "input[name='directory_type']" ).val( String( directoryType || 'all' ) );
+	}
+
+	function markLoopResetting( $loop ) {
+		const loopElement = $loop && $loop.get ? $loop.get( 0 ) : null;
+
+		if ( ! loopElement ) {
+			return;
+		}
+
+		loopElement.dataset.direlResetting = 'true';
+
+		window.clearTimeout( loopElement.direlResettingTimer );
+		loopElement.direlResettingTimer = window.setTimeout( function() {
+			delete loopElement.dataset.direlResetting;
+			delete loopElement.direlResettingTimer;
+		}, 500 );
 	}
 
 	function resolveFloatingFilterRoot( element ) {
@@ -1247,8 +1574,12 @@
 
 	function isFormResetting( element ) {
 		const formElement = element instanceof window.Element ? element.closest( 'form' ) : null;
+		const loopElement = element instanceof window.Element ? element.closest( LOOP_SELECTOR ) : null;
 
-		return !! ( formElement && 'true' === formElement.dataset.direlResetting );
+		return !! (
+			( formElement && 'true' === formElement.dataset.direlResetting ) ||
+			( loopElement && 'true' === loopElement.dataset.direlResetting )
+		);
 	}
 
 	function requestLoopFirstPage( element ) {
@@ -1541,6 +1872,8 @@
 		}, 0 );
 	}
 
+	installSearchModalController();
+
 	if ( 'loading' === document.readyState ) {
 		initializeMapLists();
 		document.addEventListener( 'DOMContentLoaded', function() {
@@ -1583,7 +1916,7 @@
 			return;
 		}
 
-		const requestVars = appendHomepageSearchContext( collectFormRequestVars( form ), $search );
+		const requestVars = appendHomepageSearchContext( collectHomepageSearchRequestVars( $search, form ), $search );
 		requestVars.paged = 1;
 
 		requestLoopRender( $loop, {
@@ -1738,26 +2071,6 @@
 		}
 
 		activateHomepageSearchDirectory( this );
-	} );
-
-	$( document ).on( 'click', `${ LOOP_SELECTOR } .directorist-type-nav__link`, function( event ) {
-		event.preventDefault();
-
-		const $link = $( this );
-		const $loop = getLoopRoot( this );
-		const activeDirectoryId = toInt( $link.attr( 'data-listing_type_id' ), 0 );
-		const directorySlug = String( $link.attr( 'data-listing_type' ) || '' );
-		const directoryType = directorySlug || extractUrlQueryValue( $link.attr( 'href' ), 'directory_type' );
-
-		resetLoopFormsForDirectoryChange( $loop, directoryType || 'all' );
-
-		requestLoopRender( $loop, {
-			activeDirectoryId,
-			requestVars: {
-				directory_type: directoryType || 'all',
-				paged: 1,
-			},
-		} );
 	} );
 
 	$( document ).on( 'click', `${ LOOP_SELECTOR } .directorist-viewas__item`, function( event ) {
@@ -1989,18 +2302,20 @@
 		}
 	}, true );
 
-	window.addEventListener( 'directorist-instant-search-reloaded', function() {
-		closeAllFloatingFilters();
-		initializeMapLists();
-		initializeMapPreviews();
-		scheduleInfiniteScrollCheck();
-	} );
+		window.addEventListener( 'directorist-instant-search-reloaded', function() {
+			closeAllFloatingFilters();
+			initializeMapLists();
+			initializeMapPreviews();
+			initializeFavoriteFallback();
+			scheduleInfiniteScrollCheck();
+		} );
 
 	window.addEventListener( 'directorist-reload-listings-map-archive', function() {
 		initializeMapLists();
 		initializeMapPreviews();
 	} );
 
-	initializeMapPreviews();
-	window.setTimeout( scheduleInfiniteScrollCheck, 0 );
+		initializeMapPreviews();
+		initializeFavoriteFallback();
+		window.setTimeout( scheduleInfiniteScrollCheck, 0 );
 } )( jQuery, window, document );

@@ -6,7 +6,12 @@
 	const LISTINGS_SEARCH_WIDGET = 'directorist_listings_search';
 	const SEARCH_WIDGETS = [ LISTINGS_SEARCH_WIDGET, HOME_SEARCH_WIDGET ];
 	const SEARCH_DIRECTORY_TYPES_WIDGET = 'directorist_search_directory_types';
+	const SEARCH_MORE_FILTERS_BUTTON_WIDGET = 'directorist_search_more_filters_button';
 	const SEARCH_SUBMIT_BUTTON_WIDGET = 'directorist_search_submit_button';
+	const SEARCH_ACTION_WIDGETS = [
+		SEARCH_MORE_FILTERS_BUTTON_WIDGET,
+		SEARCH_SUBMIT_BUTTON_WIDGET,
+	];
 	const LOOP_WIDGETS = [ LOOP_WIDGET, HOME_SEARCH_LOOP_WIDGET ];
 	const CARD_TEMPLATE_WIDGET = 'directorist_listing_card_template';
 	const PRICING_PLANS_WIDGET = 'directorist_pricing_plans';
@@ -77,6 +82,10 @@
 			disallowAncestor: [ CARD_TEMPLATE_WIDGET, LISTINGS_SEARCH_WIDGET, HOME_SEARCH_WIDGET ],
 		},
 		[ SEARCH_SUBMIT_BUTTON_WIDGET ]: {
+			ancestor: SEARCH_WIDGETS,
+			disallowAncestor: CARD_TEMPLATE_WIDGET,
+		},
+		[ SEARCH_MORE_FILTERS_BUTTON_WIDGET ]: {
 			ancestor: SEARCH_WIDGETS,
 			disallowAncestor: CARD_TEMPLATE_WIDGET,
 		},
@@ -901,7 +910,82 @@
 			if ( Array.isArray( directoryTypeIds ) && directoryTypeIds.length ) {
 				return toPositiveInt( directoryTypeIds[ 0 ] );
 			}
+
+			const scopedDirectoryId = getActiveSearchScopedDirectoryId( settings );
+
+			if ( scopedDirectoryId > 0 ) {
+				return scopedDirectoryId;
+			}
 		}
+		return 0;
+	}
+
+	function parseSearchTemplateScopes( value ) {
+		if ( value && 'object' === typeof value && ! Array.isArray( value ) ) {
+			return value;
+		}
+
+		if ( 'string' !== typeof value || ! value.trim() ) {
+			return {};
+		}
+
+		try {
+			const parsed = JSON.parse( value );
+
+			return parsed && 'object' === typeof parsed && ! Array.isArray( parsed ) ? parsed : {};
+		} catch ( error ) {
+			return {};
+		}
+	}
+
+	function getDirectoryIdFromSearchTemplateKey( key ) {
+		const match = String( key || '' ).match( /^dir-(\d+)$/ );
+
+		return match ? toPositiveInt( match[ 1 ] ) : 0;
+	}
+
+	function getActiveSearchScopedDirectoryId( settings ) {
+		if ( ! settings || 'function' !== typeof settings.get ) {
+			return 0;
+		}
+
+		const activeKey = String( settings.get( 'active_search_template_key' ) || '' );
+		const scopes = parseSearchTemplateScopes( settings.get( 'scoped_search_templates' ) || '{}' );
+		const activeScope = activeKey && scopes[ activeKey ] && 'object' === typeof scopes[ activeKey ]
+			? scopes[ activeKey ]
+			: null;
+		const activeScopeDirectoryId = activeScope
+			? toPositiveInt( activeScope.directory_type_id )
+			: 0;
+
+		if ( activeScopeDirectoryId > 0 ) {
+			return activeScopeDirectoryId;
+		}
+
+		const keyDirectoryId = getDirectoryIdFromSearchTemplateKey( activeKey );
+
+		if ( keyDirectoryId > 0 ) {
+			return keyDirectoryId;
+		}
+
+		const firstScopeKey = Object.keys( scopes ).find( ( scopeKey ) => {
+			const scope = scopes[ scopeKey ];
+			const directoryId = scope && 'object' === typeof scope
+				? toPositiveInt( scope.directory_type_id )
+				: getDirectoryIdFromSearchTemplateKey( scopeKey );
+
+			return directoryId > 0;
+		} );
+
+		if ( firstScopeKey ) {
+			const scope = scopes[ firstScopeKey ];
+			const directoryId = scope && 'object' === typeof scope
+				? toPositiveInt( scope.directory_type_id )
+				: 0;
+
+			return directoryId > 0 ? directoryId : getDirectoryIdFromSearchTemplateKey( firstScopeKey );
+		}
+
 		return 0;
 	}
 
@@ -1024,7 +1108,7 @@
 
 		if (
 			isSearchCompositionContext( selectedContainer ) &&
-			SEARCH_SUBMIT_BUTTON_WIDGET !== widgetType
+			! SEARCH_ACTION_WIDGETS.includes( widgetType )
 		) {
 			return false;
 		}

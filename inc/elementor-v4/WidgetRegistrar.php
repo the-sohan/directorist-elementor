@@ -77,6 +77,7 @@ use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTitleWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTrialNoteWidget;
 use DirectoristElementor\ElementorV4\Widgets\Pricing\PricingPlanTypeBadgeWidget;
 use DirectoristElementor\ElementorV4\Widgets\Search\SearchDirectoryTypesWidget;
+use DirectoristElementor\ElementorV4\Widgets\Search\SearchMoreFiltersButtonWidget;
 use DirectoristElementor\ElementorV4\Widgets\Search\SearchSubmitButtonWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingAuthorInfoWidget;
 use DirectoristElementor\ElementorV4\Widgets\Single\SingleListingBackWidget;
@@ -154,6 +155,7 @@ class WidgetRegistrar {
 			new AllCategoriesWidget(),
 			new AllLocationsWidget(),
 			new SearchDirectoryTypesWidget(),
+			new SearchMoreFiltersButtonWidget(),
 			new SearchSubmitButtonWidget(),
 			new ListingsHeaderWidget(),
 			new ListingsFiltersWidget(),

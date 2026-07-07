@@ -14,9 +14,9 @@ use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
+use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use DirectoristElementor\ElementorV4\Render\MapCardTemplateContext;
 use Elementor\Controls_Manager;
-use Elementor\Group_Control_Background;
 use Elementor\Group_Control_Border;
 use Elementor\Group_Control_Box_Shadow;
 use Elementor\Includes\Elements\Container;
@@ -171,7 +171,7 @@ class ListingCardTemplateElement extends Container {
 		$this->end_controls_section();
 
 		$this->register_card_wrapper_style_controls();
-		parent::register_controls();
+		$this->register_directorist_advanced_controls();
 	}
 
 	/**
@@ -188,11 +188,102 @@ class ListingCardTemplateElement extends Container {
 			]
 		);
 
-		$this->add_group_control(
-			Group_Control_Background::get_type(),
+		$this->add_control(
+			'template_container_background_background',
 			[
-				'name'     => 'template_container_background',
-				'types'    => [ 'classic', 'gradient' ],
+				'label'   => __( 'Background Type', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => '',
+				'options' => [
+					''         => __( 'Default', 'directorist-elementor' ),
+					'classic'  => __( 'Classic', 'directorist-elementor' ),
+					'gradient' => __( 'Gradient', 'directorist-elementor' ),
+				],
+			]
+		);
+
+		$this->add_control(
+			'template_container_background_color',
+			[
+				'label'     => __( 'Background Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'condition' => [
+					'template_container_background_background' => [ 'classic', 'gradient' ],
+				],
+			]
+		);
+
+		$this->add_control(
+			'template_container_background_color_b',
+			[
+				'label'     => __( 'Second Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'condition' => [
+					'template_container_background_background' => 'gradient',
+				],
+			]
+		);
+
+		$this->add_control(
+			'template_container_background_gradient_type',
+			[
+				'label'     => __( 'Gradient Type', 'directorist-elementor' ),
+				'type'      => Controls_Manager::SELECT,
+				'default'   => 'linear',
+				'options'   => [
+					'linear' => __( 'Linear', 'directorist-elementor' ),
+					'radial' => __( 'Radial', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'template_container_background_background' => 'gradient',
+				],
+			]
+		);
+
+		$this->add_control(
+			'template_container_background_gradient_angle',
+			[
+				'label'      => __( 'Angle', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'deg' ],
+				'default'    => [
+					'unit' => 'deg',
+					'size' => 180,
+				],
+				'range'      => [
+					'deg' => [
+						'min' => 0,
+						'max' => 360,
+					],
+				],
+				'condition'  => [
+					'template_container_background_background' => 'gradient',
+					'template_container_background_gradient_type' => 'linear',
+				],
+			]
+		);
+
+		$this->add_control(
+			'template_container_background_gradient_position',
+			[
+				'label'     => __( 'Position', 'directorist-elementor' ),
+				'type'      => Controls_Manager::SELECT,
+				'default'   => 'center center',
+				'options'   => [
+					'center center' => __( 'Center Center', 'directorist-elementor' ),
+					'center left'   => __( 'Center Left', 'directorist-elementor' ),
+					'center right'  => __( 'Center Right', 'directorist-elementor' ),
+					'top center'    => __( 'Top Center', 'directorist-elementor' ),
+					'top left'      => __( 'Top Left', 'directorist-elementor' ),
+					'top right'     => __( 'Top Right', 'directorist-elementor' ),
+					'bottom center' => __( 'Bottom Center', 'directorist-elementor' ),
+					'bottom left'   => __( 'Bottom Left', 'directorist-elementor' ),
+					'bottom right'  => __( 'Bottom Right', 'directorist-elementor' ),
+				],
+				'condition' => [
+					'template_container_background_background' => 'gradient',
+					'template_container_background_gradient_type' => 'radial',
+				],
 			]
 		);
 
@@ -273,6 +364,84 @@ class ListingCardTemplateElement extends Container {
 				],
 			]
 		);
+
+		$this->end_controls_section();
+	}
+
+	/**
+	 * Register safe wrapper controls without inheriting Container layout/design controls.
+	 *
+	 * @return void
+	 */
+	protected function register_directorist_advanced_controls(): void {
+		$this->start_controls_section(
+			'section_directorist_advanced',
+			[
+				'label' => __( 'Advanced', 'directorist-elementor' ),
+				'tab'   => Controls_Manager::TAB_ADVANCED,
+			]
+		);
+
+		$this->add_control(
+			'_element_id',
+			[
+				'label'          => __( 'CSS ID', 'elementor' ),
+				'type'           => Controls_Manager::TEXT,
+				'default'        => '',
+				'title'          => __( 'Add your custom id WITHOUT the Pound key. e.g: my-id', 'elementor' ),
+				'style_transfer' => false,
+				'classes'        => 'elementor-control-direction-ltr',
+				'dynamic'        => [
+					'active' => true,
+				],
+				'ai'             => [
+					'active' => false,
+				],
+			]
+		);
+
+		$this->add_control(
+			'_css_classes',
+			[
+				'label'        => __( 'CSS Classes', 'elementor' ),
+				'type'         => Controls_Manager::TEXT,
+				'title'        => __( 'Add your custom class WITHOUT the dot. e.g: my-class', 'elementor' ),
+				'classes'      => 'elementor-control-direction-ltr',
+				'prefix_class' => '',
+				'dynamic'      => [
+					'active' => true,
+				],
+				'ai'           => [
+					'active' => false,
+				],
+			]
+		);
+
+		$this->end_controls_section();
+
+		$this->start_controls_section(
+			'_section_responsive',
+			[
+				'label' => __( 'Responsive', 'elementor' ),
+				'tab'   => Controls_Manager::TAB_ADVANCED,
+			]
+		);
+
+		$this->add_control(
+			'responsive_description',
+			[
+				'raw'             => sprintf(
+					/* translators: 1: Link open tag, 2: Link close tag. */
+					__( 'Responsive visibility will take effect only on %1$s preview mode %2$s or live page, and not while editing in Elementor.', 'elementor' ),
+					'<a href="javascript: $e.run( \'panel/close\' )">',
+					'</a>'
+				),
+				'type'            => Controls_Manager::RAW_HTML,
+				'content_classes' => 'elementor-descriptor',
+			]
+		);
+
+		$this->add_hidden_device_controls();
 
 		$this->end_controls_section();
 	}
@@ -411,18 +580,21 @@ class ListingCardTemplateElement extends Container {
 	 * @param string              $view_type View type.
 	 * @return void
 	 */
-	protected function render_single_listing_card( array $children, array $settings, int $directory_type_id, string $view_type ): void {
+	protected function render_single_listing_card( array $children, array $settings, int $directory_type_id, string $view_type, bool $apply_wrapper_style = true ): void {
 		$scope_key  = $this->build_template_key( $directory_type_id, $view_type );
 		$attributes = [
-			'class'               => 'directorist-elementor-card-template__content',
+			'class'               => [
+				'directorist-elementor-card-template__content',
+			],
 			'data-direl-template'  => $scope_key,
 			'data-direl-view'      => $view_type,
 			'data-direl-directory' => (string) $directory_type_id,
 		];
 		$template   = $this->get_scoped_template( $settings, $scope_key );
-		$style      = $this->build_card_wrapper_style( $template['settings'] ?? [] );
+		$style      = $apply_wrapper_style ? $this->build_card_wrapper_style( $template['settings'] ?? [] ) : '';
 
 		if ( '' !== $style ) {
+			$attributes['class'][] = 'directorist-elementor-card-template__content--card-styled';
 			$attributes['style'] = $style;
 		}
 
@@ -462,7 +634,7 @@ class ListingCardTemplateElement extends Container {
 
 		$this->append_css_variable( $styles, '--direl-card-template-border-color', $this->get_design_color_from_keys( $design, $this->get_border_design_keys( 'color' ) ) );
 		$this->append_css_variable( $styles, '--direl-card-template-border-style', $this->get_design_keyword_from_keys( $design, $this->get_border_design_keys( 'border' ), [ 'solid', 'double', 'dotted', 'dashed', 'groove' ] ) );
-		$this->append_css_variable( $styles, '--direl-card-template-overflow', $this->get_design_keyword_from_keys( $design, [ 'template_container_overflow', 'overflow', '_overflow' ], [ 'visible', 'hidden', 'clip' ] ) );
+		$this->append_css_variable( $styles, '--direl-card-template-overflow', $this->get_design_keyword_from_keys( $design, [ 'template_container_overflow' ], [ 'visible', 'hidden', 'clip' ] ) );
 		$this->append_css_variable( $styles, '--direl-card-template-box-shadow', $this->build_design_box_shadow( $design ) );
 
 		foreach ( [ 'desktop' => '', 'tablet' => '_tablet', 'mobile' => '_mobile' ] as $device => $suffix ) {
@@ -474,22 +646,17 @@ class ListingCardTemplateElement extends Container {
 			$this->append_css_variable(
 				$styles,
 				'--direl-card-template-padding' . ( 'desktop' === $device ? '' : '-' . $device ),
-				$this->build_design_dimensions( $this->get_responsive_design_value_from_keys( $design, [ 'template_container_padding', 'padding', '_padding' ], $suffix ) )
-			);
-			$this->append_css_variable(
-				$styles,
-				'--direl-card-template-margin' . ( 'desktop' === $device ? '' : '-' . $device ),
-				$this->build_design_dimensions( $this->get_responsive_design_value_from_keys( $design, [ 'margin', '_margin' ], $suffix ) )
+				$this->build_design_dimensions( $this->get_responsive_design_value_from_keys( $design, [ 'template_container_padding' ], $suffix ) )
 			);
 			$this->append_css_variable(
 				$styles,
 				'--direl-card-template-radius' . ( 'desktop' === $device ? '' : '-' . $device ),
-				$this->build_design_dimensions( $this->get_responsive_design_value_from_keys( $design, [ 'template_container_border_radius', 'border_radius', '_border_radius' ], $suffix ) )
+				$this->build_design_dimensions( $this->get_responsive_design_value_from_keys( $design, [ 'template_container_border_radius' ], $suffix ) )
 			);
 			$this->append_css_variable(
 				$styles,
 				'--direl-card-template-min-height' . ( 'desktop' === $device ? '' : '-' . $device ),
-				$this->build_design_size( $this->get_responsive_design_value_from_keys( $design, [ 'template_container_min_height', 'min_height', '_min_height' ], $suffix ) )
+				$this->build_design_size( $this->get_responsive_design_value_from_keys( $design, [ 'template_container_min_height' ], $suffix ) )
 			);
 			$this->append_css_variable(
 				$styles,
@@ -499,6 +666,41 @@ class ListingCardTemplateElement extends Container {
 		}
 
 		return implode( '', $styles );
+	}
+
+	/**
+	 * Build card wrapper style variables for a directory/view scope.
+	 *
+	 * @param array<string,mixed> $settings Widget settings.
+	 * @param int                 $directory_type_id Directory type id.
+	 * @param string              $view_type View type.
+	 * @return string
+	 */
+	protected function build_card_wrapper_style_for_scope( array $settings, int $directory_type_id, string $view_type ): string {
+		$scope_key = $this->build_template_key( $directory_type_id, $view_type );
+		$template  = $this->get_scoped_template( $settings, $scope_key );
+
+		return $this->build_card_wrapper_style( $template['settings'] ?? [] );
+	}
+
+	/**
+	 * Build card wrapper style variables for a listing map popup.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $view_type View type.
+	 * @return string
+	 */
+	public function build_card_wrapper_style_for_listing( int $listing_id, string $view_type = 'map' ): string {
+		$listing_id = absint( $listing_id );
+
+		if ( $listing_id <= 0 ) {
+			return '';
+		}
+
+		$settings          = $this->get_settings_for_display();
+		$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
+
+		return $this->build_card_wrapper_style_for_scope( $settings, $directory_type_id, $view_type );
 	}
 
 	/**
@@ -672,8 +874,6 @@ class ListingCardTemplateElement extends Container {
 	protected function get_background_design_keys( string $property ): array {
 		return [
 			'template_container_background_' . $property,
-			'background_' . $property,
-			'_background_' . $property,
 		];
 	}
 
@@ -686,8 +886,6 @@ class ListingCardTemplateElement extends Container {
 	protected function get_border_design_keys( string $property ): array {
 		return [
 			'template_container_border_' . $property,
-			'border_' . $property,
-			'_border_' . $property,
 		];
 	}
 
@@ -700,8 +898,6 @@ class ListingCardTemplateElement extends Container {
 	protected function get_box_shadow_design_keys( string $property ): array {
 		return [
 			'template_container_box_shadow_box_shadow_' . $property,
-			'box_shadow_box_shadow_' . $property,
-			'_box_shadow_box_shadow_' . $property,
 		];
 	}
 
@@ -760,42 +956,7 @@ class ListingCardTemplateElement extends Container {
 			return $this->build_design_gradient_background( $design, $suffix );
 		}
 
-		$color = $this->get_design_color_from_keys( $design, $this->get_background_design_keys( 'color' ) );
-		$image = $this->get_design_image_url( $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'image' ), $suffix ) );
-
-		if ( '' === $image ) {
-			return $color;
-		}
-
-		$position   = $this->get_design_background_position( $design, $suffix );
-		$size       = $this->get_design_background_size( $design, $suffix );
-		$repeat     = $this->get_design_keyword_for_value( $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'repeat' ), $suffix ), [ 'repeat', 'repeat-x', 'repeat-y', 'no-repeat' ] );
-		$attachment = $this->get_design_keyword_from_keys( $design, $this->get_background_design_keys( 'attachment' ), [ 'scroll', 'fixed' ] );
-		$parts      = [];
-
-		if ( '' !== $color ) {
-			$parts[] = $color;
-		}
-
-		$parts[] = 'url("' . esc_url_raw( $image ) . '")';
-
-		if ( '' !== $position ) {
-			$parts[] = $position;
-		}
-
-		if ( '' !== $size ) {
-			$parts[] = '/ ' . $size;
-		}
-
-		if ( '' !== $repeat ) {
-			$parts[] = $repeat;
-		}
-
-		if ( '' !== $attachment ) {
-			$parts[] = $attachment;
-		}
-
-		return implode( ' ', $parts );
+		return 'classic' === $type ? $this->get_design_color_from_keys( $design, $this->get_background_design_keys( 'color' ) ) : '';
 	}
 
 	/**
@@ -812,13 +973,11 @@ class ListingCardTemplateElement extends Container {
 			return '' !== $color_a ? $color_a : $color_b;
 		}
 
-		$color_stop   = $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'color_stop' ), $suffix );
-		$color_b_stop = $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'color_b_stop' ), $suffix );
-		$stop_a       = $this->sanitize_design_number( is_array( $color_stop ) ? ( $color_stop['size'] ?? 0 ) : ( $color_stop ?: 0 ) );
-		$stop_b       = $this->sanitize_design_number( is_array( $color_b_stop ) ? ( $color_b_stop['size'] ?? 100 ) : ( $color_b_stop ?: 100 ) );
+		$stop_a       = '0';
+		$stop_b       = '100';
 
 		if ( 'radial' === $this->get_design_keyword_from_keys( $design, $this->get_background_design_keys( 'gradient_type' ), [ 'linear', 'radial' ] ) ) {
-			$position = $this->normalize_design_position( (string) $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'gradient_position' ), $suffix ) );
+			$position = $this->normalize_design_position( (string) $this->get_design_value_from_keys( $design, $this->get_background_design_keys( 'gradient_position' ) ) );
 
 			return sprintf(
 				'radial-gradient(at %s, %s %s%%, %s %s%%)',
@@ -830,7 +989,7 @@ class ListingCardTemplateElement extends Container {
 			);
 		}
 
-		$angle_value = $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'gradient_angle' ), $suffix );
+		$angle_value = $this->get_design_value_from_keys( $design, $this->get_background_design_keys( 'gradient_angle' ) );
 		$angle       = $this->sanitize_design_number( is_array( $angle_value ) ? ( $angle_value['size'] ?? 180 ) : ( $angle_value ?: 180 ) );
 
 		return sprintf(
@@ -841,45 +1000,6 @@ class ListingCardTemplateElement extends Container {
 			$color_b,
 			$stop_b
 		);
-	}
-
-	/**
-	 * Get a background image URL from Elementor media data.
-	 *
-	 * @param mixed $value Media value.
-	 * @return string
-	 */
-	protected function get_design_image_url( $value ): string {
-		if ( is_array( $value ) && ! empty( $value['url'] ) ) {
-			return esc_url_raw( (string) $value['url'] );
-		}
-
-		return '';
-	}
-
-	/**
-	 * Get a CSS background position.
-	 *
-	 * @param array<string,mixed> $design Design data.
-	 * @return string
-	 */
-	protected function get_design_background_position( array $design, string $suffix = '' ): string {
-		$position = (string) $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'position' ), $suffix );
-
-		if ( 'initial' !== $position ) {
-			return $this->normalize_design_position( $position );
-		}
-
-		$x = $this->build_design_slider_size(
-			$this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'xpos' ), $suffix ),
-			[ 'px', 'em', 'rem', '%', 'vw' ]
-		);
-		$y = $this->build_design_slider_size(
-			$this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'ypos' ), $suffix ),
-			[ 'px', 'em', 'rem', '%', 'vh' ]
-		);
-
-		return '' !== $x && '' !== $y ? $x . ' ' . $y : '';
 	}
 
 	/**
@@ -903,31 +1023,6 @@ class ListingCardTemplateElement extends Container {
 		];
 
 		return in_array( $value, $allowed, true ) ? $value : '';
-	}
-
-	/**
-	 * Get a CSS background size.
-	 *
-	 * @param array<string,mixed> $design Design data.
-	 * @return string
-	 */
-	protected function get_design_background_size( array $design, string $suffix = '' ): string {
-		$value = sanitize_key( (string) $this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'size' ), $suffix ) );
-
-		if ( in_array( $value, [ 'auto', 'cover', 'contain' ], true ) ) {
-			return $value;
-		}
-
-		if ( 'initial' !== $value ) {
-			return '';
-		}
-
-		$width = $this->build_design_slider_size(
-			$this->get_responsive_design_value_from_keys( $design, $this->get_background_design_keys( 'bg_width' ), $suffix ),
-			[ 'px', 'em', 'rem', '%', 'vw' ]
-		);
-
-		return '' !== $width ? $width . ' auto' : '';
 	}
 
 	/**
@@ -959,23 +1054,6 @@ class ListingCardTemplateElement extends Container {
 		$value = sanitize_key( (string) $value );
 
 		return in_array( $value, $allowed, true ) ? $value : '';
-	}
-
-	/**
-	 * Build a CSS size from an Elementor slider value.
-	 *
-	 * @param mixed             $value Slider value.
-	 * @param array<int,string> $allowed_units Allowed units.
-	 * @return string
-	 */
-	protected function build_design_slider_size( $value, array $allowed_units ): string {
-		if ( ! is_array( $value ) || ! isset( $value['size'] ) || '' === (string) $value['size'] ) {
-			return '';
-		}
-
-		$unit = $this->sanitize_design_unit( (string) ( $value['unit'] ?? 'px' ), $allowed_units );
-
-		return '' !== $unit ? $this->sanitize_design_number( $value['size'] ) . $unit : '';
 	}
 
 	/**
@@ -1115,7 +1193,7 @@ class ListingCardTemplateElement extends Container {
 		ob_start();
 
 		try {
-			$this->render_single_listing_card( $children, $settings, $directory_type_id, 'map' );
+			$this->render_single_listing_card( $children, $settings, $directory_type_id, 'map', false );
 		} finally {
 			RenderContext::get_instance()->pop_listing_context();
 		}
@@ -1392,6 +1470,10 @@ class ListingCardTemplateElement extends Container {
 		$map_first     = in_array( $position, [ 'left', 'top' ], true );
 		$map_height    = max( 220, absint( $map_settings['map_height'] ?? 520 ) );
 		$map_width     = max( 25, min( 70, absint( $map_settings['map_width'] ?? 42 ) ) );
+		$gap_values    = is_array( $loop_context['gap_values'] ?? null )
+			? (array) $loop_context['gap_values']
+			: LoopRenderService::get_instance()->resolve_loop_gap_values( [] );
+		$gap_style     = LoopRenderService::get_instance()->build_loop_gap_style_variables( $gap_values );
 		$wrapper_attrs = [
 			'class'                  => [
 				'directorist-elementor-map-list',
@@ -1401,7 +1483,7 @@ class ListingCardTemplateElement extends Container {
 			],
 			'data-directorist-elementor-map-list' => '1',
 			'data-map-list-position' => $position,
-			'style'                  => '--direl-map-list-map-height:' . $map_height . 'px;--direl-map-list-map-width:' . $map_width . '%;',
+			'style'                  => $gap_style . '--direl-map-list-map-height:' . $map_height . 'px;--direl-map-list-map-width:' . $map_width . '%;',
 			'data-fit-on-load'       => ! empty( $map_settings['fit_on_load'] ) ? '1' : '0',
 			'data-hover-focus'       => ! empty( $map_settings['hover_focus'] ) ? '1' : '0',
 			'data-hover-zoom'        => (string) max( 1, min( 22, absint( $map_settings['hover_zoom'] ?? 14 ) ) ),
@@ -1488,11 +1570,24 @@ class ListingCardTemplateElement extends Container {
 		$delay           = max( 100, absint( $slider_settings['autoplay_delay'] ?? 3000 ) );
 		$speed           = max( 100, absint( $slider_settings['transition_speed'] ?? 500 ) );
 		$should_loop     = count( $listing_ids ) > $desktop;
+		$gap_values      = is_array( $loop_context['gap_values'] ?? null )
+			? (array) $loop_context['gap_values']
+			: LoopRenderService::get_instance()->resolve_loop_gap_values( [] );
+		$slider_gaps     = is_array( $gap_values['slider_card_gap'] ?? null )
+			? (array) $gap_values['slider_card_gap']
+			: [
+				'desktop' => '30px',
+				'tablet'  => '20px',
+				'mobile'  => '10px',
+			];
+		$gap_desktop     = LoopRenderService::get_instance()->loop_gap_css_value_to_swiper_px( (string) ( $slider_gaps['desktop'] ?? '30px' ), 30 );
+		$gap_tablet      = LoopRenderService::get_instance()->loop_gap_css_value_to_swiper_px( (string) ( $slider_gaps['tablet'] ?? '20px' ), 20 );
+		$gap_mobile      = LoopRenderService::get_instance()->loop_gap_css_value_to_swiper_px( (string) ( $slider_gaps['mobile'] ?? '10px' ), 10 );
 		$breakpoints     = wp_json_encode(
 			[
-				0    => [ 'slidesPerView' => $mobile, 'spaceBetween' => 10 ],
-				768  => [ 'slidesPerView' => $tablet, 'spaceBetween' => 20 ],
-				1200 => [ 'slidesPerView' => $desktop, 'spaceBetween' => 30 ],
+				0    => [ 'slidesPerView' => $mobile, 'spaceBetween' => $gap_mobile ],
+				768  => [ 'slidesPerView' => $tablet, 'spaceBetween' => $gap_tablet ],
+				1200 => [ 'slidesPerView' => $desktop, 'spaceBetween' => $gap_desktop ],
 			]
 		);
 		$slider_attrs    = [
@@ -1502,7 +1597,7 @@ class ListingCardTemplateElement extends Container {
 				'directorist-elementor-listings-loop-slider--' . sanitize_html_class( $active_view ),
 			],
 			'data-sw-items'          => (string) $desktop,
-			'data-sw-margin'         => '30',
+			'data-sw-margin'         => (string) $gap_desktop,
 			'data-sw-loop'           => $should_loop ? 'true' : 'false',
 			'data-sw-perslide'       => '1',
 			'data-sw-speed'          => (string) $speed,
@@ -1563,18 +1658,32 @@ class ListingCardTemplateElement extends Container {
 			}
 
 			$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( $listing_id );
+			$card_style        = $this->build_card_wrapper_style_for_scope( $settings, $directory_type_id, $active_view );
 
 			RenderContext::get_instance()->push_listing_context( $listing_id, $index, $directory_type_id );
 
 			try {
-				if ( $as_slides ) {
-					echo '<div class="swiper-slide">';
-					echo '<article class="directorist-elementor-loop__item directorist-elementor-loop__item--slider" data-directorist-listing-id="' . esc_attr( (string) $listing_id ) . '">';
-				} else {
-					echo '<article class="directorist-elementor-loop__item" data-directorist-listing-id="' . esc_attr( (string) $listing_id ) . '">';
+				$article_attrs = [
+					'class'                    => [
+						'directorist-elementor-loop__item',
+						$as_slides ? 'directorist-elementor-loop__item--slider' : '',
+						'' !== $card_style ? 'directorist-elementor-loop__item--card-styled' : '',
+					],
+					'data-directorist-listing-id' => (string) $listing_id,
+				];
+
+				if ( '' !== $card_style ) {
+					$article_attrs['style'] = $card_style;
 				}
 
-				$this->render_single_listing_card( [], $settings, $directory_type_id, $active_view );
+				if ( $as_slides ) {
+					echo '<div class="swiper-slide">';
+					echo '<article ' . $this->format_html_attributes( $article_attrs ) . '>';
+				} else {
+					echo '<article ' . $this->format_html_attributes( $article_attrs ) . '>';
+				}
+
+				$this->render_single_listing_card( [], $settings, $directory_type_id, $active_view, false );
 				echo '</article>';
 
 				if ( $as_slides ) {

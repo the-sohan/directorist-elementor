@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4\Widgets\Loop;
 
+use Directorist\Directorist_Listing_Search_Form;
 use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
@@ -69,12 +70,6 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 
 		parent::register_widget_controls();
 
-		foreach ( [ 'section_search_style_nav_wrap', 'section_search_style_nav' ] as $control_id ) {
-			if ( method_exists( $this, 'remove_control' ) ) {
-				$this->remove_control( $control_id );
-			}
-		}
-
 		$this->register_standalone_directory_types_style_controls();
 	}
 
@@ -109,6 +104,11 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 				esc_html__( 'Search', 'directorist-elementor' )
 			)
 		);
+
+		if ( ! $this->should_show_directory_types_style_controls() ) {
+			return;
+		}
+
 		Controls_Manager::add_tab(
 			self::TAB_DIRECTORY_TYPES_STYLE,
 			sprintf(
@@ -147,6 +147,10 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 	 * @return void
 	 */
 	protected function register_standalone_directory_types_style_controls(): void {
+		if ( ! $this->should_show_directory_types_style_controls() ) {
+			return;
+		}
+
 		$wrapper_selector = '{{WRAPPER}} .directorist-elementor-homepage-search .directorist-elementor-homepage-search__directory-types';
 		$nav_selector     = $wrapper_selector . ' .directorist-type-nav, ' . $wrapper_selector . ' .directorist-type-nav ul';
 		$link_selector    = $wrapper_selector . ' .directorist-type-nav__link';
@@ -658,6 +662,33 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 	}
 
 	/**
+	 * Homepage Search should use the core search-form model so Directorist's
+	 * home-search advanced-filter settings and labels are respected.
+	 *
+	 * @param object $controller Loop controller.
+	 * @return Directorist_Listing_Search_Form|null
+	 */
+	protected function create_search_form( object $controller ): ?Directorist_Listing_Search_Form {
+		if ( ! class_exists( Directorist_Listing_Search_Form::class ) ) {
+			return null;
+		}
+
+		$search_field_atts = array_filter(
+			(array) ( $controller->atts ?? [] ),
+			static function( $key ): bool {
+				return 0 === strpos( (string) $key, 'filter_' );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
+
+		return new Directorist_Listing_Search_Form(
+			'search_form',
+			$this->get_controller_directory_type_id( $controller ),
+			$search_field_atts
+		);
+	}
+
+	/**
 	 * Get directory settings for this render.
 	 *
 	 * @return array{directory_type_ids:array<int,int>,default_directory_type_id:int,contract_status:string}
@@ -747,6 +778,7 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 		}
 	}
 
+
 	/**
 	 * Standalone Homepage Search can render template-owned Directory Types even
 	 * before search fields are composed.
@@ -769,11 +801,12 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 	/**
 	 * Standalone Homepage Search mirrors the result template composition.
 	 *
+	 * @param int $directory_type_id Directory type id.
 	 * @return array<int,array<string,mixed>>
 	 */
-	protected function get_render_child_raw_elements(): array {
+	protected function get_render_child_raw_elements_for_directory( int $directory_type_id ): array {
 		if ( $this->is_homepage_search_loop_context() ) {
-			return parent::get_render_child_raw_elements();
+			return parent::get_render_child_raw_elements_for_directory( $directory_type_id );
 		}
 
 		$contract = DirectoristBridge::get_instance()->resolve_home_search_contract();
@@ -781,13 +814,13 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 		$elements = is_array( $contract['search_elements'] ?? null ) ? (array) $contract['search_elements'] : [];
 
 		if ( empty( $settings ) && empty( $elements ) ) {
-			return parent::get_render_child_raw_elements();
+			return parent::get_render_child_raw_elements_for_directory( $directory_type_id );
 		}
 
 		return $this->resolve_search_children_from_payload(
 			$settings,
 			$elements,
-			$this->get_active_search_directory_type_id()
+			$directory_type_id > 0 ? $directory_type_id : $this->get_active_search_directory_type_id()
 		);
 	}
 
@@ -805,6 +838,50 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 		);
 
 		return 'homepage-search-loop' === $loop_source;
+	}
+
+	/**
+	 * Determine whether standalone Directory Types design controls are useful.
+	 *
+	 * @return bool
+	 */
+	protected function should_show_directory_types_style_controls(): bool {
+		$contract      = DirectoristBridge::get_instance()->resolve_home_search_contract();
+		$directory_ids = $this->get_home_search_contract_directory_ids( $contract );
+
+		if ( empty( $directory_ids ) ) {
+			$directory_ids = array_values(
+				array_filter(
+					array_map(
+						'absint',
+						array_keys( DirectoristBridge::get_instance()->get_directory_options() )
+					)
+				)
+			);
+		}
+
+		return count( array_unique( $directory_ids ) ) > 1;
+	}
+
+	/**
+	 * Resolve directory IDs from the homepage-search contract.
+	 *
+	 * @param array<string,mixed> $contract Homepage search contract.
+	 * @return array<int,int>
+	 */
+	protected function get_home_search_contract_directory_ids( array $contract ): array {
+		$directory_ids = $this->normalize_directory_ids( $contract['directory_type_ids'] ?? [] );
+
+		if ( ! empty( $directory_ids ) ) {
+			return $directory_ids;
+		}
+
+		return $this->normalize_directory_ids(
+			[
+				$contract['default_directory_type_id'] ?? 0,
+				$contract['directory_type_id'] ?? 0,
+			]
+		);
 	}
 
 	/**

@@ -383,10 +383,7 @@ class PricingPlanRenderService {
 					return '';
 				}
 
-				return sprintf(
-					'<span class="atbd_popular_badge directorist-elementor-pricing-plan-badge directorist-elementor-pricing-plan-recommended-badge">%s</span>',
-					esc_html( (string) ( $settings['label'] ?? __( 'Recommended', 'directorist-elementor' ) ) )
-				);
+				return $this->render_recommended_badge( $settings );
 
 			case 'active-badge':
 				if ( empty( $data['is_active'] ) ) {
@@ -406,6 +403,82 @@ class PricingPlanRenderService {
 		}
 
 		return '';
+	}
+
+	/**
+	 * Render recommended badge.
+	 *
+	 * @param array<string,mixed> $settings Field settings.
+	 * @return string
+	 */
+	protected function render_recommended_badge( array $settings ): string {
+		$label         = '' !== trim( (string) ( $settings['label'] ?? '' ) )
+			? (string) $settings['label']
+			: __( 'Recommended', 'directorist-elementor' );
+		$show_icon     = 'yes' === (string) ( $settings['show_icon'] ?? '' );
+		$icon_only     = $show_icon && 'yes' === (string) ( $settings['icon_only'] ?? '' );
+		$show_label    = ! $icon_only && 'yes' === (string) ( $settings['show_label'] ?? 'yes' );
+		$icon_position = 'after' === (string) ( $settings['icon_position'] ?? 'before' ) ? 'after' : 'before';
+		$icon_markup   = $show_icon ? $this->render_elementor_icon( $settings['icon'] ?? [] ) : '';
+
+		if ( '' === $icon_markup ) {
+			$icon_only = false;
+		}
+
+		if ( ! $show_label && '' === $icon_markup ) {
+			$show_label = true;
+		}
+
+		$parts = [];
+
+		if ( $show_label ) {
+			$parts[] = sprintf(
+				'<span class="directorist-elementor-pricing-plan-recommended-badge__label">%s</span>',
+				esc_html( $label )
+			);
+		}
+
+		if ( '' !== $icon_markup ) {
+			if ( 'after' === $icon_position && ! $icon_only ) {
+				$parts[] = $icon_markup;
+			} else {
+				array_unshift( $parts, $icon_markup );
+			}
+		}
+
+		return sprintf(
+			'<span class="%1$s">%2$s</span>',
+			esc_attr(
+				trim(
+					'directorist-elementor-pricing-plan-badge directorist-elementor-pricing-plan-recommended-badge ' .
+					'directorist-elementor-pricing-plan-recommended-badge--icon-' . $icon_position . ' ' .
+					( $icon_only ? 'directorist-elementor-pricing-plan-recommended-badge--icon-only' : '' )
+				)
+			),
+			implode( '', $parts )
+		);
+	}
+
+	/**
+	 * Render Elementor icon control markup.
+	 *
+	 * @param mixed $icon Icon setting.
+	 * @return string
+	 */
+	protected function render_elementor_icon( $icon ): string {
+		if ( ! is_array( $icon ) || empty( $icon['value'] ) || ! class_exists( '\Elementor\Icons_Manager' ) ) {
+			return '';
+		}
+
+		ob_start();
+		echo '<span class="directorist-elementor-pricing-plan-recommended-badge__icon" aria-hidden="true">';
+		\Elementor\Icons_Manager::render_icon( $icon, [ 'aria-hidden' => 'true' ] );
+		echo '</span>';
+		$html = trim( (string) ob_get_clean() );
+
+		return false !== strpos( $html, '<svg' ) || false !== strpos( $html, '<i ' )
+			? $html
+			: '';
 	}
 
 	/**
@@ -905,9 +978,12 @@ class PricingPlanRenderService {
 			'directory_type' => $directory_term->slug,
 		];
 
-		$base_url = get_permalink();
-		if ( ! $base_url && function_exists( 'directorist_permalink' ) ) {
-			$base_url = directorist_permalink()::get_add_listing_page_link();
+		$base_url = '';
+		if ( class_exists( '\ATBDP_Permalink' ) && method_exists( '\ATBDP_Permalink', 'get_add_listing_page_link' ) ) {
+			$base_url = \ATBDP_Permalink::get_add_listing_page_link();
+		}
+		if ( ! $base_url ) {
+			$base_url = get_permalink();
 		}
 		if ( ! $base_url ) {
 			$base_url = home_url( '/' );

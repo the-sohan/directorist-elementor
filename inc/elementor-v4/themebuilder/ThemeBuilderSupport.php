@@ -199,6 +199,10 @@ class ThemeBuilderSupport {
 	public function render_page_based_archive_theme_template( string $template ): string {
 		$bridge = DirectoristBridge::get_instance();
 
+		if ( $bridge->is_home_search_result_request() ) {
+			return $this->render_home_search_result_theme_template( $template );
+		}
+
 		if ( ! $bridge->is_page_based_archive_request() && ! $bridge->is_author_profile_request() && ! $bridge->is_home_search_result_request() ) {
 			return $template;
 		}
@@ -249,6 +253,72 @@ class ThemeBuilderSupport {
 		$page_templates_module->set_print_callback(
 			static function () use ( $locations_manager ) {
 				$locations_manager->do_location( 'archive' );
+			}
+		);
+
+		return $template_path;
+	}
+
+	/**
+	 * Render the dedicated Homepage Search Result document for the canonical
+	 * standalone search route, even when no Theme Builder condition was saved.
+	 *
+	 * @param string $template Resolved template path.
+	 * @return string
+	 */
+	protected function render_home_search_result_theme_template( string $template ): string {
+		if ( ! class_exists( '\\Elementor\\Plugin' ) ) {
+			return $template;
+		}
+
+		$bridge      = DirectoristBridge::get_instance();
+		$contract    = $bridge->resolve_home_search_contract();
+		$template_id = absint( $contract['template_id'] ?? 0 );
+
+		if ( $template_id <= 0 ) {
+			return $template;
+		}
+
+		$elementor = \Elementor\Plugin::instance();
+
+		if ( empty( $elementor->modules_manager ) || ! method_exists( $elementor->modules_manager, 'get_modules' ) ) {
+			return $template;
+		}
+
+		$page_templates_module = $elementor->modules_manager->get_modules( 'page-templates' );
+
+		if ( ! $page_templates_module ) {
+			return $template;
+		}
+
+		$page_template = $page_templates_module::TEMPLATE_HEADER_FOOTER;
+		$document      = ! empty( $elementor->documents ) && method_exists( $elementor->documents, 'get' )
+			? $elementor->documents->get( $template_id )
+			: null;
+
+		if ( $document && method_exists( $document, 'get_settings' ) ) {
+			$document_page_template = $document->get_settings( 'page_template' );
+
+			if ( $document_page_template ) {
+				$page_template = $document_page_template;
+			}
+		}
+
+		$template_path = $page_templates_module->get_template_path( $page_template );
+
+		if ( ! $template_path ) {
+			return $template;
+		}
+
+		$page_templates_module->set_print_callback(
+			static function () use ( $bridge, $contract, $template_id, $elementor ) {
+				$bridge->enqueue_home_search_contract_styles( $contract );
+
+				if ( empty( $elementor->frontend ) || ! method_exists( $elementor->frontend, 'get_builder_content_for_display' ) ) {
+					return;
+				}
+
+				echo $elementor->frontend->get_builder_content_for_display( $template_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Elementor renders saved template content.
 			}
 		);
 

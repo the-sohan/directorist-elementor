@@ -763,7 +763,7 @@ class PricingPlansWidget extends Container {
 		const planKey = 'directorist-pricing-plan-row-' + planIndex;
 
 		view.addRenderAttribute( planKey, {
-			'class': [ 'directorist-elementor-pricing-plans__card', 'directorist-pricing', 'directorist-pricing--1' ],
+			'class': [ 'directorist-elementor-pricing-plans__card' ],
 			'data-plan-id': planId,
 			'data-tab-key': '',
 			'data-duration-key': '',
@@ -867,9 +867,7 @@ class PricingPlansWidget extends Container {
 						const planAttributes = {
 							'class': [
 								'directorist-elementor-pricing-plans__card',
-								'directorist-pricing',
-								'directorist-pricing--1',
-								item.recommended ? 'directorist-pricing-special' : '',
+								item.recommended ? 'directorist-elementor-pricing-plans__card--recommended' : '',
 								tabsEnabled && ! isHidden ? 'is-active' : '',
 							],
 							'data-plan-id': item.planId,
@@ -924,12 +922,10 @@ class PricingPlansWidget extends Container {
 		$is_hidden        = $tabs_enabled && '' !== $default_tab_key && $tab_key !== $default_tab_key;
 		$classes          = [
 			'directorist-elementor-pricing-plans__card',
-			'directorist-pricing',
-			'directorist-pricing--1',
 		];
 
 		if ( ! empty( $data['is_marked_recommended'] ) ) {
-			$classes[] = 'directorist-pricing-special';
+			$classes[] = 'directorist-elementor-pricing-plans__card--recommended';
 		}
 
 		if ( $tabs_enabled && ! $is_hidden ) {

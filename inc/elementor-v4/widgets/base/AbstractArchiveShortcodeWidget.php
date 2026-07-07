@@ -655,13 +655,15 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 		$output = do_shortcode( $shortcode_markup );
 
 		// Post-process directory tab navigation.
-		if ( ! empty( $tab_settings ) ) {
-			$output = $this->process_directory_tabs( $output, $tab_settings );
-		}
+			if ( ! empty( $tab_settings ) ) {
+				$output = $this->process_directory_tabs( $output, $tab_settings );
+			}
 
-		if ( $is_slider ) {
-			$output = $this->convert_to_slider( $output, $slider_settings );
-		}
+			$output = $this->remove_taxonomy_wrapper_row_class( $output );
+
+			if ( $is_slider ) {
+				$output = $this->convert_to_slider( $output, $slider_settings );
+			}
 
 		$wrapper_classes    = [ 'directorist-elementor-taxonomy-widget' ];
 		$wrapper_style      = $this->build_taxonomy_responsive_style( $attributes );
@@ -997,10 +999,12 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 			}
 		}
 
-		foreach ( $track_elements as $track ) {
-			$track_class_name = trim( (string) $track->getAttribute( 'class' ) );
+			foreach ( $track_elements as $track ) {
+				$this->remove_dom_element_css_class( $track, 'directorist-row' );
 
-			$child_nodes = [];
+				$track_class_name = trim( (string) $track->getAttribute( 'class' ) );
+
+				$child_nodes = [];
 			foreach ( $track->childNodes as $child_node ) {
 				$child_nodes[] = $child_node;
 			}
@@ -1132,6 +1136,64 @@ abstract class AbstractArchiveShortcodeWidget extends AbstractDirectoristWidget 
 		}
 
 		return '' !== trim( $updated_content ) ? $updated_content : $content;
+	}
+
+	private function remove_taxonomy_wrapper_row_class( string $content ): string {
+		if ( '' === trim( $content ) || ! class_exists( 'DOMDocument' ) ) {
+			return $content;
+		}
+
+		$previous_libxml_state = libxml_use_internal_errors( true );
+		$document             = new \DOMDocument( '1.0', 'UTF-8' );
+		$wrapper_id           = 'directorist-taxonomy-row-cleanup-' . wp_rand( 1000, 999999 );
+		$load_options         = ( defined( 'LIBXML_HTML_NOIMPLIED' ) ? LIBXML_HTML_NOIMPLIED : 0 )
+			| ( defined( 'LIBXML_HTML_NODEFDTD' ) ? LIBXML_HTML_NODEFDTD : 0 );
+
+		$loaded = $document->loadHTML(
+			sprintf( '<?xml encoding="utf-8" ?><div id="%1$s">%2$s</div>', esc_attr( $wrapper_id ), $content ),
+			$load_options
+		);
+
+		libxml_clear_errors();
+		libxml_use_internal_errors( $previous_libxml_state );
+
+		if ( ! $loaded ) {
+			return $content;
+		}
+
+		$xpath  = new \DOMXPath( $document );
+		$tracks = $xpath->query(
+			'//*[contains(concat(" ", normalize-space(@class), " "), " taxonomy-category-wrapper ") or contains(concat(" ", normalize-space(@class), " "), " taxonomy-location-wrapper ")]'
+		);
+
+		if ( ! ( $tracks instanceof \DOMNodeList ) || 0 === $tracks->length ) {
+			return $content;
+		}
+
+		foreach ( $tracks as $track ) {
+			if ( $track instanceof \DOMElement ) {
+				$this->remove_dom_element_css_class( $track, 'directorist-row' );
+			}
+		}
+
+		$root_wrapper = $document->getElementById( $wrapper_id );
+		if ( ! ( $root_wrapper instanceof \DOMElement ) ) {
+			return $content;
+		}
+
+		$updated_content = '';
+		foreach ( $root_wrapper->childNodes as $child_node ) {
+			$updated_content .= $document->saveHTML( $child_node );
+		}
+
+		return '' !== trim( $updated_content ) ? $updated_content : $content;
+	}
+
+	private function remove_dom_element_css_class( \DOMElement $element, string $class_name ): void {
+		$classes = preg_split( '/\s+/', trim( (string) $element->getAttribute( 'class' ) ) );
+		$classes = is_array( $classes ) ? array_filter( $classes, static fn( $class ): bool => $class_name !== $class ) : [];
+
+		$element->setAttribute( 'class', implode( ' ', $classes ) );
 	}
 
 	/**

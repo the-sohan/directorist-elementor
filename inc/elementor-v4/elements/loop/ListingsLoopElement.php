@@ -464,6 +464,8 @@ class ListingsLoopElement extends Container {
 			]
 		);
 
+		$this->register_loop_gap_controls( true );
+
 		$this->add_responsive_control(
 			'slides_per_view',
 			[
@@ -1001,6 +1003,238 @@ class ListingsLoopElement extends Container {
 		);
 
 		$this->end_controls_section();
+	}
+
+	/**
+	 * Register view-aware card spacing controls.
+	 *
+	 * @param bool $supports_display_modes Whether this loop exposes slider/map-list modes.
+	 * @return void
+	 */
+	protected function register_loop_gap_controls( bool $supports_display_modes = true ): void {
+		$this->add_control(
+			'loop_card_spacing_heading',
+			[
+				'label'     => __( 'Card Spacing', 'directorist-elementor' ),
+				'type'      => Controls_Manager::HEADING,
+				'separator' => 'before',
+			]
+		);
+
+		$this->add_responsive_control(
+			'grid_card_gap',
+			[
+				'label'       => __( 'Grid Card Gap', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SLIDER,
+				'size_units'  => [ 'px', 'em', 'rem' ],
+				'default'     => [
+					'unit' => 'px',
+					'size' => 20,
+				],
+				'range'       => $this->get_loop_gap_control_range(),
+				'render_type' => 'none',
+				'conditions'  => $this->get_loop_view_gap_conditions( 'grid', $supports_display_modes ),
+			]
+		);
+
+		$this->add_responsive_control(
+			'list_card_gap',
+			[
+				'label'       => __( 'List Card Gap', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SLIDER,
+				'size_units'  => [ 'px', 'em', 'rem' ],
+				'default'     => [
+					'unit' => 'px',
+					'size' => 20,
+				],
+				'range'       => $this->get_loop_gap_control_range(),
+				'render_type' => 'none',
+				'conditions'  => $this->get_loop_view_gap_conditions( 'list', $supports_display_modes ),
+			]
+		);
+
+		if ( ! $supports_display_modes ) {
+			return;
+		}
+
+		$this->add_responsive_control(
+			'slider_card_gap',
+			[
+				'label'          => __( 'Slider Card Gap', 'directorist-elementor' ),
+				'type'           => Controls_Manager::SLIDER,
+				'size_units'     => [ 'px' ],
+				'default'        => [
+					'unit' => 'px',
+					'size' => 30,
+				],
+				'tablet_default' => [
+					'unit' => 'px',
+					'size' => 20,
+				],
+				'mobile_default' => [
+					'unit' => 'px',
+					'size' => 10,
+				],
+				'range'          => $this->get_loop_gap_control_range(),
+				'render_type'    => 'none',
+				'conditions'     => [
+					'relation' => 'and',
+					'terms'    => [
+						[
+							'name'     => 'display_mode',
+							'operator' => '===',
+							'value'    => 'slider',
+						],
+						[
+							'relation' => 'or',
+							'terms'    => [
+								[
+									'name'     => 'active_view_type',
+									'operator' => '===',
+									'value'    => 'grid',
+								],
+								[
+									'name'     => 'active_view_type',
+									'operator' => '===',
+									'value'    => 'list',
+								],
+								[
+									'relation' => 'and',
+									'terms'    => [
+										[
+											'name'     => 'active_view_type',
+											'operator' => '===',
+											'value'    => '',
+										],
+										[
+											'name'     => 'view_type',
+											'operator' => '!==',
+											'value'    => 'map',
+										],
+									],
+								],
+							],
+						],
+					],
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'map_list_card_gap',
+			[
+				'label'       => __( 'Map List Card Gap', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SLIDER,
+				'size_units'  => [ 'px', 'em', 'rem' ],
+				'default'     => [
+					'unit' => 'px',
+					'size' => 20,
+				],
+				'range'       => $this->get_loop_gap_control_range(),
+				'render_type' => 'none',
+				'condition'   => [
+					'display_mode' => 'map_list',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'map_list_pane_gap',
+			[
+				'label'       => __( 'List and Map Gap', 'directorist-elementor' ),
+				'type'        => Controls_Manager::SLIDER,
+				'size_units'  => [ 'px', 'em', 'rem' ],
+				'default'     => [
+					'unit' => 'px',
+					'size' => 24,
+				],
+				'range'       => $this->get_loop_gap_control_range(),
+				'render_type' => 'none',
+				'condition'   => [
+					'display_mode' => 'map_list',
+				],
+			]
+		);
+	}
+
+	/**
+	 * Build the shared range map for loop gap sliders.
+	 *
+	 * @return array<string,array<string,int|float>>
+	 */
+	protected function get_loop_gap_control_range(): array {
+		return [
+			'px'  => [
+				'min'  => 0,
+				'max'  => 160,
+				'step' => 1,
+			],
+			'em'  => [
+				'min'  => 0,
+				'max'  => 12,
+				'step' => 0.1,
+			],
+			'rem' => [
+				'min'  => 0,
+				'max'  => 12,
+				'step' => 0.1,
+			],
+		];
+	}
+
+	/**
+	 * Build visibility conditions for grid/list card spacing controls.
+	 *
+	 * @param string $view_type View type.
+	 * @param bool   $supports_display_modes Whether display mode controls exist.
+	 * @return array<string,mixed>
+	 */
+	protected function get_loop_view_gap_conditions( string $view_type, bool $supports_display_modes = true ): array {
+		$terms = [];
+
+		if ( $supports_display_modes ) {
+			$terms[] = [
+				'name'     => 'display_mode',
+				'operator' => '!==',
+				'value'    => 'slider',
+			];
+			$terms[] = [
+				'name'     => 'display_mode',
+				'operator' => '!==',
+				'value'    => 'map_list',
+			];
+		}
+
+		$terms[] = [
+			'relation' => 'or',
+			'terms'    => [
+				[
+					'name'     => 'active_view_type',
+					'operator' => '===',
+					'value'    => $view_type,
+				],
+				[
+					'relation' => 'and',
+					'terms'    => [
+						[
+							'name'     => 'active_view_type',
+							'operator' => '===',
+							'value'    => '',
+						],
+						[
+							'name'     => 'view_type',
+							'operator' => '===',
+							'value'    => $view_type,
+						],
+					],
+				],
+			],
+		];
+
+		return [
+			'relation' => 'and',
+			'terms'    => $terms,
+		];
 	}
 
 	/**

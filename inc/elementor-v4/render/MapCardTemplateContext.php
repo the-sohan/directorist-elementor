@@ -100,6 +100,22 @@ class MapCardTemplateContext {
 	}
 
 	/**
+	 * Build scoped wrapper style variables for the current map card.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return string
+	 */
+	public function get_current_map_card_style( int $listing_id = 0 ): string {
+		$widget = $this->current_widget();
+
+		if ( ! $widget ) {
+			return '';
+		}
+
+		return $widget->build_card_wrapper_style_for_listing( $listing_id, 'map' );
+	}
+
+	/**
 	 * Override Directorist map card templates only while Elementor map rendering is active.
 	 *
 	 * @param string               $file Resolved template file path.

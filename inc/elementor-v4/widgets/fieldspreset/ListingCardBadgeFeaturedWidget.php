@@ -29,9 +29,24 @@ class ListingCardBadgeFeaturedWidget extends AbstractBadgeFieldWidget {
 	}
 
 	protected function register_widget_controls(): void {
+		$this->register_badge_icon_controls(
+			'section_badge_featured_content',
+			__( 'Featured Badge', 'directorist-elementor' ),
+			[
+				'value'   => 'fas fa-star',
+				'library' => 'fa-solid',
+			]
+		);
+
 		$this->register_badge_style_controls(
 			'section_badge_featured_style',
 			__( 'Featured Badge', 'directorist-elementor' ),
+			'.directorist-elementor-listing-card-badge-featured__badge'
+		);
+
+		$this->register_badge_icon_style_controls(
+			'section_badge_featured_icon_style',
+			__( 'Featured Icon', 'directorist-elementor' ),
 			'.directorist-elementor-listing-card-badge-featured__badge'
 		);
 	}
@@ -52,10 +67,17 @@ class ListingCardBadgeFeaturedWidget extends AbstractBadgeFieldWidget {
 			return;
 		}
 
+		$default_icon = [
+			'value'   => 'fas fa-star',
+			'library' => 'fa-solid',
+		];
+		$settings     = $this->get_settings_for_display();
+
 		$this->render_badge_markup(
 			(string) $labels['featured'],
 			'directorist-elementor-listing-card-badge-featured',
-			'directorist-elementor-listing-card-badge-featured__badge'
+			'directorist-elementor-listing-card-badge-featured__badge',
+			$this->get_badge_icon_markup( (array) ( $settings['badge_icon'] ?? [] ), $default_icon )
 		);
 	}
 }

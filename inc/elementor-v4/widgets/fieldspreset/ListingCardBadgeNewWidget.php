@@ -29,9 +29,24 @@ class ListingCardBadgeNewWidget extends AbstractBadgeFieldWidget {
 	}
 
 	protected function register_widget_controls(): void {
+		$this->register_badge_icon_controls(
+			'section_badge_new_content',
+			__( 'New Badge', 'directorist-elementor' ),
+			[
+				'value'   => 'fas fa-bolt',
+				'library' => 'fa-solid',
+			]
+		);
+
 		$this->register_badge_style_controls(
 			'section_badge_new_style',
 			__( 'New Badge', 'directorist-elementor' ),
+			'.directorist-elementor-listing-card-badge-new__badge'
+		);
+
+		$this->register_badge_icon_style_controls(
+			'section_badge_new_icon_style',
+			__( 'New Icon', 'directorist-elementor' ),
 			'.directorist-elementor-listing-card-badge-new__badge'
 		);
 	}
@@ -52,10 +67,17 @@ class ListingCardBadgeNewWidget extends AbstractBadgeFieldWidget {
 			return;
 		}
 
+		$default_icon = [
+			'value'   => 'fas fa-bolt',
+			'library' => 'fa-solid',
+		];
+		$settings     = $this->get_settings_for_display();
+
 		$this->render_badge_markup(
 			(string) $labels['new'],
 			'directorist-elementor-listing-card-badge-new',
-			'directorist-elementor-listing-card-badge-new__badge'
+			'directorist-elementor-listing-card-badge-new__badge',
+			$this->get_badge_icon_markup( (array) ( $settings['badge_icon'] ?? [] ), $default_icon )
 		);
 	}
 }

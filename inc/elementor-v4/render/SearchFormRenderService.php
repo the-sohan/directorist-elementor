@@ -208,6 +208,14 @@ class SearchFormRenderService {
 			);
 		}
 
+		$children[] = $this->get_default_child_widget(
+			'directorist_search_more_filters_button',
+			__( 'More Filters Button', 'directorist-elementor' ),
+			[
+				'directory_type_id' => $directory_type_id,
+			]
+		);
+
 		if ( $include_submit ) {
 			$children[] = $this->get_default_child_widget(
 				'directorist_search_submit_button',
