@@ -1313,7 +1313,29 @@
 			}
 		} );
 
-		const openedWindow = window.open( url.toString(), '_blank', 'noopener' );
+		openHomepageSearchResult( url.toString() );
+	}
+
+	function openHomepageSearchResult( url ) {
+		if ( ! url ) {
+			return;
+		}
+
+		if ( document.body ) {
+			const link = document.createElement( 'a' );
+			link.href = url;
+			link.target = '_blank';
+			link.rel = 'noopener noreferrer';
+			link.style.display = 'none';
+			document.body.appendChild( link );
+			link.click();
+			window.setTimeout( function() {
+				link.remove();
+			}, 0 );
+			return;
+		}
+
+		const openedWindow = window.open( url, '_blank', 'noopener' );
 		if ( openedWindow ) {
 			try {
 				openedWindow.opener = null;
@@ -1928,7 +1950,7 @@
 	document.addEventListener( 'click', function( event ) {
 		const submitTrigger = event.target instanceof window.Element
 			? event.target.closest(
-				`${ HOME_SEARCH_SELECTOR } button[type="submit"], ${ HOME_SEARCH_SELECTOR } input[type="submit"], ${ HOME_SEARCH_SELECTOR } .directorist-search-form-action__submit, ${ HOME_SEARCH_SELECTOR } .directorist-btn-search`
+				`${ HOME_SEARCH_SELECTOR } button[type="submit"], ${ HOME_SEARCH_SELECTOR } input[type="submit"], ${ HOME_SEARCH_SELECTOR } .directorist-search-form-action__submit, ${ HOME_SEARCH_SELECTOR } .directorist-btn-search, ${ HOME_SEARCH_SELECTOR } .directorist-advanced-filter__action .directorist-btn-submit`
 			)
 			: null;
 
