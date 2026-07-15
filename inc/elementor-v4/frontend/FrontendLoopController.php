@@ -126,6 +126,29 @@ class FrontendLoopController {
 			);
 		}
 
+		$post_id   = absint( $_POST['post_id'] ?? 0 );
+		$widget_id = sanitize_key( (string) ( $_POST['widget_id'] ?? '' ) );
+		$document  = null;
+		$standalone_search_element = [];
+
+		if ( $post_id > 0 && '' !== $widget_id && class_exists( '\\Elementor\\Plugin' ) ) {
+			$post = get_post( $post_id );
+			if ( $post instanceof \WP_Post && ( 'publish' === $post->post_status || current_user_can( 'edit_post', $post_id ) ) ) {
+				$document = \Elementor\Plugin::$instance->documents->get( $post_id );
+				$elements = $document && method_exists( $document, 'get_elements_data' )
+					? (array) $document->get_elements_data()
+					: [];
+				$matched = $this->find_element_by_id( $elements, $widget_id );
+
+				if (
+					is_array( $matched ) &&
+					'directorist_homepage_search' === sanitize_key( (string) ( $matched['elType'] ?? $matched['widgetType'] ?? '' ) )
+				) {
+					$standalone_search_element = $matched;
+				}
+			}
+		}
+
 		$bridge = DirectoristBridge::get_instance();
 		$contract = $bridge->resolve_home_search_contract();
 		$directory_ids = $this->normalize_directory_ids( $contract['directory_type_ids'] ?? [] );
@@ -184,7 +207,24 @@ class FrontendLoopController {
 			$listings->options['listing_instant_search'] = '';
 		}
 
-		$form_markup = $this->render_homepage_search_contract_form( $contract, $directory_ids, $selected_directory_id );
+		$switched_document = false;
+		if ( $document && class_exists( '\\Elementor\\Plugin' ) ) {
+			\Elementor\Plugin::$instance->documents->switch_to_document( $document );
+			$switched_document = true;
+		}
+
+		try {
+			$form_markup = $this->render_homepage_search_contract_form(
+				$contract,
+				$directory_ids,
+				$selected_directory_id,
+				$standalone_search_element
+			);
+		} finally {
+			if ( $switched_document ) {
+				\Elementor\Plugin::$instance->documents->restore_document();
+			}
+		}
 
 		if ( '' === $form_markup ) {
 			ob_start();
@@ -208,10 +248,13 @@ class FrontendLoopController {
 	 * @param array<string,mixed> $contract Homepage search contract.
 	 * @param array<int,int>      $directory_ids Selected directory ids.
 	 * @param int                 $selected_directory_id Selected directory id.
+	 * @param array<string,mixed> $standalone_search_element Saved standalone widget.
 	 * @return string
 	 */
-	protected function render_homepage_search_contract_form( array $contract, array $directory_ids, int $selected_directory_id ): string {
-		$search_element = is_array( $contract['search_element'] ?? null ) ? (array) $contract['search_element'] : [];
+	protected function render_homepage_search_contract_form( array $contract, array $directory_ids, int $selected_directory_id, array $standalone_search_element = [] ): string {
+		$search_element = ! empty( $standalone_search_element )
+			? $standalone_search_element
+			: ( is_array( $contract['search_element'] ?? null ) ? (array) $contract['search_element'] : [] );
 
 		if ( empty( $search_element ) ) {
 			return '';

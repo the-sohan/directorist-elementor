@@ -22,6 +22,7 @@ use Elementor\Group_Control_Typography;
 class HomepageSearchWidget extends ListingsSearchWidget {
 	private const TAB_SEARCH_STYLE = 'directorist_homepage_search_style';
 	private const TAB_DIRECTORY_TYPES_STYLE = 'directorist_homepage_directory_types_style';
+	private const INHERITED_SETTINGS_KEY = 'directorist_home_search_inherited_settings';
 
 	/**
 	 * Get element type.
@@ -136,6 +137,14 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 		);
 
 		$this->register_template_state_controls();
+
+		$this->add_control(
+			'standalone_design_directory_type_id',
+			[
+				'type'    => Controls_Manager::HIDDEN,
+				'default' => 0,
+			]
+		);
 
 		$this->end_controls_section();
 	}
@@ -622,7 +631,48 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 			'data-home-search-contract-status'=> $directory_settings['contract_status'],
 			'data-directory-type-ids'         => implode( ',', $directory_ids ),
 			'data-default-directory-type-id'  => $default_id > 0 ? (string) $default_id : '',
+			'data-home-search-widget-id'      => (string) $this->get_id(),
+			'data-home-search-post-id'        => (string) $this->resolve_homepage_search_document_id(),
 		];
+	}
+
+	/**
+	 * Resolve the document that owns this standalone widget.
+	 *
+	 * @return int
+	 */
+	protected function resolve_homepage_search_document_id(): int {
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$document = \Elementor\Plugin::$instance->documents->get_current();
+			if ( $document ) {
+				if ( method_exists( $document, 'get_main_id' ) ) {
+					$document_id = absint( $document->get_main_id() );
+					if ( $document_id > 0 ) {
+						return $document_id;
+					}
+				}
+
+				if ( method_exists( $document, 'get_id' ) ) {
+					$document_id = absint( $document->get_id() );
+					if ( $document_id > 0 ) {
+						return $document_id;
+					}
+				}
+			}
+		}
+
+		foreach ( [ 'editor_post_id', 'post_id', 'post' ] as $request_key ) {
+			if ( empty( $_REQUEST[ $request_key ] ) ) {
+				continue;
+			}
+
+			$document_id = absint( wp_unslash( $_REQUEST[ $request_key ] ) );
+			if ( $document_id > 0 ) {
+				return $document_id;
+			}
+		}
+
+		return absint( get_the_ID() );
 	}
 
 	/**
@@ -645,12 +695,14 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 	 */
 	protected function get_homepage_loop_settings(): array {
 		$directory_settings = $this->get_homepage_search_directory_settings();
+		$default_id         = $directory_settings['default_directory_type_id'];
 
 		return [
 			'query_mode'                  => 'default',
 			'query_type'                  => 'regular',
 			'directory_type_ids'          => $directory_settings['directory_type_ids'],
-			'default_directory_type_id'   => $directory_settings['default_directory_type_id'],
+			'default_directory_type_id'   => $default_id,
+			'active_directory_type_id'    => $default_id,
 			'view_type'                   => 'grid',
 			'columns'                     => 3,
 			'listings_per_page'           => 1,
@@ -713,6 +765,13 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 		$contract      = DirectoristBridge::get_instance()->resolve_home_search_contract();
 		$directory_ids = $this->normalize_directory_ids( $contract['directory_type_ids'] ?? [] );
 		$default_id    = $this->resolve_default_directory_id( $directory_ids, absint( $contract['default_directory_type_id'] ?? 0 ) );
+		$preview_id    = $this->is_editor_context()
+			? absint( $this->get_settings( 'standalone_design_directory_type_id' ) )
+			: 0;
+
+		if ( $preview_id > 0 && ( empty( $directory_ids ) || in_array( $preview_id, $directory_ids, true ) ) ) {
+			$default_id = $preview_id;
+		}
 
 		return [
 			'directory_type_ids'        => $directory_ids,
@@ -740,10 +799,11 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 			return;
 		}
 
-		$contract = $bridge->resolve_home_search_contract();
-		$element  = is_array( $contract['directory_types_element'] ?? null ) ? (array) $contract['directory_types_element'] : [];
-		$directory_ids = $this->normalize_directory_ids( $contract['directory_type_ids'] ?? [] );
-		$default_id    = $this->resolve_default_directory_id( $directory_ids, absint( $contract['default_directory_type_id'] ?? 0 ) );
+		$contract           = $bridge->resolve_home_search_contract();
+		$element            = is_array( $contract['directory_types_element'] ?? null ) ? (array) $contract['directory_types_element'] : [];
+		$directory_settings = $this->get_homepage_search_directory_settings();
+		$directory_ids      = $directory_settings['directory_type_ids'];
+		$default_id         = $directory_settings['default_directory_type_id'];
 
 		if ( empty( $element ) || empty( $directory_ids ) ) {
 			return;
@@ -813,14 +873,155 @@ class HomepageSearchWidget extends ListingsSearchWidget {
 		$settings = is_array( $contract['search_settings'] ?? null ) ? (array) $contract['search_settings'] : [];
 		$elements = is_array( $contract['search_elements'] ?? null ) ? (array) $contract['search_elements'] : [];
 
-		if ( empty( $settings ) && empty( $elements ) ) {
+		if ( empty( $contract['configured'] ) && empty( $settings ) && empty( $elements ) ) {
 			return parent::get_render_child_raw_elements_for_directory( $directory_type_id );
 		}
 
-		return $this->resolve_search_children_from_payload(
+		$canonical_elements = $this->resolve_search_children_from_payload(
 			$settings,
 			$elements,
 			$directory_type_id > 0 ? $directory_type_id : $this->get_active_search_directory_type_id()
+		);
+		$local_elements = parent::get_render_child_raw_elements_for_directory( $directory_type_id );
+
+		return $this->merge_standalone_search_child_designs( $canonical_elements, $local_elements );
+	}
+
+	/**
+	 * Merge standalone child changes over the canonical result-template branch.
+	 *
+	 * Each projected child stores the canonical settings it inherited. Only
+	 * values changed from that snapshot survive as standalone overrides.
+	 *
+	 * @param array<int,array<string,mixed>> $canonical_elements Canonical children.
+	 * @param array<int,array<string,mixed>> $local_elements Standalone projections.
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function merge_standalone_search_child_designs( array $canonical_elements, array $local_elements ): array {
+		$local_by_identity = [];
+		foreach ( $local_elements as $index => $local_element ) {
+			if ( ! is_array( $local_element ) ) {
+				continue;
+			}
+
+			$identity = $this->get_search_child_identity( $local_element, (int) $index );
+			$local_by_identity[ $identity ][] = $local_element;
+		}
+
+		$merged = [];
+		foreach ( $canonical_elements as $index => $canonical_element ) {
+			if ( ! is_array( $canonical_element ) ) {
+				continue;
+			}
+
+			$identity      = $this->get_search_child_identity( $canonical_element, (int) $index );
+			$local_element = ! empty( $local_by_identity[ $identity ] )
+				? array_shift( $local_by_identity[ $identity ] )
+				: [];
+			$canonical_settings = is_array( $canonical_element['settings'] ?? null ) ? (array) $canonical_element['settings'] : [];
+			$local_settings     = is_array( $local_element['settings'] ?? null ) ? (array) $local_element['settings'] : [];
+			$inherited_settings = $this->decode_inherited_search_settings( $local_settings[ self::INHERITED_SETTINGS_KEY ] ?? '' );
+			$overrides          = [];
+
+			if ( ! empty( $inherited_settings ) ) {
+				foreach ( $local_settings as $setting_key => $setting_value ) {
+					if (
+						self::INHERITED_SETTINGS_KEY === $setting_key ||
+						$this->is_protected_search_child_setting( (string) $setting_key )
+					) {
+						continue;
+					}
+
+					if (
+						! array_key_exists( $setting_key, $inherited_settings ) ||
+						wp_json_encode( $setting_value ) !== wp_json_encode( $inherited_settings[ $setting_key ] )
+					) {
+						$overrides[ $setting_key ] = $setting_value;
+					}
+				}
+			}
+
+			$next             = $canonical_element;
+			$next['settings'] = array_replace_recursive( $canonical_settings, $overrides );
+			$next['settings'][ self::INHERITED_SETTINGS_KEY ] = wp_json_encode( $canonical_settings );
+
+			if ( ! empty( $local_element['id'] ) ) {
+				$next['id'] = (string) $local_element['id'];
+			}
+
+			$merged[] = $next;
+		}
+
+		return $merged;
+	}
+
+	/**
+	 * Build a stable identity for one canonical search child.
+	 *
+	 * @param array<string,mixed> $element Child payload.
+	 * @param int                 $index Fallback index.
+	 * @return string
+	 */
+	protected function get_search_child_identity( array $element, int $index ): string {
+		$settings    = is_array( $element['settings'] ?? null ) ? (array) $element['settings'] : [];
+		$widget_type = sanitize_key( (string) ( $element['widgetType'] ?? $element['elType'] ?? '' ) );
+		$field_key   = sanitize_key( (string) ( $settings['directorist_search_field_key'] ?? '' ) );
+		$custom_key  = sanitize_text_field( (string) ( $settings['custom_field'] ?? '' ) );
+
+		if ( '' !== $field_key ) {
+			return $widget_type . '|field:' . $field_key;
+		}
+
+		if ( '' !== $custom_key ) {
+			return $widget_type . '|custom:' . $custom_key;
+		}
+
+		return $widget_type . '|index:' . $index;
+	}
+
+	/**
+	 * Decode a projected child's inherited canonical settings.
+	 *
+	 * @param mixed $value Encoded settings.
+	 * @return array<string,mixed>
+	 */
+	protected function decode_inherited_search_settings( $value ): array {
+		if ( is_array( $value ) ) {
+			return $value;
+		}
+
+		if ( ! is_string( $value ) || '' === trim( $value ) ) {
+			return [];
+		}
+
+		$decoded = json_decode( html_entity_decode( $value, ENT_QUOTES, 'UTF-8' ), true );
+
+		return is_array( $decoded ) ? $decoded : [];
+	}
+
+	/**
+	 * Keep composition and field bindings owned by the result template.
+	 *
+	 * @param string $setting_key Setting key.
+	 * @return bool
+	 */
+	protected function is_protected_search_child_setting( string $setting_key ): bool {
+		return in_array(
+			$setting_key,
+			[
+				'_title',
+				'directorist_search_context',
+				'directorist_search_field_key',
+				'directorist_search_field_label',
+				'directorist_search_widget_name',
+				'directorist_search_design_type',
+				'directory_type_id',
+				'custom_field',
+				'button_text',
+				'show_icon',
+				'icon_only',
+			],
+			true
 		);
 	}
 

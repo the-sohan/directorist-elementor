@@ -112,6 +112,7 @@ class EditorAssetManager {
 	protected function get_editor_config(): array {
 		$home_search_contract = DirectoristBridge::get_instance()->resolve_home_search_contract();
 		$home_search_directory_ids = $this->get_home_search_contract_directory_ids( $home_search_contract );
+		$home_search_templates = $this->get_home_search_contract_search_templates( $home_search_contract );
 
 		return [
 			'directoryOptions' => array_map(
@@ -126,6 +127,8 @@ class EditorAssetManager {
 			'searchFormFieldsByDirectory' => SearchFormRenderService::get_instance()->get_search_fields_by_directory(),
 			'searchFieldWidgetTypes' => SearchFormRenderService::get_instance()->get_field_widget_types(),
 			'homeSearchContractDirectoryTypeIds' => array_values( array_map( 'strval', $home_search_directory_ids ) ),
+			'homeSearchContractDefaultDirectoryTypeId' => (string) absint( $home_search_contract['default_directory_type_id'] ?? 0 ),
+			'homeSearchContractSearchTemplates' => $home_search_templates,
 			'viewLabels'       => [
 				'grid' => __( 'Grid', 'directorist-elementor' ),
 				'list' => __( 'List', 'directorist-elementor' ),
@@ -154,6 +157,57 @@ class EditorAssetManager {
 					'authorProfile'   => 'directorist_elementor_v4_preview_author_profile',
 					'searchComposition' => 'directorist_elementor_v4_preview_search_composition',
 				],
+			],
+		];
+	}
+
+	/**
+	 * Decode the canonical per-directory Homepage Search compositions.
+	 *
+	 * @param array<string,mixed> $contract Homepage search contract.
+	 * @return array<string,array<string,mixed>>
+	 */
+	protected function get_home_search_contract_search_templates( array $contract ): array {
+		$settings = is_array( $contract['search_settings'] ?? null ) ? (array) $contract['search_settings'] : [];
+		$raw      = $settings['scoped_search_templates'] ?? '{}';
+
+		if ( is_string( $raw ) ) {
+			$raw = json_decode( html_entity_decode( $raw, ENT_QUOTES, 'UTF-8' ), true );
+		}
+
+		$templates = [];
+		foreach ( is_array( $raw ) ? $raw : [] as $key => $template ) {
+			if ( ! is_string( $key ) || ! preg_match( '/^dir-\d+$/', $key ) || ! is_array( $template ) ) {
+				continue;
+			}
+
+			$directory_type_id = absint( $template['directory_type_id'] ?? substr( $key, 4 ) );
+			if ( $directory_type_id <= 0 ) {
+				continue;
+			}
+
+			$templates[ 'dir-' . $directory_type_id ] = [
+				'directory_type_id' => (string) $directory_type_id,
+				'label'             => sanitize_text_field( (string) ( $template['label'] ?? '' ) ),
+				'elements'          => is_array( $template['elements'] ?? null ) ? array_values( $template['elements'] ) : [],
+			];
+		}
+
+		if ( ! empty( $templates ) ) {
+			return $templates;
+		}
+
+		$default_id = absint( $contract['default_directory_type_id'] ?? $contract['directory_type_id'] ?? 0 );
+		$elements   = is_array( $contract['search_elements'] ?? null ) ? array_values( $contract['search_elements'] ) : [];
+		if ( $default_id <= 0 || empty( $elements ) ) {
+			return [];
+		}
+
+		return [
+			'dir-' . $default_id => [
+				'directory_type_id' => (string) $default_id,
+				'label'             => '',
+				'elements'          => $elements,
 			],
 		];
 	}

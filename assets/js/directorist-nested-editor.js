@@ -4,6 +4,8 @@
 	const HOME_SEARCH_WIDGET = 'directorist_homepage_search';
 	const HOME_SEARCH_STYLE_TAB = 'directorist_homepage_search_style';
 	const HOME_SEARCH_DIRECTORY_TYPES_STYLE_TAB = 'directorist_homepage_directory_types_style';
+	const HOME_SEARCH_INHERITED_SETTINGS_KEY = 'directorist_home_search_inherited_settings';
+	const SEARCH_FIELD_PANEL_BODY_CLASS = 'directorist-elementor-search-field-panel';
 	const SEARCH_DIRECTORY_TYPES_WIDGET = 'directorist_search_directory_types';
 	const SEARCH_MORE_FILTERS_BUTTON_WIDGET = 'directorist_search_more_filters_button';
 	const LISTINGS_PAGINATION_WIDGET = 'directorist_listings_pagination';
@@ -75,6 +77,19 @@
 		_title: true,
 		__globals__: true,
 	};
+	const homeSearchProtectedChildSettings = {
+		_title: true,
+		directorist_search_context: true,
+		directorist_search_field_key: true,
+		directorist_search_field_label: true,
+		directorist_search_widget_name: true,
+		directorist_search_design_type: true,
+		directory_type_id: true,
+		custom_field: true,
+		button_text: true,
+		show_icon: true,
+		icon_only: true,
+	};
 
 	const registeredElementTypes = {};
 	const viewCache = {};
@@ -108,6 +123,9 @@
 				searchTemplateTitle: 'Search Fields',
 			},
 			searchFormFieldsByDirectory: config.searchFormFieldsByDirectory || {},
+			homeSearchContractDirectoryTypeIds: config.homeSearchContractDirectoryTypeIds || [],
+			homeSearchContractDefaultDirectoryTypeId: config.homeSearchContractDefaultDirectoryTypeId || '0',
+			homeSearchContractSearchTemplates: config.homeSearchContractSearchTemplates || {},
 			preview: config.preview || {},
 		};
 	}
@@ -2155,6 +2173,28 @@
 		}
 
 		const settings = getContainerSettings( container );
+		if ( HOME_SEARCH_WIDGET === getContainerType( container ) ) {
+			const config = getEditorConfig();
+			const directoryIds = normalizeDirectoryIds( config.homeSearchContractDirectoryTypeIds );
+			let activeDirectoryId = toInt(
+				getSettingValue( settings, 'standalone_design_directory_type_id', 0 )
+			);
+
+			if ( activeDirectoryId <= 0 || ( directoryIds.length && -1 === directoryIds.indexOf( activeDirectoryId ) ) ) {
+				activeDirectoryId = toInt( config.homeSearchContractDefaultDirectoryTypeId );
+			}
+
+			if ( activeDirectoryId <= 0 && directoryIds.length ) {
+				activeDirectoryId = directoryIds[ 0 ];
+			}
+
+			return {
+				key: buildSearchBranchKey( activeDirectoryId ),
+				directoryTypeId: String( activeDirectoryId ),
+				label: getSearchScopeDisplayTitle( activeDirectoryId ),
+			};
+		}
+
 		const activeKey = String( getSettingValue( settings, 'active_search_template_key', '' ) || '' );
 		const activeDirectoryId = toInt(
 			getSettingValue(
@@ -2239,6 +2279,262 @@
 				SEARCH_DIRECTORY_TYPES_WIDGET !== String( element.widgetType || '' )
 			);
 		} );
+	}
+
+	function getStandaloneHomepageSearchCanonicalScope( state ) {
+		const scopes = getEditorConfig().homeSearchContractSearchTemplates || {};
+		const scope = state && state.key ? scopes[ state.key ] : null;
+
+		return normalizeSearchTemplateScopeForState( scope, state || {} );
+	}
+
+	function getSearchChildIdentity( element ) {
+		const settings = element && element.settings && 'object' === typeof element.settings
+			? element.settings
+			: {};
+		const widgetType = String( element && ( element.widgetType || element.elType ) || '' );
+		const fieldKey = String( settings.directorist_search_field_key || '' );
+		const customField = String( settings.custom_field || '' );
+
+		if ( fieldKey ) {
+			return `${ widgetType }|field:${ fieldKey }`;
+		}
+
+		if ( customField ) {
+			return `${ widgetType }|custom:${ customField }`;
+		}
+
+		return `${ widgetType }|widget`;
+	}
+
+	function parseInheritedHomepageSearchSettings( value ) {
+		if ( value && 'object' === typeof value && ! Array.isArray( value ) ) {
+			return $.extend( true, {}, value );
+		}
+
+		if ( 'string' !== typeof value || ! value.trim() ) {
+			return {};
+		}
+
+		try {
+			const parsed = JSON.parse( value );
+
+			return parsed && 'object' === typeof parsed && ! Array.isArray( parsed )
+				? parsed
+				: {};
+		} catch ( error ) {
+			return {};
+		}
+	}
+
+	function areSearchSettingValuesEqual( first, second ) {
+		return JSON.stringify( serializeEditorValue( first ) ) === JSON.stringify( serializeEditorValue( second ) );
+	}
+
+	function getStandaloneHomepageSearchInheritedSettings( canonicalElement ) {
+		const canonicalSettings = canonicalElement && canonicalElement.settings && 'object' === typeof canonicalElement.settings
+			? $.extend( true, {}, canonicalElement.settings )
+			: {};
+
+		delete canonicalSettings[ HOME_SEARCH_INHERITED_SETTINGS_KEY ];
+
+		return canonicalSettings;
+	}
+
+	function getStandaloneHomepageSearchControlDefinition( elementType, key ) {
+		let control = getElementControlDefinition( elementType, key );
+
+		if ( control ) {
+			return control;
+		}
+
+		const baseKey = String( key || '' ).replace( /_(tablet|mobile)$/i, '' );
+		if ( baseKey !== key ) {
+			control = getElementControlDefinition( elementType, baseKey );
+		}
+
+		return control;
+	}
+
+	function isStandaloneHomepageSearchDesignSetting( elementType, key ) {
+		if ( '__globals__' === key ) {
+			return true;
+		}
+
+		if ( 0 === String( key || '' ).indexOf( 'search_field_' ) ) {
+			return true;
+		}
+
+		if ( 'directorist_search_submit_button' === elementType ) {
+			return 0 === String( key || '' ).indexOf( 'button_' );
+		}
+
+		if ( SEARCH_MORE_FILTERS_BUTTON_WIDGET === elementType ) {
+			return /^(container|button|icon|modal|field|action|apply|reset)_/.test( String( key || '' ) );
+		}
+
+		const control = getStandaloneHomepageSearchControlDefinition( elementType, key );
+
+		return !! control && 'style' === String( control.tab || '' );
+	}
+
+	function getStandaloneHomepageSearchSettingDefault( elementType, key ) {
+		if ( '__globals__' === key ) {
+			return {};
+		}
+
+		const control = getStandaloneHomepageSearchControlDefinition( elementType, key );
+		if ( control && Object.prototype.hasOwnProperty.call( control, 'default' ) ) {
+			return serializeEditorValue( control.default );
+		}
+
+		if ( control && Object.prototype.hasOwnProperty.call( control, 'default_value' ) ) {
+			return serializeEditorValue( control.default_value );
+		}
+
+		return '';
+	}
+
+	function mergeStandaloneHomepageSearchElement( canonicalElement, localElement ) {
+		let canonical = $.extend( true, {}, canonicalElement || {} );
+		const local = localElement && 'object' === typeof localElement
+			? localElement
+			: {};
+		const canonicalSettings = canonical.settings && 'object' === typeof canonical.settings
+			? $.extend( true, {}, canonical.settings )
+			: {};
+		const nextInheritedSettings = getStandaloneHomepageSearchInheritedSettings( canonical );
+		const localSettings = local.settings && 'object' === typeof local.settings
+			? local.settings
+			: {};
+		const inheritedSettings = parseInheritedHomepageSearchSettings(
+			localSettings[ HOME_SEARCH_INHERITED_SETTINGS_KEY ]
+		);
+		const elementType = String( canonical.widgetType || canonical.elType || '' );
+		const overrides = {};
+
+		if ( Object.keys( inheritedSettings ).length ) {
+			Object.keys( localSettings ).forEach( function( key ) {
+				if (
+					HOME_SEARCH_INHERITED_SETTINGS_KEY === key ||
+					homeSearchProtectedChildSettings[ key ] ||
+					! isStandaloneHomepageSearchDesignSetting( elementType, key )
+				) {
+					return;
+				}
+
+				const inheritedValue = Object.prototype.hasOwnProperty.call( inheritedSettings, key )
+					? inheritedSettings[ key ]
+					: getStandaloneHomepageSearchSettingDefault( elementType, key );
+
+				if ( ! areSearchSettingValuesEqual( localSettings[ key ], inheritedValue ) ) {
+					overrides[ key ] = serializeEditorValue( localSettings[ key ] );
+				}
+			} );
+		}
+
+		canonical.settings = $.extend( true, {}, canonicalSettings, overrides, {
+			[ HOME_SEARCH_INHERITED_SETTINGS_KEY ]: JSON.stringify( nextInheritedSettings ),
+		} );
+		canonical.isInner = !! ( local.isInner || canonical.isInner );
+
+		if ( local.id ) {
+			canonical.id = local.id;
+		} else {
+			delete canonical.id;
+			canonical = buildElementModelWithIds( canonical );
+		}
+
+		return canonical;
+	}
+
+	function reconcileStandaloneHomepageSearchElements( canonicalElements, localElements ) {
+		const localQueues = {};
+
+		normalizeSearchCompositionElements( localElements ).forEach( function( element ) {
+			const identity = getSearchChildIdentity( element );
+			localQueues[ identity ] = localQueues[ identity ] || [];
+			localQueues[ identity ].push( element );
+		} );
+
+		return normalizeSearchCompositionElements( canonicalElements ).map( function( canonicalElement ) {
+			const identity = getSearchChildIdentity( canonicalElement );
+			const localElement = localQueues[ identity ] && localQueues[ identity ].length
+				? localQueues[ identity ].shift()
+				: null;
+
+			return mergeStandaloneHomepageSearchElement( canonicalElement, localElement );
+		} );
+	}
+
+	function syncStandaloneHomepageSearchScope( container ) {
+		const desired = getSearchCompositionScopeState( container );
+		const settings = getContainerSettings( container );
+		const currentKey = String( getSettingValue( settings, 'active_search_template_key', '' ) || '' );
+		const lockKey = getContainerLockKey( container, 'search-composition-scope' );
+
+		if ( ! desired.key || branchSyncLocks.has( lockKey ) ) {
+			return;
+		}
+
+		branchSyncLocks.add( lockKey );
+
+		try {
+			let scopes = getSearchTemplateScopes( container );
+
+			if ( currentKey && currentKey !== desired.key ) {
+				const previousScope = normalizeSearchTemplateScope( scopes[ currentKey ], {} );
+				persistSearchCompositionActiveScope(
+					container,
+					{
+						key: currentKey,
+						directoryTypeId: previousScope.directory_type_id || '0',
+						label: previousScope.label || '',
+					},
+					{ force: true }
+				);
+				scopes = getSearchTemplateScopes( container );
+			}
+
+			const canonicalScope = getStandaloneHomepageSearchCanonicalScope( desired );
+			const localScope = normalizeSearchTemplateScopeForState( scopes[ desired.key ], desired );
+			const localElements = currentKey === desired.key
+				? serializeSearchCompositionChildren( container )
+				: localScope.elements;
+			const targetScope = normalizeSearchTemplateScopeForState(
+				{
+					directory_type_id: desired.directoryTypeId,
+					label: canonicalScope.label || desired.label,
+					elements: reconcileStandaloneHomepageSearchElements(
+						canonicalScope.elements,
+						localElements
+					),
+				},
+				desired
+			);
+			const selectedContainer = getSelectedEditorContainer();
+			const shouldSelectSearchContainer = isContainerDescendantOf( selectedContainer, container );
+
+			scopes[ desired.key ] = targetScope;
+			setSearchTemplateScopes( container, scopes );
+			setSettingValue( container, 'active_search_template_key', desired.key );
+
+			const currentElements = reconcileStandaloneHomepageSearchElements(
+				canonicalScope.elements,
+				serializeSearchCompositionChildren( container )
+			);
+			if ( JSON.stringify( currentElements ) !== JSON.stringify( targetScope.elements ) ) {
+				replaceSearchCompositionChildren( container, targetScope.elements );
+			}
+
+			if ( shouldSelectSearchContainer && currentKey && currentKey !== desired.key ) {
+				selectContainer( container );
+			}
+		} finally {
+			window.setTimeout( function() {
+				branchSyncLocks.delete( lockKey );
+			}, 0 );
+		}
 	}
 
 	function getSearchFieldDefaultElementsForDirectory( directoryTypeId ) {
@@ -2396,10 +2692,19 @@
 		}
 
 		const scopes = getSearchTemplateScopes( container );
+		let elements = serializeSearchCompositionChildren( container );
+		if ( HOME_SEARCH_WIDGET === getContainerType( container ) && ! getLoopEditingState( container ) ) {
+			const canonicalScope = getStandaloneHomepageSearchCanonicalScope( state );
+			elements = reconcileStandaloneHomepageSearchElements(
+				canonicalScope.elements,
+				elements
+			);
+		}
+
 		const nextScope = normalizeSearchTemplateScope( {
 			directory_type_id: state.directoryTypeId,
 			label: state.label,
-			elements: serializeSearchCompositionChildren( container ),
+			elements,
 		}, state );
 		const currentSerialized = JSON.stringify( scopes[ state.key ] || {} );
 		const nextSerialized = JSON.stringify( nextScope );
@@ -2501,6 +2806,11 @@
 			! window.$e ||
 			'function' !== typeof window.$e.run
 		) {
+			return;
+		}
+
+		if ( HOME_SEARCH_WIDGET === getContainerType( container ) && ! getLoopEditingState( container ) ) {
+			syncStandaloneHomepageSearchScope( container );
 			return;
 		}
 
@@ -6106,6 +6416,7 @@
 			}
 
 			scheduleSearchCompositionPreviewScroll( container );
+			syncSearchFieldPanelTabs( container );
 		};
 
 		window.elementor.hooks.addAction( 'panel/open_editor/widget', onPanelOpen );
@@ -6113,6 +6424,83 @@
 
 		searchCompositionSelectionBridgeBound = true;
 		return true;
+	}
+
+	function isProjectedSearchFieldContainer( container ) {
+		container = normalizeContainer( container );
+
+		if ( ! container ) {
+			return false;
+		}
+
+		const settings = getContainerSettings( container );
+		const isSearchField = 'yes' === String(
+			getSettingValue( settings, 'directorist_search_context', '' )
+		);
+
+		return isSearchField && !! getClosestAncestorWidget( container, SEARCH_COMPOSITION_WIDGETS );
+	}
+
+	function syncSearchFieldPanelTabs( container ) {
+		container = normalizeContainer( container );
+		const isSearchField = isProjectedSearchFieldContainer( container );
+
+		if ( document.body ) {
+			document.body.classList.toggle( SEARCH_FIELD_PANEL_BODY_CLASS, isSearchField );
+		}
+
+		if ( ! isSearchField ) {
+			return;
+		}
+
+		window.requestAnimationFrame( function() {
+			const selectedContainer = getSelectedEditorContainer();
+
+			if (
+				! selectedContainer ||
+				getContainerModelId( selectedContainer ) !== getContainerModelId( container ) ||
+				! isProjectedSearchFieldContainer( selectedContainer )
+			) {
+				if ( document.body ) {
+					document.body.classList.remove( SEARCH_FIELD_PANEL_BODY_CLASS );
+				}
+				return;
+			}
+
+			const pageView = getCurrentPanelPageView();
+			const contentTab = document.querySelector(
+				'#elementor-panel-page-editor .elementor-tab-control-content'
+			);
+			const contentRouteActive = document.body && document.body.classList.contains(
+				'e-route-panel-editor-content'
+			);
+
+			if (
+				pageView &&
+				(
+					'content' === getPanelEditorActiveTab( pageView ) ||
+					contentRouteActive ||
+					( contentTab && contentTab.classList.contains( 'elementor-active' ) )
+				)
+			) {
+				const selectedView = getContainerView( selectedContainer );
+
+				if (
+					window.$e &&
+					'function' === typeof window.$e.route &&
+					selectedContainer.model &&
+					selectedView
+				) {
+					window.$e.route( 'panel/editor/style', {
+						model: selectedContainer.model,
+						view: selectedView,
+					} );
+				} else if ( 'function' === typeof pageView.activateTab ) {
+					pageView.activateTab( 'style' );
+					syncPanelEditorActiveTabClass( 'style' );
+				}
+			}
+		} );
 	}
 
 	function getChildElementIds( container ) {
@@ -6504,6 +6892,47 @@
 		surface.addEventListener(
 			'click',
 			function( event ) {
+				const directoryLink = event.target && event.target.closest
+					? event.target.closest( '.directorist-type-nav__link, .search_listing_types' )
+					: null;
+
+				if (
+					directoryLink &&
+					HOME_SEARCH_WIDGET === getContainerType( container ) &&
+					! getLoopEditingState( container )
+				) {
+					const directoryTypeId = toInt(
+						directoryLink.getAttribute( 'data-listing_type_id' ) ||
+						directoryLink.getAttribute( 'data-directory-type-id' ) ||
+						directoryLink.getAttribute( 'data-directory_type' ) ||
+						0
+					);
+
+					if ( directoryTypeId > 0 ) {
+						event.preventDefault();
+						event.stopPropagation();
+
+						if ( 'function' === typeof event.stopImmediatePropagation ) {
+							event.stopImmediatePropagation();
+						}
+
+						setSettingValue(
+							container,
+							'standalone_design_directory_type_id',
+							String( directoryTypeId )
+						);
+						syncSearchCompositionEditorState( container );
+						queuePreviewRequest(
+							`search:${ container.id || '' }`,
+							function() {
+								requestSearchCompositionPreview( container );
+							},
+							20
+						);
+						return;
+					}
+				}
+
 				const previewClickContainer = resolvePreviewClickContainer( container, event.target );
 
 				if ( ! previewClickContainer ) {

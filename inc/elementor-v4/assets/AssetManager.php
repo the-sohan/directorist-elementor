@@ -461,6 +461,7 @@ class AssetManager {
 				'.directorist-elementor-pricing-plan-action-button{align-self:var(--direl-pricing-plan-button-align,stretch);display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-align:center;text-decoration:none}',
 				'.directorist-elementor-pricing-plan-action-button:hover,.directorist-elementor-pricing-plan-action-button:focus{text-decoration:none}',
 				'.directorist-elementor-panel-hidden{display:none!important}',
+				'body.directorist-elementor-search-field-panel #elementor-panel .elementor-tab-control-content{display:none!important}',
 				'#elementor-panel .elementor-tab-control-directorist_homepage_search_style>span,#elementor-panel .elementor-tab-control-directorist_homepage_directory_types_style>span{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:12px 0 8px;border:0;text-align:center}',
 				'#elementor-panel .elementor-tab-control-directorist_homepage_search_style>span:before,#elementor-panel .elementor-tab-control-directorist_homepage_directory_types_style>span:before{content:none;display:none;margin:0}',
 				'#elementor-panel .elementor-tab-control-directorist_homepage_search_style>span>span,#elementor-panel .elementor-tab-control-directorist_homepage_directory_types_style>span>span{display:block;padding:0;border:0;font-size:10px;line-height:1;text-align:center;color:inherit}',

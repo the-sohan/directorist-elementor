@@ -114,6 +114,14 @@ class SearchMoreFiltersButtonWidget extends AbstractDirectoristWidget {
 			]
 		);
 
+		$this->add_control(
+			'directorist_home_search_inherited_settings',
+			[
+				'type'    => Controls_Manager::HIDDEN,
+				'default' => '',
+			]
+		);
+
 		$this->end_controls_section();
 
 		$this->start_controls_section(

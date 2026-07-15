@@ -13,6 +13,7 @@
 	const LISTING_ID_SELECTOR = '[data-directorist-listing-id]';
 	const MOBILE_MEDIA_QUERY = '(max-width: 991px)';
 	const pendingRequests = new Map();
+	const standaloneHomepageSearchRequests = new WeakMap();
 	const LOOP_FORM_SELECTOR = `${ LOOP_SELECTOR } form.directorist-search-form, ${ LOOP_SELECTOR } form.directorist-basic-search, ${ LOOP_SELECTOR } form.directorist-advanced-search, ${ LOOP_SELECTOR } form.directorist-advanced-filter__form`;
 	const SEARCH_MODAL_SCOPE_SELECTOR = `${ LOOP_SELECTOR }, ${ HOME_SEARCH_SELECTOR }`;
 	let infiniteScrollCheckScheduled = false;
@@ -1345,10 +1346,17 @@
 
 	function replaceHomepageSearchMarkup( $target, markup ) {
 		if ( ! $target.length || 'string' !== typeof markup || '' === markup.trim() ) {
-			return;
+			return $();
 		}
 
-		$target.html( markup );
+		const $replacement = $( markup.trim() ).first();
+		if ( ! $replacement.length ) {
+			return $();
+		}
+
+		$target.replaceWith( $replacement );
+
+		return $replacement;
 	}
 
 	function refreshStandaloneHomepageSearchFields( $search, trigger ) {
@@ -1366,20 +1374,36 @@
 			directory_type: directoryType,
 			directory_type_ids: String( $search.attr( 'data-directory-type-ids' ) || '' ),
 			default_directory_type_id: String( $search.attr( 'data-default-directory-type-id' ) || '' ),
+			post_id: String( $search.attr( 'data-home-search-post-id' ) || '' ),
+			widget_id: String( $search.attr( 'data-home-search-widget-id' ) || '' ),
 		};
 
 		if ( activeDirectoryId > 0 ) {
 			data.directory_type_id = activeDirectoryId;
 		}
 
+		const searchElement = $search.get( 0 );
+		const previousRequest = searchElement
+			? standaloneHomepageSearchRequests.get( searchElement )
+			: null;
+		if ( previousRequest && 4 !== previousRequest.readyState ) {
+			previousRequest.abort();
+		}
+
 		$search.addClass( 'atbdp-form-fade' );
 
-		$.ajax( {
+		const request = $.ajax( {
 			url: config.ajaxUrl,
 			type: 'POST',
 			dataType: 'json',
 			data,
-		} ).done( function( response ) {
+		} );
+
+		if ( searchElement ) {
+			standaloneHomepageSearchRequests.set( searchElement, request );
+		}
+
+		request.done( function( response ) {
 			if ( ! response || ! response.success || ! response.data ) {
 				return;
 			}
@@ -1394,7 +1418,12 @@
 			window.dispatchEvent( new window.CustomEvent( 'directorist-instant-search-reloaded' ) );
 			document.body.dispatchEvent( new window.CustomEvent( 'directorist-reload-select2-fields' ) );
 		} ).always( function() {
-			$search.removeClass( 'atbdp-form-fade' );
+			if ( ! searchElement || standaloneHomepageSearchRequests.get( searchElement ) === request ) {
+				if ( searchElement ) {
+					standaloneHomepageSearchRequests.delete( searchElement );
+				}
+				$search.removeClass( 'atbdp-form-fade' );
+			}
 		} );
 	}
 
