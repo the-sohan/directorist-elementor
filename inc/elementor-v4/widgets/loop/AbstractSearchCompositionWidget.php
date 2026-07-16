@@ -494,7 +494,7 @@ abstract class AbstractSearchCompositionWidget extends Container {
 		try {
 			$this->render_before_search_form();
 			echo '<div class="directorist-elementor-listings-search__form directorist-elementor-listings-archive-search-form directorist-elementor-search-composition__form">';
-			echo ElementTreeStyleService::get_instance()->render_style_tag( $children ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Elementor's native CSS compiler produces scoped declarations.
+			echo ElementTreeStyleService::get_instance()->render_style_tag( $children, 0, 'search-' . $this->get_id() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Elementor's native CSS compiler produces scoped declarations.
 			echo '<form action="' . esc_url( $action_url ) . '" class="directorist-search-form directorist-basic-search">';
 			echo '<div class="directorist-search-form__box">';
 			echo '<div class="directorist-search-form-top directorist-flex directorist-align-center directorist-search-form-inline directorist-search-form__top directorist-elementor-search-composition__body">';

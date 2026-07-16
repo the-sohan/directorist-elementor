@@ -589,6 +589,37 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 		$this->end_controls_tab();
 		$this->end_controls_tabs();
 
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'header_toolbar_border_group',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item',
+				'exclude'  => [ 'color' ],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'header_toolbar_shadow',
+				'selector' => '{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item',
+			]
+		);
+
+		$this->add_responsive_control(
+			'header_toolbar_icon_size',
+			[
+				'label'      => __( 'Icon Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item .directorist-icon-mask:after' => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item svg' => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-viewas__item i:not(.directorist-icon-mask)' => 'font-size: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
+
 		$this->add_responsive_control(
 			'header_toolbar_padding',
 			[
@@ -660,8 +691,8 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'label'     => __( 'Background', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn'             => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn'             => 'background-color: {{VALUE}} !important;',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle' => 'background-color: {{VALUE}} !important;',
 				],
 			]
 		);
@@ -711,10 +742,10 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 				'label'     => __( 'Background', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover'             => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus'             => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:hover' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:focus' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:hover'             => 'background-color: {{VALUE}} !important;',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn:focus'             => 'background-color: {{VALUE}} !important;',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:hover' => 'background-color: {{VALUE}} !important;',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle:focus' => 'background-color: {{VALUE}} !important;',
 				],
 			]
 		);
@@ -735,6 +766,39 @@ class ListingsHeaderWidget extends AbstractLoopUtilityWidget {
 
 		$this->end_controls_tab();
 		$this->end_controls_tabs();
+
+		$filter_button_selector = '{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn, {{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle';
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'header_filter_button_border_group',
+				'selector' => $filter_button_selector,
+				'exclude'  => [ 'color' ],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'header_filter_button_shadow',
+				'selector' => $filter_button_selector,
+			]
+		);
+
+		$this->add_responsive_control(
+			'header_filter_button_icon_size',
+			[
+				'label'      => __( 'Icon Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn .directorist-icon-mask:after, {{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle .directorist-icon-mask:after' => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn svg, {{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle svg' => 'width: {{SIZE}}{{UNIT}}; height: {{SIZE}}{{UNIT}};',
+					'{{WRAPPER}} .directorist-elementor-listings-header .directorist-filter-btn i:not(.directorist-icon-mask), {{WRAPPER}} .directorist-elementor-listings-header .directorist-archive-sidebar-toggle i:not(.directorist-icon-mask)' => 'font-size: {{SIZE}}{{UNIT}};',
+				],
+			]
+		);
 
 		$this->add_responsive_control(
 			'header_filter_button_padding',

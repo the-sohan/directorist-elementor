@@ -21,9 +21,10 @@ class ElementTreeStyleService {
 	 *
 	 * @param array<int,array<string,mixed>> $elements Raw elements.
 	 * @param int                            $post_id Owning Elementor document.
+	 * @param string                         $scope Style-fragment scope identifier.
 	 * @return string
 	 */
-	public function render_style_tag( array $elements, int $post_id = 0 ): string {
+	public function render_style_tag( array $elements, int $post_id = 0, string $scope = 'element-tree' ): string {
 		if ( empty( $elements ) || ! class_exists( Post::class ) ) {
 			return '';
 		}
@@ -52,7 +53,8 @@ class ElementTreeStyleService {
 		}
 
 		return sprintf(
-			'<style class="directorist-elementor-search-branch-styles" data-elementor-post-id="%1$d">%2$s</style>',
+			'<style class="directorist-elementor-branch-styles" data-direl-style-scope="%1$s" data-elementor-post-id="%2$d">%3$s</style>',
+			esc_attr( sanitize_key( $scope ) ),
 			$post_id,
 			$css
 		);

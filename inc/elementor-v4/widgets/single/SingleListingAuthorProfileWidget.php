@@ -291,6 +291,22 @@ class SingleListingAuthorProfileWidget extends Container {
 			]
 		);
 
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'header_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-author-profile__header',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'header_shadow',
+				'selector' => '{{WRAPPER}} .directorist-elementor-author-profile__header',
+			]
+		);
+
 		$this->add_responsive_control(
 			'header_padding',
 			[
@@ -310,6 +326,22 @@ class SingleListingAuthorProfileWidget extends Container {
 			[
 				'label' => __( 'Body', 'directorist-elementor' ),
 				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'body_border',
+				'selector' => '{{WRAPPER}} .directorist-elementor-author-profile__body',
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'body_shadow',
+				'selector' => '{{WRAPPER}} .directorist-elementor-author-profile__body',
 			]
 		);
 

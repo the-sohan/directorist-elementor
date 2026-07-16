@@ -14,6 +14,7 @@ use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Render\ElementTreeRenderService;
+use DirectoristElementor\ElementorV4\Render\ElementTreeStyleService;
 use DirectoristElementor\ElementorV4\Render\LoopRenderService;
 use DirectoristElementor\ElementorV4\Render\MapCardTemplateContext;
 use Elementor\Controls_Manager;
@@ -494,6 +495,7 @@ class ListingCardTemplateElement extends Container {
 		);
 
 		echo '<div ' . $this->format_html_attributes( $attributes ) . '>';
+		$this->render_scoped_element_styles( $settings, $loop_context, $active_dir, $active_view );
 
 		if ( $this->is_editor_context() && ! empty( $loop_context ) ) {
 			$this->render_editor_results_preview( $children, $settings, $loop_context );
@@ -508,6 +510,72 @@ class ListingCardTemplateElement extends Container {
 		}
 
 		echo '</div>';
+	}
+
+	/**
+	 * Render Elementor CSS for the active raw card-template branches.
+	 *
+	 * Scoped card children live outside Elementor's projected document tree, so
+	 * their native responsive and global styles must travel with AJAX previews.
+	 *
+	 * @param array<string,mixed> $settings Card-template settings.
+	 * @param array<string,mixed> $loop_context Active loop context.
+	 * @param int                 $active_directory_id Active directory type id.
+	 * @param string              $active_view Active view type.
+	 * @return void
+	 */
+	protected function render_scoped_element_styles( array $settings, array $loop_context, int $active_directory_id, string $active_view ): void {
+		$directory_ids = $active_directory_id > 0 ? [ $active_directory_id ] : [];
+
+		foreach ( (array) ( $loop_context['listing_ids'] ?? [] ) as $listing_id ) {
+			$directory_type_id = DirectoristBridge::get_instance()->get_listing_directory_type_id( absint( $listing_id ) );
+
+			if ( $directory_type_id > 0 ) {
+				$directory_ids[] = $directory_type_id;
+			}
+		}
+
+		$directory_ids = array_values( array_unique( array_filter( array_map( 'absint', $directory_ids ) ) ) );
+		if ( empty( $directory_ids ) ) {
+			return;
+		}
+
+		$views        = [ sanitize_key( $active_view ?: 'grid' ) ];
+		$display_mode = sanitize_key( (string) ( $loop_context['display_mode'] ?? 'default' ) );
+		$map_settings = is_array( $loop_context['map_list_settings'] ?? null ) ? (array) $loop_context['map_list_settings'] : [];
+
+		if ( 'map_list' === $display_mode && ! empty( $map_settings['show_map_card'] ) ) {
+			$views[] = 'map';
+		}
+
+		$elements         = [];
+		$loaded_keys      = [];
+		$scoped_templates = $this->get_scoped_templates( $settings );
+
+		foreach ( $directory_ids as $directory_type_id ) {
+			foreach ( array_values( array_unique( $views ) ) as $view_type ) {
+				$scope_key = $this->build_template_key( $directory_type_id, $view_type );
+
+				if ( isset( $loaded_keys[ $scope_key ] ) ) {
+					continue;
+				}
+
+				$loaded_keys[ $scope_key ] = true;
+				$template                  = $scoped_templates[ sanitize_key( $scope_key ) ] ?? null;
+
+				foreach ( (array) ( $template['elements'] ?? [] ) as $element ) {
+					if ( is_array( $element ) ) {
+						$elements[] = $element;
+					}
+				}
+			}
+		}
+
+		if ( empty( $elements ) ) {
+			return;
+		}
+
+		echo ElementTreeStyleService::get_instance()->render_style_tag( $elements, 0, 'card-' . $this->get_id() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Elementor's native CSS compiler produces scoped declarations.
 	}
 
 	/**
