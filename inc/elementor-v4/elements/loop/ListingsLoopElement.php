@@ -119,6 +119,19 @@ class ListingsLoopElement extends Container {
 	 * @return array<string,mixed>
 	 */
 	protected function normalize_loop_settings( array $settings ): array {
+		$raw_data     = $this->get_raw_data();
+		$raw_settings = is_array( $raw_data['settings'] ?? null ) ? (array) $raw_data['settings'] : [];
+
+		// Elementor omits conditionally hidden controls from display settings.
+		// Keep every saved view/display-mode value available to frontend switches,
+		// while allowing resolved globals and dynamic values to take precedence.
+		$settings = array_replace_recursive(
+			$raw_settings,
+			array_filter(
+				$settings,
+				static fn( $value ): bool => null !== $value
+			)
+		);
 		$settings['directorist_elementor_source'] = $this->get_loop_source();
 		$settings['editor_notice'] = $this->get_editor_notice();
 

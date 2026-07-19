@@ -707,8 +707,8 @@ class LoopRenderService {
 		$columns_desktop = $columns_override > 0
 			? $this->normalize_loop_columns( $columns_override )
 			: $this->normalize_loop_columns( $settings['columns'] ?? 3 );
-		$columns_tablet  = $this->resolve_responsive_loop_columns( $settings, 'columns_tablet', $columns_desktop );
-		$columns_mobile  = $this->resolve_responsive_loop_columns( $settings, 'columns_mobile', $columns_tablet );
+		$columns_tablet  = $this->resolve_responsive_loop_columns( $settings, 'columns_tablet', 2 );
+		$columns_mobile  = $this->resolve_responsive_loop_columns( $settings, 'columns_mobile', 1 );
 
 		if ( 'grid' !== $active_view ) {
 			$columns_desktop = 1;
@@ -910,7 +910,7 @@ class LoopRenderService {
 	}
 
 	/**
-	 * Resolve a responsive loop columns value with fallback chaining.
+	 * Resolve a responsive loop columns value with its device default.
 	 *
 	 * @param array<string,mixed> $settings Loop settings.
 	 * @param string              $setting_key Responsive setting key.

@@ -1242,7 +1242,6 @@ class ListingCardTemplateElement extends Container {
 		}
 
 		$settings          = $this->get_settings_for_display();
-		$children          = array_values( $this->get_children() );
 		$loop_context      = RenderContext::get_instance()->current_loop_context();
 		$listing_ids       = array_values( array_map( 'absint', (array) ( $loop_context['listing_ids'] ?? [] ) ) );
 		$listing_index     = array_search( $listing_id, $listing_ids, true );
@@ -1261,7 +1260,9 @@ class ListingCardTemplateElement extends Container {
 		ob_start();
 
 		try {
-			$this->render_single_listing_card( $children, $settings, $directory_type_id, 'map', false );
+			// Map popups must render only their dedicated scoped branch. Projected
+			// editor children belong to the currently edited branch and may be grid/list.
+			$this->render_single_listing_card( [], $settings, $directory_type_id, 'map' );
 		} finally {
 			RenderContext::get_instance()->pop_listing_context();
 		}

@@ -10,8 +10,11 @@
 		const LOOP_MAP_SELECTOR = `${ LOOP_SELECTOR } .directorist-elementor-loop__map`;
 		const MAP_PREVIEW_SELECTOR = '.directorist-elementor-card-template__map-preview';
 	const MAP_CONTEXT_SELECTOR = `${ MAP_LIST_SELECTOR }, ${ LOOP_MAP_SELECTOR }, ${ MAP_PREVIEW_SELECTOR }`;
+	const MAP_POPUP_CONTEXT_SELECTOR = `${ LOOP_MAP_SELECTOR }, ${ MAP_PREVIEW_SELECTOR }`;
 	const LISTING_ID_SELECTOR = '[data-directorist-listing-id]';
 	const MOBILE_MEDIA_QUERY = '(max-width: 991px)';
+	const MAP_POPUP_HORIZONTAL_GUTTER = 24;
+	const MAP_POPUP_VERTICAL_RESERVE = 72;
 	const pendingRequests = new Map();
 	const standaloneHomepageSearchRequests = new WeakMap();
 	const LOOP_FORM_SELECTOR = `${ LOOP_SELECTOR } form.directorist-search-form, ${ LOOP_SELECTOR } form.directorist-basic-search, ${ LOOP_SELECTOR } form.directorist-advanced-search, ${ LOOP_SELECTOR } form.directorist-advanced-filter__form`;
@@ -294,7 +297,7 @@
 
 	function getMapViewportElement( mapRoot ) {
 		return mapRoot && mapRoot.querySelector
-			? mapRoot.querySelector( '#map, .atbdp-map, .directorist-map, .directorist-map-wrapper' )
+			? mapRoot.querySelector( '.leaflet-container, .atbdp-map, #map, .directorist-map, .directorist-map-wrapper' )
 			: null;
 	}
 
@@ -544,7 +547,7 @@
 	}
 
 	function resolveLeafletContext( mapList ) {
-		const mapElement = mapList.querySelector( '#map' );
+		const mapElement = mapList.querySelector( '#map, .directorist-map.leaflet-container, .leaflet-container' );
 		if ( ! mapElement || ! mapElement.__directoristDirelLeafletMap ) {
 			return null;
 		}
@@ -631,6 +634,341 @@
 
 	function resolveMapListContext( mapList ) {
 		return resolveLeafletContext( mapList ) || resolveGoogleContext( mapList );
+	}
+
+	function getMapPopupElement( mapRoot ) {
+		return mapRoot && mapRoot.querySelector
+			? mapRoot.querySelector( '.leaflet-popup, .gm-style-iw-c' )
+			: null;
+	}
+
+	function getMapPopupContentElement( mapRoot ) {
+		return mapRoot && mapRoot.querySelector
+			? mapRoot.querySelector( '.leaflet-popup-content, .gm-style-iw-d' )
+			: null;
+	}
+
+	function applyMapPopupGeometry( mapRoot ) {
+		const mapElement = getMapViewportElement( mapRoot );
+		if ( ! mapElement || ! mapRoot || ! mapRoot.style ) {
+			return null;
+		}
+
+		const mapRect = mapElement.getBoundingClientRect();
+		if ( mapRect.width <= 0 || mapRect.height <= 0 ) {
+			return null;
+		}
+
+		const defaultPreferredWidth = window.matchMedia( '(max-width: 767px)' ).matches ? 320 : 360;
+		const availableWidth = Math.max( 1, Math.floor( mapRect.width - ( MAP_POPUP_HORIZONTAL_GUTTER * 2 ) ) );
+		const availableHeight = Math.max( 1, Math.floor( mapRect.height - MAP_POPUP_VERTICAL_RESERVE ) );
+		const popupContent = getMapPopupContentElement( mapRoot );
+		const intrinsicWidth = popupContent ? Math.ceil( popupContent.scrollWidth ) : 0;
+		const preferredWidth = Math.max( defaultPreferredWidth, intrinsicWidth );
+
+		mapRoot.style.setProperty( '--direl-map-popup-width', `${ Math.min( preferredWidth, availableWidth ) }px` );
+		mapRoot.style.setProperty( '--direl-map-popup-max-width', `${ availableWidth }px` );
+		mapRoot.style.setProperty( '--direl-map-popup-max-height', `${ availableHeight }px` );
+
+		return mapElement;
+	}
+
+	function panMapPopupIntoView( context, mapRoot ) {
+		if ( ! context || ! context.map || ! mapRoot ) {
+			return;
+		}
+
+		const mapElement = getMapViewportElement( mapRoot );
+		const popupElement = getMapPopupElement( mapRoot );
+		if ( ! mapElement || ! popupElement ) {
+			return;
+		}
+
+		const mapRect = mapElement.getBoundingClientRect();
+		const popupRect = popupElement.getBoundingClientRect();
+		let offsetX = 0;
+		let offsetY = 0;
+
+		if ( popupRect.left < mapRect.left + MAP_POPUP_HORIZONTAL_GUTTER ) {
+			offsetX = popupRect.left - mapRect.left - MAP_POPUP_HORIZONTAL_GUTTER;
+		} else if ( popupRect.right > mapRect.right - MAP_POPUP_HORIZONTAL_GUTTER ) {
+			offsetX = popupRect.right - mapRect.right + MAP_POPUP_HORIZONTAL_GUTTER;
+		}
+
+		if ( popupRect.top < mapRect.top + MAP_POPUP_HORIZONTAL_GUTTER ) {
+			offsetY = popupRect.top - mapRect.top - MAP_POPUP_HORIZONTAL_GUTTER;
+		} else if ( popupRect.bottom > mapRect.bottom - MAP_POPUP_HORIZONTAL_GUTTER ) {
+			offsetY = popupRect.bottom - mapRect.bottom + MAP_POPUP_HORIZONTAL_GUTTER;
+		}
+
+		if ( 0 === offsetX && 0 === offsetY ) {
+			return;
+		}
+
+		if ( 'leaflet' === context.type && context.map.panBy ) {
+			context.map.panBy( [ offsetX, offsetY ], { animate: false } );
+		} else if ( 'google' === context.type && context.map.panBy ) {
+			context.map.panBy( offsetX, offsetY );
+		}
+	}
+
+	function adjustMapPopupGeometry( mapRoot ) {
+		if ( ! applyMapPopupGeometry( mapRoot ) || ! getMapPopupElement( mapRoot ) ) {
+			return;
+		}
+
+		const context = resolveMapListContext( mapRoot );
+		if ( ! context ) {
+			return;
+		}
+
+		window.requestAnimationFrame( function() {
+			panMapPopupIntoView( context, mapRoot );
+		} );
+	}
+
+	function scheduleMapPopupAdjustment( mapRoot ) {
+		if ( ! mapRoot ) {
+			return;
+		}
+
+		window.clearTimeout( mapRoot.__directoristDirelMapPopupTimer );
+		window.cancelAnimationFrame( mapRoot.__directoristDirelMapPopupFrame || 0 );
+		mapRoot.__directoristDirelMapPopupFrame = window.requestAnimationFrame( function() {
+			adjustMapPopupGeometry( mapRoot );
+		} );
+		mapRoot.__directoristDirelMapPopupTimer = window.setTimeout( function() {
+			adjustMapPopupGeometry( mapRoot );
+		}, 180 );
+	}
+
+	function bindMapViewportEvents( mapRoot, context ) {
+		if ( ! mapRoot || ! context || ! context.map ) {
+			return;
+		}
+
+		const previousBinding = mapRoot.__directoristDirelMapViewportBinding;
+		if ( previousBinding && previousBinding.map === context.map ) {
+			return;
+		}
+
+		if ( previousBinding && 'leaflet' === previousBinding.type && previousBinding.map && previousBinding.map.off ) {
+			previousBinding.map.off( 'zoomend', previousBinding.handler );
+			previousBinding.map.off( 'moveend', previousBinding.handler );
+		} else if ( previousBinding && 'google' === previousBinding.type && previousBinding.listeners ) {
+			previousBinding.listeners.forEach( function( listener ) {
+				if ( listener && listener.remove ) {
+					listener.remove();
+				}
+			} );
+		}
+
+		const handler = function() {
+			scheduleMapPopupAdjustment( mapRoot );
+		};
+		if ( 'leaflet' === context.type && context.map.on ) {
+			context.map.on( 'zoomend', handler );
+			context.map.on( 'moveend', handler );
+			mapRoot.__directoristDirelMapViewportBinding = {
+				type: 'leaflet',
+				map: context.map,
+				handler,
+			};
+		} else if (
+			'google' === context.type &&
+			window.google &&
+			window.google.maps &&
+			window.google.maps.event &&
+			window.google.maps.event.addListener
+		) {
+			mapRoot.__directoristDirelMapViewportBinding = {
+				type: 'google',
+				map: context.map,
+				handler,
+				listeners: [
+					window.google.maps.event.addListener( context.map, 'zoom_changed', handler ),
+					window.google.maps.event.addListener( context.map, 'idle', handler ),
+				],
+			};
+		}
+	}
+
+	function captureMapPopupForViewportChange( mapRoot ) {
+		const context = resolveMapListContext( mapRoot );
+		const source = context && 'leaflet' === context.type && context.map && context.map._popup
+			? context.map._popup._source
+			: null;
+		if ( ! source || ! source.openPopup ) {
+			return;
+		}
+
+		mapRoot.__directoristDirelPendingPopupSource = source;
+		window.clearTimeout( mapRoot.__directoristDirelPendingPopupCleanupTimer );
+		mapRoot.__directoristDirelPendingPopupCleanupTimer = window.setTimeout( function() {
+			mapRoot.__directoristDirelPendingPopupSource = null;
+		}, 1200 );
+	}
+
+	function restoreMapPopupAfterViewportChange( mapRoot, context ) {
+		const source = mapRoot ? mapRoot.__directoristDirelPendingPopupSource : null;
+		if ( ! source || ! source.openPopup || ! context || 'leaflet' !== context.type ) {
+			return;
+		}
+
+		if ( context.map && context.map._popup && context.map._popup._source === source ) {
+			return;
+		}
+
+		const openPopup = function() {
+			source.openPopup();
+			scheduleMapPopupAdjustment( mapRoot );
+		};
+		const clusterGroup = source.__parent && source.__parent._group ? source.__parent._group : null;
+
+		if ( source._map ) {
+			openPopup();
+		} else if ( clusterGroup && clusterGroup.zoomToShowLayer ) {
+			clusterGroup.zoomToShowLayer( source, openPopup );
+		}
+	}
+
+	function synchronizeMapViewport( mapRoot ) {
+		if ( ! mapRoot || ! mapRoot.isConnected ) {
+			return;
+		}
+
+		const context = resolveMapListContext( mapRoot );
+		if ( ! context || ! context.map ) {
+			applyMapPopupGeometry( mapRoot );
+			mapRoot.__directoristDirelMapProviderReadyAttempts =
+				( mapRoot.__directoristDirelMapProviderReadyAttempts || 0 ) + 1;
+			if ( mapRoot.__directoristDirelMapProviderReadyAttempts <= 50 ) {
+				window.clearTimeout( mapRoot.__directoristDirelMapProviderReadyTimer );
+				mapRoot.__directoristDirelMapProviderReadyTimer = window.setTimeout( function() {
+					synchronizeMapViewport( mapRoot );
+				}, 100 );
+			}
+			return;
+		}
+
+		mapRoot.__directoristDirelMapProviderReadyAttempts = 0;
+		window.clearTimeout( mapRoot.__directoristDirelMapProviderReadyTimer );
+		bindMapViewportEvents( mapRoot, context );
+		if ( context && 'leaflet' === context.type && context.map && context.map.invalidateSize ) {
+			context.map.invalidateSize( { animate: false, pan: false } );
+		} else if (
+			context &&
+			'google' === context.type &&
+			window.google &&
+			window.google.maps &&
+			window.google.maps.event &&
+			window.google.maps.event.trigger
+		) {
+			const center = context.map && context.map.getCenter ? context.map.getCenter() : null;
+			window.google.maps.event.trigger( context.map, 'resize' );
+			if ( center && context.map && context.map.setCenter ) {
+				context.map.setCenter( center );
+			}
+		}
+
+		restoreMapPopupAfterViewportChange( mapRoot, context );
+		applyMapPopupGeometry( mapRoot );
+		scheduleMapPopupAdjustment( mapRoot );
+	}
+
+	function scheduleMapViewportSynchronization( mapRoot ) {
+		if ( ! mapRoot ) {
+			return;
+		}
+
+		window.clearTimeout( mapRoot.__directoristDirelMapViewportTimer );
+		window.cancelAnimationFrame( mapRoot.__directoristDirelMapViewportFrame || 0 );
+		mapRoot.__directoristDirelMapViewportFrame = window.requestAnimationFrame( function() {
+			synchronizeMapViewport( mapRoot );
+		} );
+		mapRoot.__directoristDirelMapViewportTimer = window.setTimeout( function() {
+			synchronizeMapViewport( mapRoot );
+		}, 180 );
+	}
+
+	function initializeMapPopupContainment( mapRoot ) {
+		if ( ! mapRoot || mapRoot.__directoristDirelMapPopupBound ) {
+			return;
+		}
+
+		mapRoot.__directoristDirelMapPopupBound = true;
+
+		const observer = new window.MutationObserver( function( mutations ) {
+			const popupChanged = mutations.some( function( mutation ) {
+				const target = 1 === mutation.target.nodeType ? mutation.target : mutation.target.parentElement;
+				if ( target && target.closest && target.closest( '.leaflet-popup, .gm-style-iw-c' ) ) {
+					return true;
+				}
+
+				return Array.from( mutation.addedNodes || [] ).some( function( node ) {
+					return 1 === node.nodeType && (
+						node.matches( '.leaflet-popup, .gm-style-iw-c' ) ||
+						( node.querySelector && node.querySelector( '.leaflet-popup, .gm-style-iw-c' ) )
+					);
+				} );
+			} );
+
+			if ( popupChanged ) {
+				scheduleMapPopupAdjustment( mapRoot );
+			}
+		} );
+		observer.observe( mapRoot, { childList: true, subtree: true } );
+		mapRoot.__directoristDirelMapPopupObserver = observer;
+
+		mapRoot.addEventListener( 'load', function( event ) {
+			if ( event.target && event.target.closest && event.target.closest( '.leaflet-popup, .gm-style-iw-c' ) ) {
+				scheduleMapPopupAdjustment( mapRoot );
+			}
+		}, true );
+
+		mapRoot.addEventListener( 'click', function( event ) {
+			if ( event.target && event.target.closest && event.target.closest( '#gmap_full_screen_button' ) ) {
+				captureMapPopupForViewportChange( mapRoot );
+				scheduleMapViewportSynchronization( mapRoot );
+			}
+		}, true );
+
+		if ( 'function' === typeof window.ResizeObserver ) {
+			const mapElement = getMapViewportElement( mapRoot );
+			if ( mapElement ) {
+				const resizeObserver = new window.ResizeObserver( function() {
+					scheduleMapViewportSynchronization( mapRoot );
+				} );
+				resizeObserver.observe( mapElement );
+				mapRoot.__directoristDirelMapPopupResizeObserver = resizeObserver;
+				mapElement.addEventListener( 'fullscreenchange', function() {
+					scheduleMapViewportSynchronization( mapRoot );
+				} );
+				mapElement.addEventListener( 'webkitfullscreenchange', function() {
+					scheduleMapViewportSynchronization( mapRoot );
+				} );
+			}
+		}
+
+		applyMapPopupGeometry( mapRoot );
+		scheduleMapViewportSynchronization( mapRoot );
+	}
+
+	function initializeMapPopupContainments( root = document ) {
+		const scope = root && root.querySelectorAll ? root : document;
+		const mapRoots = [];
+
+		if ( scope.matches && scope.matches( MAP_POPUP_CONTEXT_SELECTOR ) ) {
+			mapRoots.push( scope );
+		}
+
+		scope.querySelectorAll( MAP_POPUP_CONTEXT_SELECTOR ).forEach( function( mapRoot ) {
+			if ( ! mapRoots.includes( mapRoot ) ) {
+				mapRoots.push( mapRoot );
+			}
+		} );
+
+		mapRoots.forEach( initializeMapPopupContainment );
 	}
 
 	function focusMapListMarker( context, markerData, zoomLevel, openPopup = true ) {
@@ -925,6 +1263,7 @@
 		scheduleMapProviderPatchInstall();
 		const scope = root && root.querySelectorAll ? root : document;
 		scope.querySelectorAll( MAP_LIST_SELECTOR ).forEach( initializeMapList );
+		initializeMapPopupContainments( scope );
 	}
 
 	function getMapPreviewMarkerData( context ) {

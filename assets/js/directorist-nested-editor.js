@@ -41,6 +41,7 @@
 	const cardTemplateSettingsLockTimers = new Map();
 	const cardTemplateSettingsLockFlushTimers = new Map();
 	const cardTemplateLockedWrapperChanges = new Set();
+	const cardTemplateProjectionStates = new Map();
 	const trackedCardTemplateContainers = new Map();
 	const trackedRelatedListingsContainers = new Map();
 	const trackedSingleMapContainers = new Map();
@@ -2040,7 +2041,21 @@
 		return normalized;
 	}
 
-	function serializeCardTemplateChildren( container ) {
+	function getCardTemplateProjectionState( container ) {
+		const lockKey = getContainerLockKey( container, 'card-template-scope' );
+
+		if ( ! cardTemplateProjectionStates.has( lockKey ) ) {
+			cardTemplateProjectionStates.set( lockKey, {
+				initialized: false,
+				key: '',
+				transition: 0,
+			} );
+		}
+
+		return cardTemplateProjectionStates.get( lockKey );
+	}
+
+	function getCardTemplateRawChildModels( container ) {
 		const elements =
 			container &&
 			container.model &&
@@ -2051,15 +2066,83 @@
 
 		if ( elements && 'function' === typeof elements.forEach ) {
 			elements.forEach( function( childModel ) {
-				const child = serializeElementModel( childModel );
-
-				if ( child ) {
-					children.push( child );
+				if ( childModel ) {
+					children.push( childModel );
 				}
 			} );
 		}
 
 		return children;
+	}
+
+	function getCardTemplateElementIds( elements ) {
+		return ( Array.isArray( elements ) ? elements : [] )
+			.map( function( element ) {
+				return String( element && element.id || '' );
+			} )
+			.filter( Boolean );
+	}
+
+	function getCardTemplateProjectionIds( container ) {
+		return getCardTemplateRawChildModels( container )
+			.map( function( childModel ) {
+				return childModel && 'function' === typeof childModel.get
+					? String( childModel.get( 'id' ) || '' )
+					: '';
+			} )
+			.filter( Boolean );
+	}
+
+	function cardTemplateProjectionMatches( container, elements ) {
+		return JSON.stringify( getCardTemplateProjectionIds( container ) ) === JSON.stringify( getCardTemplateElementIds( elements ) );
+	}
+
+	function getCardTemplateElementOwners( scopes ) {
+		const owners = {};
+
+		Object.keys( scopes || {} ).forEach( function( scopeKey ) {
+			const scope = normalizeCardTemplateScope( scopes[ scopeKey ] );
+
+			getCardTemplateElementIds( scope.elements ).forEach( function( elementId ) {
+				if ( ! owners[ elementId ] ) {
+					owners[ elementId ] = [];
+				}
+
+				if ( -1 === owners[ elementId ].indexOf( scopeKey ) ) {
+					owners[ elementId ].push( scopeKey );
+				}
+			} );
+		} );
+
+		return owners;
+	}
+
+	function serializeCardTemplateChildren( container, state, scopes ) {
+		const owners = getCardTemplateElementOwners( scopes );
+		const children = [];
+		let valid = true;
+
+		getCardTemplateRawChildModels( container ).forEach( function( childModel ) {
+			const elementId = childModel && 'function' === typeof childModel.get
+				? String( childModel.get( 'id' ) || '' )
+				: '';
+			const foreignOwners = ( owners[ elementId ] || [] ).filter( function( ownerKey ) {
+				return ! state || ownerKey !== state.key;
+			} );
+
+			if ( foreignOwners.length ) {
+				valid = false;
+				return;
+			}
+
+			const child = serializeElementModel( childModel );
+
+			if ( child ) {
+				children.push( child );
+			}
+		} );
+
+		return { elements: children, valid };
 	}
 
 	function persistCardTemplateActiveScope( container, scopeState, options ) {
@@ -2089,6 +2172,12 @@
 
 		const scopes = getCardTemplateScopes( container );
 		const settings = getContainerSettings( container );
+		const activeKey = String( getSettingValue( settings, 'active_template_key', '' ) || '' );
+
+		if ( activeKey && activeKey !== state.key ) {
+			return false;
+		}
+
 		const existingScope = normalizeCardTemplateScopeForState( scopes[ state.key ], {
 			directoryTypeId: state.directoryTypeId,
 			viewType: state.viewType,
@@ -2105,12 +2194,18 @@
 			return false;
 		}
 
+		const projection = serializeCardTemplateChildren( container, state, scopes );
+
+		if ( ! projection.valid ) {
+			return false;
+		}
+
 		const nextScope = normalizeCardTemplateScope( {
 			directory_type_id: state.directoryTypeId,
 			view_type: state.viewType,
 			label: state.label,
 			settings: extractCardTemplateScopeSettings( settings ),
-			elements: serializeCardTemplateChildren( container ),
+			elements: projection.elements,
 		}, state );
 		const currentSerialized = JSON.stringify( scopes[ state.key ] || {} );
 		const nextSerialized = JSON.stringify( nextScope );
@@ -3410,41 +3505,105 @@
 		} );
 	}
 
-	function replaceCardTemplateChildren( container, elements ) {
+	async function runCardTemplateChildDelete( container, collection, childModel ) {
+		const childId = childModel && 'function' === typeof childModel.get
+			? childModel.get( 'id' )
+			: '';
+		const childContainer =
+			childId &&
+			window.elementor &&
+			'function' === typeof window.elementor.getContainer
+				? window.elementor.getContainer( childId )
+				: null;
+
+		if ( childContainer ) {
+			try {
+				await Promise.resolve(
+					window.$e.run( 'document/elements/delete', {
+						container: normalizeContainer( childContainer ),
+						force: true,
+					} )
+				);
+				return;
+			} catch ( error ) {
+				void error;
+			}
+		}
+
+		if ( collection && 'function' === typeof collection.remove ) {
+			collection.remove( childModel );
+		}
+	}
+
+	async function createCardTemplateChildren( container, elements ) {
+		for ( let index = 0; index < elements.length; index++ ) {
+			await Promise.resolve(
+				window.$e.run( 'document/elements/create', {
+					container,
+					model: buildElementModelWithIds( elements[ index ] ),
+					options: {
+						edit: false,
+						at: index,
+					},
+				} )
+			);
+		}
+	}
+
+	function waitForCardTemplateProjection( container, elements, attemptsLeft ) {
+		if ( cardTemplateProjectionMatches( container, elements ) || attemptsLeft <= 0 ) {
+			return Promise.resolve( cardTemplateProjectionMatches( container, elements ) );
+		}
+
+		return new Promise( function( resolve ) {
+			window.setTimeout( function() {
+				resolve( waitForCardTemplateProjection( container, elements, attemptsLeft - 1 ) );
+			}, 40 );
+		} );
+	}
+
+	async function replaceCardTemplateChildren( container, elements ) {
 		if (
 			! container ||
 			! window.$e ||
 			'function' !== typeof window.$e.run
 		) {
-			return;
+			return false;
 		}
 
-		getChildContainers( container ).slice().reverse().forEach( function( childContainer ) {
-			window.$e.run( 'document/elements/delete', {
-				container: childContainer,
-				force: true,
-			} );
-		} );
+		const collection = container.model && 'function' === typeof container.model.get
+			? container.model.get( 'elements' )
+			: null;
+		const childModels = getCardTemplateRawChildModels( container ).slice().reverse();
+		const nextElements = Array.isArray( elements ) ? elements : [];
 
-		( Array.isArray( elements ) ? elements : [] ).forEach( function( element, index ) {
-			window.$e.run( 'document/elements/create', {
-				container,
-				model: buildElementModelWithIds( element ),
-				options: {
-					edit: false,
-					at: index,
-				},
-			} );
-		} );
+		for ( const childModel of childModels ) {
+			await runCardTemplateChildDelete( container, collection, childModel );
+		}
+
+		await createCardTemplateChildren( container, nextElements );
+
+		if ( await waitForCardTemplateProjection( container, nextElements, 20 ) ) {
+			return true;
+		}
+
+		// A model may not have a hydrated Elementor container during the first
+		// editor render. Reset only as a last resort, then rebuild the projection.
+		if ( collection && 'function' === typeof collection.reset ) {
+			collection.reset( [] );
+			await createCardTemplateChildren( container, nextElements );
+		}
+
+		return waitForCardTemplateProjection( container, nextElements, 20 );
 	}
 
-	function syncCardTemplateScope( container ) {
+	async function syncCardTemplateScope( container ) {
 		if (
 			CARD_TEMPLATE_WIDGET !== getContainerType( container ) ||
 			! window.$e ||
 			'function' !== typeof window.$e.run
 		) {
-			return;
+			return false;
 		}
 
 		const settings = getContainerSettings( container );
@@ -3454,56 +3613,74 @@
 		const settingsLockKey = getContainerLockKey( container, 'card-template-settings' );
 
 		if ( ! desired.key || branchSyncLocks.has( lockKey ) ) {
-			return;
+			return false;
 		}
 
 		if ( cardTemplateSettingsLocks.has( settingsLockKey ) ) {
 			scheduleCardTemplateSettingsLockFlush( container, 80 );
-			return;
+			return false;
 		}
 
 		branchSyncLocks.add( lockKey );
+		const projectionState = getCardTemplateProjectionState( container );
+		const transition = projectionState.transition + 1;
+		projectionState.transition = transition;
 
 		try {
-			if ( ! currentKey ) {
-				const initialScopes = getCardTemplateScopes( container );
-				const initialScope = normalizeCardTemplateScopeForState( initialScopes[ desired.key ], {
+			const scopes = getCardTemplateScopes( container );
+			const hasDesiredScope = Object.prototype.hasOwnProperty.call( scopes, desired.key );
+
+			if ( ! currentKey || currentKey === desired.key ) {
+				if ( ! hasDesiredScope ) {
+					const projection = serializeCardTemplateChildren( container, desired, scopes );
+					const initialScope = normalizeCardTemplateScopeForState( {
+						settings: extractCardTemplateScopeSettings( settings ),
+						elements: projection.valid ? projection.elements : [],
+					}, desired );
+
+					scopes[ desired.key ] = initialScope;
+					setCardTemplateScopes( container, scopes );
+				}
+
+				const initialScope = normalizeCardTemplateScopeForState( scopes[ desired.key ], {
 					directoryTypeId: desired.directoryTypeId,
 					viewType: desired.viewType,
 					label: desired.label,
 				} );
+				const currentProjection = serializeCardTemplateChildren( container, desired, scopes );
+				const projectionInitializedForScope =
+					projectionState.initialized &&
+					projectionState.key === desired.key;
+				const mustRestoreProjection =
+					! currentProjection.valid ||
+					(
+						! projectionInitializedForScope &&
+						! cardTemplateProjectionMatches( container, initialScope.elements || [] )
+					);
 
 				setSettingValue( container, 'active_template_key', desired.key );
 
-				if ( isCardTemplateScopeMissingLiveSettings( settings, initialScope.settings || {} ) ) {
+				if (
+					mustRestoreProjection ||
+					isCardTemplateScopeMissingLiveSettings( settings, initialScope.settings || {} )
+				) {
 					hydrateCardTemplateScopeSettings( container, initialScope.settings || {} );
 					applyCardTemplateSettingsToEditor( container );
-					return;
 				}
 
-				persistCardTemplateActiveScope( container, desired );
-				return;
-			}
+				if ( mustRestoreProjection ) {
+					projectionState.initialized = false;
 
-			if ( currentKey === desired.key ) {
-				const currentScopes = getCardTemplateScopes( container );
-				const currentScope = normalizeCardTemplateScopeForState( currentScopes[ desired.key ], {
-					directoryTypeId: desired.directoryTypeId,
-					viewType: desired.viewType,
-					label: desired.label,
-				} );
-
-				if ( isCardTemplateScopeMissingLiveSettings( settings, currentScope.settings || {} ) ) {
-					hydrateCardTemplateScopeSettings( container, currentScope.settings || {} );
-					applyCardTemplateSettingsToEditor( container );
-					return;
+					if ( ! await replaceCardTemplateChildren( container, initialScope.elements || [] ) ) {
+						return false;
+					}
 				}
 
-				persistCardTemplateActiveScope( container, desired );
-				return;
+				projectionState.initialized = true;
+				projectionState.key = desired.key;
+				return true;
 			}
 
-			const scopes = getCardTemplateScopes( container );
 			const panelState = captureCardTemplatePanelState( container );
 			const previousScope = normalizeCardTemplateScope( scopes[ currentKey ], desired );
 			const previousState = {
@@ -3530,12 +3707,39 @@
 			setSettingValue( container, 'active_template_key', desired.key );
 			hydrateCardTemplateScopeSettings( container, targetScope.settings || {} );
 			prepareCardTemplatePanelForStructureSwap( container, panelState );
-			replaceCardTemplateChildren( container, targetScope.elements || [] );
+			projectionState.initialized = false;
+
+			if ( ! await replaceCardTemplateChildren( container, targetScope.elements || [] ) ) {
+				return false;
+			}
+
+			projectionState.initialized = true;
+			projectionState.key = desired.key;
 			scheduleCardTemplatePanelStateRestore( container, panelState );
+			return true;
+		} catch ( error ) {
+			void error;
+			return false;
 		} finally {
-			window.setTimeout( function() {
+			if ( projectionState.transition === transition ) {
 				branchSyncLocks.delete( lockKey );
-			}, 0 );
+			}
+
+			const latestDesired = getCardTemplateScopeState( container );
+			const latestActiveKey = String( getSettingValue( getContainerSettings( container ), 'active_template_key', '' ) || '' );
+
+			if (
+				latestDesired.key &&
+				(
+					latestDesired.key !== latestActiveKey ||
+					! projectionState.initialized ||
+					projectionState.key !== latestDesired.key
+				)
+			) {
+				window.setTimeout( function() {
+					syncCardTemplateScope( container );
+				}, 80 );
+			}
 		}
 	}
 
@@ -7359,6 +7563,9 @@
 
 			onBeforeDestroy: function() {
 				clearCardTemplateDescendantBindings( this );
+				cardTemplateProjectionStates.delete(
+					getContainerLockKey( this.getContainer(), 'card-template-scope' )
+				);
 
 				if ( 'function' === typeof BaseView.prototype.onBeforeDestroy ) {
 					BaseView.prototype.onBeforeDestroy.apply( this, arguments );

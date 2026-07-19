@@ -1355,10 +1355,7 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 
 		$this->enqueue_slider_assets();
 
-		$listing_permalink = DirectoristBridge::get_instance()->get_listing_permalink( $listing_id );
-		$listing_title     = DirectoristBridge::get_instance()->get_listing_title( $listing_id );
-		$has_listing_link  = '' !== trim( $listing_permalink );
-		$root_classes      = [
+		$root_classes = [
 			'directorist-elementor-listing-card-images-slider',
 			'directorist-elementor-listing-card-images-slider--' . $view_mode,
 		];
@@ -1376,13 +1373,13 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 		}
 
 		if ( 'grid' === $view_mode ) {
-			$this->render_structured_items( $slides, $listing_permalink, $listing_title, $has_listing_link, 'grid' );
+			$this->render_structured_items( $slides, 'grid' );
 		} elseif ( 'flex' === $view_mode ) {
-			$this->render_structured_items( $slides, $listing_permalink, $listing_title, $has_listing_link, 'flex' );
+			$this->render_structured_items( $slides, 'flex' );
 		} elseif ( 'masonry' === $view_mode ) {
-			$this->render_structured_items( $slides, $listing_permalink, $listing_title, $has_listing_link, 'masonry' );
+			$this->render_structured_items( $slides, 'masonry' );
 		} else {
-			$this->render_slider_items( $slides, $settings, $listing_permalink, $listing_title, $has_listing_link );
+			$this->render_slider_items( $slides, $settings );
 			$this->render_photo_button( $slides, $settings );
 		}
 
@@ -1409,12 +1406,12 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 		return $this->get_current_listing_id();
 	}
 
-	protected function render_slider_items( array $slides, array $settings, string $listing_permalink, string $listing_title, bool $has_listing_link ): void {
+	protected function render_slider_items( array $slides, array $settings ): void {
 		$slide_count       = count( $slides );
 		$should_use_swiper = $slide_count > 1;
 
 		if ( ! $should_use_swiper ) {
-			$this->render_single_item( $slides[0], $listing_permalink, $listing_title, $has_listing_link );
+			$this->render_single_item( $slides[0] );
 			return;
 		}
 
@@ -1460,7 +1457,7 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 
 		foreach ( $slides as $slide ) {
 			echo '<div class="swiper-slide directorist-elementor-listing-card-images-slider__slide">';
-			$this->render_image_markup( $slide, $listing_permalink, $listing_title, $has_listing_link, 'slide' );
+			$this->render_image_markup( $slide );
 			echo '</div>';
 		}
 
@@ -1480,13 +1477,13 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 		echo '</div>';
 	}
 
-	protected function render_single_item( array $slide, string $listing_permalink, string $listing_title, bool $has_listing_link ): void {
+	protected function render_single_item( array $slide ): void {
 		echo '<div class="directorist-elementor-listing-card-images-slider__single">';
-		$this->render_image_markup( $slide, $listing_permalink, $listing_title, $has_listing_link, 'single' );
+		$this->render_image_markup( $slide );
 		echo '</div>';
 	}
 
-	protected function render_structured_items( array $slides, string $listing_permalink, string $listing_title, bool $has_listing_link, string $mode ): void {
+	protected function render_structured_items( array $slides, string $mode ): void {
 		$track_class = 'directorist-elementor-listing-card-images-slider__' . $mode;
 
 		if ( 'masonry' === $mode ) {
@@ -1504,32 +1501,19 @@ class ListingCardImagesSliderWidget extends AbstractMediaFieldWidget {
 			];
 
 			echo '<div class="' . esc_attr( implode( ' ', array_filter( $item_classes ) ) ) . '">';
-			$this->render_image_markup( $slide, $listing_permalink, $listing_title, $has_listing_link, $mode );
+			$this->render_image_markup( $slide );
 			echo '</div>';
 		}
 
 		echo '</div>';
 	}
 
-	protected function render_image_markup( array $slide, string $listing_permalink, string $listing_title, bool $has_listing_link, string $mode ): void {
-		if ( $has_listing_link ) {
-			printf(
-				'<a class="directorist-elementor-listing-card-images-slider__%1$s-link" href="%2$s" aria-label="%3$s">',
-				esc_attr( $mode ),
-				esc_url( $listing_permalink ),
-				esc_attr( $listing_title )
-			);
-		}
-
+	protected function render_image_markup( array $slide ): void {
 		printf(
 			'<img class="directorist-elementor-listing-card-images-slider__image" src="%1$s" alt="%2$s" loading="lazy" />',
 			esc_url( $slide['src'] ?? '' ),
 			esc_attr( $slide['alt'] ?? '' )
 		);
-
-		if ( $has_listing_link ) {
-			echo '</a>';
-		}
 	}
 
 	protected function render_photo_button( array $slides, array $settings ): void {
