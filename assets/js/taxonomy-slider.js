@@ -334,6 +334,7 @@
       watchOverflow: true,
       observer: true,
       observeParents: true,
+      nested: !!el.closest(".directorist-gbi-related-slider, .directorist-elementor-listings-loop-slider"),
       allowTouchMove: true,
       simulateTouch: true,
       preventClicks: false,

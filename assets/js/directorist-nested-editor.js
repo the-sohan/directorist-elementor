@@ -33,6 +33,8 @@
 	let navigatorObserver = null;
 	let navigatorSyncQueued = false;
 	let searchCompositionSelectionBridgeBound = false;
+	let listingRatingPreviewObserver = null;
+	let listingRatingPreviewDocument = null;
 	const cardScopePersistTimers = new Map();
 	const searchScopePersistTimers = new Map();
 	const cardPanelRestoreTimers = new Map();
@@ -5598,6 +5600,78 @@
 		previewWindow.setTimeout( run, 0 );
 	}
 
+	function applyListingRatingEditorPreview( root ) {
+		if ( ! root || 'function' !== typeof root.querySelectorAll ) {
+			return;
+		}
+
+		root.querySelectorAll( '.directorist-elementor-listing-card-rating' ).forEach( function( rating ) {
+			const value = rating.querySelector( '.directorist-elementor-listing-card-rating__value' );
+
+			if ( ! value || parseFloat( value.textContent || '0' ) > 0 ) {
+				return;
+			}
+
+			value.textContent = '4.5';
+
+			const count = rating.querySelector( '.directorist-elementor-listing-card-rating__count' );
+			if ( count ) {
+				count.textContent = '(2)';
+			}
+
+			rating.querySelectorAll( '.directorist-elementor-listing-card-rating__star' ).forEach( function( star, index ) {
+				star.style.setProperty( '--direl-rating-star-fill', index < 4 ? '100%' : ( 4 === index ? '50%' : '0%' ) );
+			} );
+		} );
+	}
+
+	function bindListingRatingEditorPreview() {
+		if ( ! window.elementor || ! window.elementor.$previewContents || ! window.elementor.$previewContents.length ) {
+			return;
+		}
+
+		const previewRoot = window.elementor.$previewContents.get( 0 );
+		const previewDocument = previewRoot && 9 === previewRoot.nodeType
+			? previewRoot
+			: ( previewRoot && previewRoot.ownerDocument ? previewRoot.ownerDocument : null );
+
+		if ( ! previewDocument ) {
+			return;
+		}
+
+		applyListingRatingEditorPreview( previewDocument );
+
+		if ( listingRatingPreviewDocument === previewDocument && listingRatingPreviewObserver ) {
+			return;
+		}
+
+		if ( listingRatingPreviewObserver ) {
+			listingRatingPreviewObserver.disconnect();
+		}
+
+		listingRatingPreviewDocument = previewDocument;
+		listingRatingPreviewObserver = new MutationObserver( function( mutations ) {
+			mutations.forEach( function( mutation ) {
+				mutation.addedNodes.forEach( function( node ) {
+					if ( 1 !== node.nodeType ) {
+						return;
+					}
+
+					if ( node.matches && node.matches( '.directorist-elementor-listing-card-rating' ) ) {
+						applyListingRatingEditorPreview( node.parentNode || node );
+						return;
+					}
+
+					applyListingRatingEditorPreview( node );
+				} );
+			} );
+		} );
+		listingRatingPreviewObserver.observe( previewDocument.body, {
+			childList: true,
+			subtree: true,
+		} );
+	}
+
 	function syncTaxonomyCompositionEditorState( container ) {
 		if ( ! isTaxonomyCompositionWidget( getContainerType( container ) ) ) {
 			return;
@@ -9507,7 +9581,10 @@
 	function init() {
 		bindResponsiveDeviceBridge();
 		ensureNestedCompositionSupport();
-		window.requestAnimationFrame( syncAllEditorDeviceModeClasses );
+		window.requestAnimationFrame( function() {
+			syncAllEditorDeviceModeClasses();
+			bindListingRatingEditorPreview();
+		} );
 
 		if (
 			! previewLoadedBridgeBound &&
@@ -9517,7 +9594,10 @@
 			previewLoadedBridgeBound = true;
 			window.elementor.on( 'preview:loaded', function() {
 				ensureNestedCompositionSupport();
-				window.requestAnimationFrame( syncAllEditorDeviceModeClasses );
+				window.requestAnimationFrame( function() {
+					syncAllEditorDeviceModeClasses();
+					bindListingRatingEditorPreview();
+				} );
 			} );
 		}
 	}

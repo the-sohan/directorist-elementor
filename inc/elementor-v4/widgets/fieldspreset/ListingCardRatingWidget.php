@@ -63,10 +63,41 @@ class ListingCardRatingWidget extends AbstractPresetFieldWidget {
 		$this->add_control(
 			'star_color',
 			[
-				'label'     => __( 'Star Color', 'directorist-elementor' ),
+				'label'     => __( 'Active Star Color', 'directorist-elementor' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} .directorist-elementor-listing-card-rating__stars' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listing-card-rating__star-icon--active' => 'color: {{VALUE}}; fill: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listing-card-rating__star-icon--active:after, {{WRAPPER}} .directorist-elementor-listing-card-rating__star-icon--active i:after' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_control(
+			'inactive_star_color',
+			[
+				'label'     => __( 'Inactive Star Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} .directorist-elementor-listing-card-rating__star-icon--inactive' => 'color: {{VALUE}}; fill: {{VALUE}};',
+					'{{WRAPPER}} .directorist-elementor-listing-card-rating__star-icon--inactive:after, {{WRAPPER}} .directorist-elementor-listing-card-rating__star-icon--inactive i:after' => 'background-color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'star_size',
+			[
+				'label'      => __( 'Star Size', 'directorist-elementor' ),
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'range'      => [
+					'px' => [
+						'min' => 8,
+						'max' => 100,
+					],
+				],
+				'selectors'  => [
+					'{{WRAPPER}} .directorist-elementor-listing-card-rating__stars' => 'font-size: {{SIZE}}{{UNIT}};',
 				],
 			]
 		);
@@ -116,24 +147,25 @@ class ListingCardRatingWidget extends AbstractPresetFieldWidget {
 			return;
 		}
 
-		$bridge       = DirectoristBridge::get_instance();
-		$rating_value = $bridge->get_listing_rating_value( $listing_id );
-		$review_count = $bridge->get_listing_review_count( $listing_id );
+		$rating_summary = DirectoristBridge::get_instance()->get_listing_rating_summary( $listing_id );
+		$rating_value   = $rating_summary['rating'];
+		$review_count   = $rating_summary['count'];
 
-		if ( $rating_value <= 0 ) {
-			return;
+		if ( $review_count <= 0 && $this->is_editor_context() ) {
+			$rating_value = 4.5;
+			$review_count = 2;
 		}
 
 		$settings = $this->get_settings_for_display();
 
 		echo '<div class="directorist-elementor-listing-card-rating">';
-		echo '<span class="directorist-elementor-listing-card-rating__stars" aria-hidden="true">★★★★★</span>';
+		$this->render_rating_stars( $rating_value );
 		printf(
 			'<span class="directorist-elementor-listing-card-rating__value">%s</span>',
 			esc_html( number_format_i18n( $rating_value, 1 ) )
 		);
 
-		if ( 'yes' === ( $settings['show_review_count'] ?? 'yes' ) && $review_count > 0 ) {
+		if ( 'yes' === ( $settings['show_review_count'] ?? 'yes' ) ) {
 			printf(
 				'<span class="directorist-elementor-listing-card-rating__count">(%s)</span>',
 				esc_html( number_format_i18n( $review_count ) )
@@ -141,5 +173,49 @@ class ListingCardRatingWidget extends AbstractPresetFieldWidget {
 		}
 
 		echo '</div>';
+	}
+
+	/**
+	 * Render five stars with an exact fractional active layer.
+	 *
+	 * @param float $rating_value Rating value from zero to five.
+	 * @return void
+	 */
+	protected function render_rating_stars( float $rating_value ): void {
+		$rating_value = max( 0.0, min( 5.0, $rating_value ) );
+
+		echo '<span class="directorist-elementor-listing-card-rating__stars" aria-hidden="true">';
+
+		for ( $position = 1; $position <= 5; $position++ ) {
+			$fill = max( 0.0, min( 1.0, $rating_value - ( $position - 1 ) ) ) * 100;
+
+			printf(
+				'<span class="directorist-elementor-listing-card-rating__star" style="--direl-rating-star-fill:%s%%">',
+				esc_attr( number_format( $fill, 2, '.', '' ) )
+			);
+			echo $this->get_star_icon_markup( 'directorist-elementor-listing-card-rating__star-icon directorist-elementor-listing-card-rating__star-icon--inactive' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Directorist icon markup or escaped fallback.
+			echo '<span class="directorist-elementor-listing-card-rating__star-fill">';
+			echo $this->get_star_icon_markup( 'directorist-elementor-listing-card-rating__star-icon directorist-elementor-listing-card-rating__star-icon--active' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Directorist icon markup or escaped fallback.
+			echo '</span></span>';
+		}
+
+		echo '</span>';
+	}
+
+	/**
+	 * Build one star through Directorist's icon renderer.
+	 *
+	 * @param string $classes Star state classes.
+	 * @return string
+	 */
+	protected function get_star_icon_markup( string $classes ): string {
+		if ( function_exists( 'directorist_icon' ) ) {
+			$markup = directorist_icon( 'fas fa-star', false, $classes );
+			if ( is_string( $markup ) && '' !== trim( $markup ) ) {
+				return $markup;
+			}
+		}
+
+		return '<span class="' . esc_attr( $classes ) . '">&#9733;</span>';
 	}
 }

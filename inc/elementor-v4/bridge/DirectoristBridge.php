@@ -25,6 +25,13 @@ class DirectoristBridge {
 	protected ?array $home_search_contract_cache = null;
 
 	/**
+	 * Request-local listing rating summaries keyed by listing ID.
+	 *
+	 * @var array<int,array{rating:float,count:int}>
+	 */
+	protected array $listing_rating_summary_cache = [];
+
+	/**
 	 * Get listing post type.
 	 *
 	 * @return string
@@ -1611,11 +1618,9 @@ class DirectoristBridge {
 	 * @return float
 	 */
 	public function get_listing_rating_value( int $listing_id ): float {
-		if ( $listing_id <= 0 || ! function_exists( 'directorist_get_listing_rating' ) ) {
-			return 0.0;
-		}
+		$summary = $this->get_listing_rating_summary( $listing_id );
 
-		return (float) directorist_get_listing_rating( $listing_id );
+		return $summary['rating'];
 	}
 
 	/**
@@ -1625,11 +1630,66 @@ class DirectoristBridge {
 	 * @return int
 	 */
 	public function get_listing_review_count( int $listing_id ): int {
-		if ( $listing_id <= 0 || ! function_exists( 'directorist_get_listing_review_count' ) ) {
-			return 0;
+		$summary = $this->get_listing_rating_summary( $listing_id );
+
+		return $summary['count'];
+	}
+
+	/**
+	 * Resolve a rating from approved root reviews instead of cached post meta.
+	 *
+	 * Directorist's aggregate post meta can outlive imported or deleted reviews.
+	 * Reading the underlying review rows keeps card output consistent with the
+	 * review section while the request cache avoids duplicate widget queries.
+	 *
+	 * @param int $listing_id Listing id.
+	 * @return array{rating:float,count:int}
+	 */
+	public function get_listing_rating_summary( int $listing_id ): array {
+		if ( $listing_id <= 0 ) {
+			return [
+				'rating' => 0.0,
+				'count'  => 0,
+			];
 		}
 
-		return absint( directorist_get_listing_review_count( $listing_id ) );
+		if ( isset( $this->listing_rating_summary_cache[ $listing_id ] ) ) {
+			return $this->listing_rating_summary_cache[ $listing_id ];
+		}
+
+		global $wpdb;
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core table names are supplied by wpdb.
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT COUNT(*) AS review_count, COALESCE( AVG( review_rating ), 0 ) AS average_rating
+				FROM (
+					SELECT comments.comment_ID, MAX( CAST( commentmeta.meta_value AS DECIMAL(10,2) ) ) AS review_rating
+					FROM {$wpdb->comments} AS comments
+					INNER JOIN {$wpdb->commentmeta} AS commentmeta
+						ON commentmeta.comment_id = comments.comment_ID
+						AND commentmeta.meta_key = 'rating'
+					WHERE comments.comment_post_ID = %d
+						AND comments.comment_parent = 0
+						AND comments.comment_approved = '1'
+						AND comments.comment_type = 'review'
+						AND CAST( commentmeta.meta_value AS DECIMAL(10,2) ) > 0
+					GROUP BY comments.comment_ID
+				) AS directorist_listing_reviews",
+				$listing_id
+			),
+			ARRAY_A
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$summary = [
+			'rating' => max( 0.0, min( 5.0, (float) ( $row['average_rating'] ?? 0 ) ) ),
+			'count'  => absint( $row['review_count'] ?? 0 ),
+		];
+
+		$this->listing_rating_summary_cache[ $listing_id ] = $summary;
+
+		return $summary;
 	}
 
 	/**
