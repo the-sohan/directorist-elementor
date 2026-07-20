@@ -1,6 +1,6 @@
 <?php
 /**
- * Directorist single-listing Theme Builder document.
+ * Base document for directory-scoped Directorist single-listing templates.
  *
  * @package DirectoristElementor
  */
@@ -16,7 +16,7 @@ use ElementorPro\Modules\ThemeBuilder\Documents\Theme_Document;
 use ElementorPro\Modules\ThemeBuilder\Documents\Theme_Page_Document;
 use ElementorPro\Modules\ThemeBuilder\Module as ThemeBuilderModule;
 
-class SingleListing extends Single_Base {
+abstract class SingleListing extends Single_Base {
 	/**
 	 * Get document properties.
 	 *
@@ -30,15 +30,6 @@ class SingleListing extends Single_Base {
 		$properties['export_group']   = Theme_Document::EXPORT_GROUP;
 
 		return $properties;
-	}
-
-	/**
-	 * Get document type.
-	 *
-	 * @return string
-	 */
-	public static function get_type() {
-		return 'directorist-single-listing';
 	}
 
 	/**
@@ -95,8 +86,8 @@ class SingleListing extends Single_Base {
 	protected static function get_site_editor_tooltip_data() {
 		return [
 			'title'     => esc_html__( 'What is a Single Listing Template?', 'directorist-elementor' ),
-			'content'   => esc_html__( 'A single listing template lets you design the layout for Directorist listing pages and reuse it across all listings or specific directory types.', 'directorist-elementor' ),
-			'tip'       => esc_html__( 'Create one default listing template, then add more templates with directory-type conditions for specialized layouts.', 'directorist-elementor' ),
+			'content'   => esc_html__( 'A single listing template lets you design the layout for one Directorist directory type.', 'directorist-elementor' ),
+			'tip'       => esc_html__( 'Each directory type has its own template, field composition, and preview context.', 'directorist-elementor' ),
 			'docs'      => '',
 			'video_url' => '',
 		];
@@ -114,9 +105,7 @@ class SingleListing extends Single_Base {
 	}
 
 	/**
-	 * Save the template type and ensure a new template defaults to "all
-	 * Directorist listings" if the user has not chosen a more specific
-	 * condition yet.
+	 * Save the template type and its intrinsic directory condition.
 	 *
 	 * @return void
 	 */
@@ -133,25 +122,24 @@ class SingleListing extends Single_Base {
 			return;
 		}
 
-		$condition = [
-			'include',
-			DirectoristListingCondition::NAME,
-		];
-
 		$sub_type = static::get_sub_type();
-
-		if ( '' !== $sub_type ) {
-			$condition = array_merge(
-				$condition,
-				array_values( array_filter( explode( '/', $sub_type ) ) )
-			);
+		if ( '' === $sub_type ) {
+			return;
 		}
+
+		$condition = array_merge(
+			[
+				'include',
+				DirectoristListingCondition::NAME,
+			],
+			array_values( array_filter( explode( '/', $sub_type ) ) )
+		);
 
 		$conditions_manager->save_conditions( $this->get_main_id(), [ $condition ] );
 	}
 
 	/**
-	 * Register preview defaults for Directorist listings.
+	 * Register the common preview type for directory-scoped documents.
 	 *
 	 * @return void
 	 */
@@ -165,23 +153,6 @@ class SingleListing extends Single_Base {
 				'default' => 'single/' . DirectoristBridge::get_instance()->get_listing_post_type(),
 			]
 		);
-
-		$latest_posts = get_posts(
-			[
-				'posts_per_page' => 1,
-				'post_type'      => DirectoristBridge::get_instance()->get_listing_post_type(),
-				'post_status'    => 'publish',
-			]
-		);
-
-		if ( ! empty( $latest_posts[0] ) ) {
-			$this->update_control(
-				'preview_id',
-				[
-					'default' => (int) $latest_posts[0]->ID,
-				]
-			);
-		}
 	}
 
 	/**

@@ -175,7 +175,7 @@ class TemplateCacheController {
 	 * @return bool
 	 */
 	private function is_directorist_template_type( string $template_type ): bool {
-		return 0 === strpos( $template_type, 'directorist-single-listing' )
+		return 0 === strpos( $template_type, 'directorist-single-listing-directory-' )
 			|| 0 === strpos( $template_type, 'directorist-listing-' );
 	}
 }

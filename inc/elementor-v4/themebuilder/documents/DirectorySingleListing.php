@@ -41,7 +41,7 @@ abstract class DirectorySingleListing extends SingleListing {
 	 * @return string
 	 */
 	public static function get_type() {
-		return (string) ( static::get_directory_config()['type'] ?? parent::get_type() );
+		return (string) ( static::get_directory_config()['type'] ?? '' );
 	}
 
 	/**

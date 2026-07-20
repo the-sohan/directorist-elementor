@@ -21,7 +21,6 @@ use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingAuthorArchive
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingCategoryArchive;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingLocationArchive;
 use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\ListingTagArchive;
-use DirectoristElementor\ElementorV4\ThemeBuilder\Documents\SingleListing;
 use DirectoristElementor\Traits\Singleton;
 
 class ThemeBuilderSupport {
@@ -48,6 +47,7 @@ class ThemeBuilderSupport {
 		add_action( 'elementor/theme/register_conditions', [ $this, 'register_conditions' ] );
 		add_filter( 'elementor_pro/utils/get_public_post_types', [ $this, 'register_listing_post_type' ] );
 		add_filter( 'elementor-pro/site-editor/data/template', [ $this, 'filter_site_editor_template_data' ] );
+		add_filter( 'elementor/theme/get_location_templates/template_id', [ $this, 'ignore_generic_single_listing_template' ], 20, 2 );
 		add_filter( 'template_include', [ $this, 'render_page_based_archive_theme_template' ], 100 );
 		add_filter( 'template_include', [ $this, 'prevent_directorist_archive_template_override' ], 998 );
 	}
@@ -78,7 +78,7 @@ class ThemeBuilderSupport {
 	}
 
 	/**
-	 * Register the Directorist single-listing theme document.
+	 * Register directory-scoped Directorist single-listing documents.
 	 *
 	 * @param object $documents_manager Elementor documents manager.
 	 * @return void
@@ -88,13 +88,34 @@ class ThemeBuilderSupport {
 			return;
 		}
 
-		$documents_manager->register_document_type( SingleListing::get_type(), SingleListing::class );
 		$this->register_directory_single_documents( $documents_manager );
 		$documents_manager->register_document_type( ListingCategoryArchive::get_type(), ListingCategoryArchive::class );
 		$documents_manager->register_document_type( ListingLocationArchive::get_type(), ListingLocationArchive::class );
 		$documents_manager->register_document_type( ListingTagArchive::get_type(), ListingTagArchive::class );
 		$documents_manager->register_document_type( ListingAuthorArchive::get_type(), ListingAuthorArchive::class );
 		$documents_manager->register_document_type( HomeSearchResult::get_type(), HomeSearchResult::class );
+	}
+
+	/**
+	 * Keep legacy generic single-listing documents out of frontend resolution.
+	 *
+	 * Removing the generic document registration prevents new templates and hides
+	 * existing ones from Site Editor queries. This guard also handles template IDs
+	 * that remain in Elementor's persisted Theme Builder condition cache.
+	 *
+	 * @param int|string $template_id Cached Theme Builder template ID.
+	 * @param string     $location Theme Builder location.
+	 * @return int
+	 */
+	public function ignore_generic_single_listing_template( $template_id, string $location ): int {
+		$template_id = absint( $template_id );
+		if ( 'single' !== $location || $template_id <= 0 ) {
+			return $template_id;
+		}
+
+		$template_type = (string) get_post_meta( $template_id, '_elementor_template_type', true );
+
+		return 'directorist-single-listing' === $template_type ? -1 : $template_id;
 	}
 
 	/**

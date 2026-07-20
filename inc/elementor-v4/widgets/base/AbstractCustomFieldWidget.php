@@ -271,22 +271,13 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 	 * @return bool
 	 */
 	protected function is_single_listing_template_context(): bool {
-		$post_type = DirectoristBridge::get_instance()->get_listing_post_type();
-
 		if ( class_exists( '\\Elementor\\Plugin' ) ) {
 			$current_document = \Elementor\Plugin::$instance->documents->get_current();
 
 			if ( $current_document ) {
 				if ( method_exists( $current_document, 'get_name' ) ) {
 					$document_type = (string) $current_document->get_name();
-					if ( 0 === strpos( $document_type, 'directorist-single-listing' ) ) {
-						return true;
-					}
-				}
-
-				if ( method_exists( $current_document, 'get_settings' ) ) {
-					$preview_type = (string) $current_document->get_settings( 'preview_type' );
-					if ( 'single/' . $post_type === $preview_type ) {
+					if ( 0 === strpos( $document_type, 'directorist-single-listing-directory-' ) ) {
 						return true;
 					}
 				}
@@ -300,7 +291,7 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 
 		$template_type = (string) get_post_meta( $editor_post_id, '_elementor_template_type', true );
 
-		return 0 === strpos( $template_type, 'directorist-single-listing' );
+		return 0 === strpos( $template_type, 'directorist-single-listing-directory-' );
 	}
 
 	/**

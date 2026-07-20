@@ -657,55 +657,6 @@
 		return currentDocument && currentDocument.config ? currentDocument.config.type || '' : '';
 	}
 
-	function getDocumentSettingsValue( key ) {
-		const currentDocument =
-			window.elementor &&
-			window.elementor.documents &&
-			'function' === typeof window.elementor.documents.getCurrent
-				? window.elementor.documents.getCurrent()
-				: null;
-
-		if (
-			currentDocument &&
-			currentDocument.config &&
-			currentDocument.config.settings &&
-			Object.prototype.hasOwnProperty.call( currentDocument.config.settings, key )
-		) {
-			return currentDocument.config.settings[ key ];
-		}
-
-		if (
-			window.elementor &&
-			window.elementor.config &&
-			window.elementor.config.document &&
-			window.elementor.config.document.settings &&
-			Object.prototype.hasOwnProperty.call( window.elementor.config.document.settings, key )
-		) {
-			return window.elementor.config.document.settings[ key ];
-		}
-
-		return '';
-	}
-
-	function isDirectoristSinglePreviewType() {
-		const previewType = String( getDocumentSettingsValue( 'preview_type' ) || '' ).trim();
-		const listingPostType =
-			window.directoristElementorV4Editor &&
-			window.directoristElementorV4Editor.listingPostType
-				? String( window.directoristElementorV4Editor.listingPostType ).trim()
-				: '';
-
-		if ( ! previewType || ! listingPostType ) {
-			return false;
-		}
-
-		return previewType === `single/${ listingPostType }`;
-	}
-
-	function isDirectoristSingleListingDocument() {
-		return 'directorist-single-listing' === getCurrentDocumentType() || isDirectoristSinglePreviewType();
-	}
-
 	function isDirectoristDirectorySingleListingDocument() {
 		return 0 === getCurrentDocumentType().indexOf( 'directorist-single-listing-directory-' );
 	}
@@ -719,7 +670,7 @@
 	}
 
 	function isDirectoristAnySingleListingDocument() {
-		return isDirectoristSingleListingDocument() || isDirectoristDirectorySingleListingDocument();
+		return isDirectoristDirectorySingleListingDocument();
 	}
 
 	function getContainerType( container ) {
