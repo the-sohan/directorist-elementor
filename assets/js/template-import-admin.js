@@ -44,41 +44,6 @@
 		progress: null,
 	};
 
-	let progressTimer = null;
-
-	const progressStages = [
-		{
-			key: 'prepare',
-			label: labels.progressPrepare || 'Preparing import',
-			description: labels.progressPrepareHelp || 'Checking package details and import options.',
-			percent: 12,
-		},
-		{
-			key: 'download',
-			label: labels.progressDownload || 'Fetching package',
-			description: labels.progressDownloadHelp || 'Downloading and verifying the Directorist Elementor website package.',
-			percent: 28,
-		},
-		{
-			key: 'content',
-			label: labels.progressContent || 'Importing content',
-			description: labels.progressContentHelp || 'Creating pages, listings, menus, media, and taxonomy data.',
-			percent: 52,
-		},
-		{
-			key: 'templates',
-			label: labels.progressTemplates || 'Importing templates',
-			description: labels.progressTemplatesHelp || 'Restoring Elementor documents and template conditions.',
-			percent: 72,
-		},
-		{
-			key: 'finalize',
-			label: labels.progressFinalize || 'Finalizing site changes',
-			description: labels.progressFinalizeHelp || 'Applying site settings, homepage, links, and cache updates.',
-			percent: 88,
-		},
-	];
-
 	function endpoint( path ) {
 		const base = String( config.restBase || '' ).replace( /\/$/, '' );
 		const suffix = String( path || '' );
@@ -274,8 +239,14 @@
 		const rows = requirements.map( function ( requirement ) {
 			const status = requirement.status || 'missing';
 			const name = requirement.name || requirement.slug || '';
-			const actionLabel = 'inactive' === status ? labels.activateRequirement || 'Activate' : labels.installRequirement || 'Install';
-			const action = 'active' === status || ! requirement.action_url ? '' : '<a href="' + escapeHTML( requirement.action_url ) + '" target="_blank" rel="noopener noreferrer">' + escapeHTML( actionLabel ) + '</a>';
+			const canActivate = 'inactive' === status && requirement.can_activate && requirement.plugin;
+			let action = '';
+
+			if ( canActivate ) {
+				action = '<button type="button" class="directorist-template-import-requirement__action" data-directorist-requirement-activate data-plugin="' + escapeHTML( requirement.plugin ) + '" data-slug="' + escapeHTML( requirement.slug || '' ) + '">' + escapeHTML( labels.activateRequirement || 'Activate' ) + '</button>';
+			} else if ( 'missing' === status && requirement.action_url ) {
+				action = '<a href="' + escapeHTML( requirement.action_url ) + '" target="_blank" rel="noopener noreferrer">' + escapeHTML( labels.installRequirement || 'Install' ) + '</a>';
+			}
 
 			return [
 				'<li class="directorist-template-import-requirement directorist-template-import-requirement--' + escapeHTML( status ) + '">',
@@ -311,8 +282,148 @@
 		return labels.requirementMissing || 'Missing';
 	}
 
+	function requirementMatches( requirement, plugin, slug ) {
+		if ( ! requirement ) {
+			return false;
+		}
+
+		if ( plugin && requirement.plugin === plugin ) {
+			return true;
+		}
+
+		return !! slug && requirement.slug === slug;
+	}
+
+	function markRequirementActive( item, plugin, slug ) {
+		const requirements = getExtensionRequirementItems( item );
+		let matched = false;
+
+		requirements.forEach( function ( requirement ) {
+			if ( ! requirementMatches( requirement, plugin, slug ) ) {
+				return;
+			}
+
+			requirement.plugin = plugin || requirement.plugin;
+			requirement.status = 'active';
+			requirement.action_url = '';
+			requirement.can_activate = false;
+			matched = true;
+		} );
+
+		if ( ! matched || ! item.extension_requirements ) {
+			return;
+		}
+
+		item.extension_requirements.missing = requirements.filter( function ( requirement ) {
+			return 'missing' === requirement.status;
+		} );
+		item.extension_requirements.inactive = requirements.filter( function ( requirement ) {
+			return 'inactive' === requirement.status;
+		} );
+		item.extension_requirements.satisfied = ! item.extension_requirements.missing.length && ! item.extension_requirements.inactive.length;
+	}
+
+	function syncActivatedRequirement( plugin, slug ) {
+		catalogItems.forEach( function ( item ) {
+			markRequirementActive( item, plugin, slug );
+		} );
+
+		if ( previewItem ) {
+			markRequirementActive( previewItem, plugin, slug );
+		}
+	}
+
+	function updateActivatedRequirementRow( button ) {
+		const row = button.closest( '.directorist-template-import-requirement' );
+
+		if ( ! row ) {
+			return;
+		}
+
+		row.classList.remove( 'directorist-template-import-requirement--inactive' );
+		row.classList.add( 'directorist-template-import-requirement--active' );
+
+		const status = row.querySelector( '.directorist-template-import-requirement__status' );
+
+		if ( status ) {
+			status.textContent = labels.requirementActive || 'Active';
+		}
+
+		button.remove();
+
+		const section = row.closest( '.directorist-template-import-requirements' );
+
+		if ( ! section || section.querySelector( '.directorist-template-import-requirement--inactive, .directorist-template-import-requirement--missing' ) ) {
+			return;
+		}
+
+		section.classList.remove( 'directorist-template-import-requirements--blocked' );
+		section.classList.add( 'directorist-template-import-requirements--satisfied' );
+
+		const summary = section.querySelector( '.directorist-template-import-requirements__header span' );
+		const help = section.querySelector( ':scope > p' );
+
+		if ( summary ) {
+			summary.textContent = labels.requirementsReady || 'Ready';
+		}
+
+		if ( help ) {
+			help.remove();
+		}
+	}
+
+	function activateRequirement( button ) {
+		if ( ! button || button.disabled ) {
+			return;
+		}
+
+		const plugin = button.getAttribute( 'data-plugin' ) || '';
+		const slug = button.getAttribute( 'data-slug' ) || '';
+		const row = button.closest( '.directorist-template-import-requirement' );
+		let error = row ? row.querySelector( '.directorist-template-import-requirement__error' ) : null;
+
+		if ( error ) {
+			error.remove();
+		}
+
+		button.disabled = true;
+		button.textContent = labels.activatingRequirement || 'Activating...';
+
+		request( '/requirements/activate', {
+			method: 'POST',
+			data: {
+				plugin: plugin,
+				slug: slug,
+			},
+		} )
+			.then( function ( response ) {
+				const requirement = response && response.requirement ? response.requirement : {};
+				const activePlugin = requirement.plugin || plugin;
+				const activeSlug = requirement.slug || slug;
+
+				syncActivatedRequirement( activePlugin, activeSlug );
+				updateActivatedRequirementRow( button );
+			} )
+			.catch( function ( requestError ) {
+				button.disabled = false;
+				button.textContent = labels.activateRequirement || 'Activate';
+
+				if ( row ) {
+					error = document.createElement( 'span' );
+					error.className = 'directorist-template-import-requirement__error';
+					error.textContent = requestError && requestError.message ? requestError.message : labels.activateRequirementFailed || 'The plugin could not be activated.';
+					row.appendChild( error );
+				}
+			} );
+	}
+
 	function buildImportResultMessage( response, result ) {
 		const parts = [];
+		const report = response && response.report && typeof response.report === 'object' ? response.report : {};
+		const reportedTotal = sumReportGroups( report.created ) + sumReportGroups( report.updated );
+		const importedTotal = Array.isArray( report.created ) || Array.isArray( report.updated )
+			? reportedTotal
+			: result.imported;
 
 		if ( response && response.message ) {
 			parts.push( response.message );
@@ -321,7 +432,7 @@
 		}
 
 		[
-			[ labels.importedCount || 'Imported', result.imported ],
+			[ labels.importedCount || 'Imported', importedTotal ],
 			[ labels.skippedCount || 'Skipped', result.skipped ],
 			[ labels.replacedCount || 'Replaced', result.replaced ],
 		].forEach( function ( pair ) {
@@ -542,63 +653,44 @@
 		document.body.classList.toggle( 'directorist-template-import-is-busy', busy );
 	}
 
-	function startProgress( title, mode ) {
-		clearProgressTimer();
-
+	function startProgress( title, mode, options ) {
 		state.progress = {
 			active: true,
 			done: false,
 			error: false,
 			mode: mode || 'catalog',
+			options: normalizeImportOptions( options ),
 			title: title || labels.importing || 'Importing...',
-			stageIndex: 0,
-			percent: progressStages[0].percent,
-			message: progressStages[0].description,
+			message: 'upload' === mode
+				? labels.progressUploadHelp || 'Uploading and importing the package. The status will update when the server finishes.'
+				: labels.progressProcessingHelp || 'Importing content, templates, media, and selected site settings. The status will update when the server finishes.',
 			result: '',
+			report: null,
 		};
-
-		progressTimer = window.setInterval( function () {
-			advanceProgress();
-		}, 2600 );
 
 		render();
 	}
 
-	function advanceProgress() {
-		if ( ! state.progress || ! state.progress.active || state.progress.done ) {
-			clearProgressTimer();
-			return;
-		}
-
-		const nextIndex = Math.min( state.progress.stageIndex + 1, progressStages.length - 1 );
-		const stage = progressStages[ nextIndex ];
-
-		state.progress.stageIndex = nextIndex;
-		state.progress.percent = Math.max( state.progress.percent, stage.percent );
-		state.progress.message = stage.description;
-		renderProgressOverlay();
-	}
-
-	function finishProgress( message ) {
-		clearProgressTimer();
-
+	function finishProgress( response ) {
 		if ( ! state.progress ) {
 			return;
 		}
 
+		const result = response && response.result ? response.result : {};
+
 		state.progress.active = false;
 		state.progress.done = true;
 		state.progress.error = false;
-		state.progress.stageIndex = progressStages.length - 1;
-		state.progress.percent = 100;
+		if ( 'upload' === state.progress.mode ) {
+			state.progress.title = labels.importComplete || 'Website import complete';
+		}
 		state.progress.message = labels.progressCompleteHelp || 'The imported items are ready on this site.';
-		state.progress.result = message || labels.imported || 'Import completed.';
+		state.progress.result = buildImportResultMessage( response, result );
+		state.progress.report = normalizeImportReport( response, result, state.progress.options );
 		render();
 	}
 
 	function failProgress( message ) {
-		clearProgressTimer();
-
 		if ( ! state.progress ) {
 			return;
 		}
@@ -606,23 +698,132 @@
 		state.progress.active = false;
 		state.progress.done = true;
 		state.progress.error = true;
-		state.progress.percent = Math.max( state.progress.percent || 0, 100 );
+		if ( 'upload' === state.progress.mode ) {
+			state.progress.title = labels.importFailed || 'Website import failed';
+		}
 		state.progress.message = labels.progressFailedHelp || 'The import could not be completed.';
 		state.progress.result = message || labels.failed || 'Import failed.';
 		render();
 	}
 
 	function closeProgress() {
-		clearProgressTimer();
 		state.progress = null;
 		render();
 	}
 
-	function clearProgressTimer() {
-		if ( progressTimer ) {
-			window.clearInterval( progressTimer );
-			progressTimer = null;
+	function sumReportGroups( groups ) {
+		return ( Array.isArray( groups ) ? groups : [] ).reduce( function ( total, group ) {
+			return total + Number( group && group.count ? group.count : 0 );
+		}, 0 );
+	}
+
+	function normalizeImportReport( response, result, options ) {
+		const report = response && response.report && typeof response.report === 'object' ? response.report : {};
+		const session = response && response.session && typeof response.session === 'object' ? response.session : {};
+		const created = Array.isArray( report.created ) ? report.created : [];
+		const updated = Array.isArray( report.updated ) ? report.updated : [];
+		const totals = Object.assign( {
+			created: sumReportGroups( created ),
+			updated: sumReportGroups( updated ),
+			skipped: Number( result.skipped || 0 ),
+			replaced: Number( result.replaced || 0 ),
+		}, report.totals || {} );
+
+		return {
+			packageId: report.package_id || session.package_id || '',
+			packageVersion: report.package_version || session.package_version || '',
+			siteUrl: report.site_url || window.location.origin,
+			created: created,
+			updated: updated,
+			warnings: Array.isArray( report.warnings ) ? report.warnings.filter( Boolean ) : [],
+			totals: totals,
+			siteChanges: Array.isArray( report.site_changes ) ? report.site_changes : buildFallbackSiteChanges( options ),
+		};
+	}
+
+	function buildFallbackSiteChanges( options ) {
+		const settings = normalizeImportOptions( options );
+
+		return [
+			{
+				label: labels.applySiteSettings || 'Elementor site settings',
+				status: settings.apply_site_settings ? 'applied' : 'preserved',
+				detail: settings.apply_site_settings ? 'Selected site settings were applied.' : 'Existing site settings were preserved.',
+			},
+			{
+				label: labels.applyTemplateConditions || 'Template conditions',
+				status: settings.apply_template_conditions ? 'applied' : 'preserved',
+				detail: settings.apply_template_conditions ? 'Imported template conditions were activated.' : 'Existing template conditions were preserved.',
+			},
+			{
+				label: labels.setHomepage || 'Homepage',
+				status: settings.set_homepage ? 'applied' : 'preserved',
+				detail: settings.set_homepage ? 'The imported homepage was selected.' : 'The existing homepage was preserved.',
+			},
+		];
+	}
+
+	function renderReportGroup( group ) {
+		const items = Array.isArray( group && group.items ) ? group.items : [];
+		const count = Number( group && group.count ? group.count : items.length );
+
+		return [
+			'<details class="directorist-template-import-report__group">',
+			'<summary><span>' + escapeHTML( group && group.label ? group.label : group && group.type ? group.type : 'Items' ) + '</span><strong>' + count + '</strong></summary>',
+			items.length ? '<ul>' + items.map( function ( item ) {
+				const title = escapeHTML( item && item.title ? item.title : labels.untitled || '(Untitled)' );
+				return '<li>' + ( item && item.edit_url ? '<a href="' + escapeHTML( item.edit_url ) + '">' + title + '</a>' : '<span>' + title + '</span>' ) + '</li>';
+			} ).join( '' ) + '</ul>' : '',
+			'</details>',
+		].join( '' );
+	}
+
+	function renderImportReport( report ) {
+		if ( ! report ) {
+			return '';
 		}
+
+		const totals = report.totals || {};
+		const metrics = [
+			[ labels.createdCount || 'Created', Number( totals.created || 0 ) ],
+			[ labels.updatedCount || 'Updated', Number( totals.updated || 0 ) ],
+			[ labels.skippedCount || 'Skipped', Number( totals.skipped || 0 ) ],
+			[ labels.replacedCount || 'Replaced', Number( totals.replaced || 0 ) ],
+		];
+		const objectSections = [
+			[ labels.createdItems || 'Created items', report.created ],
+			[ labels.updatedItems || 'Updated items', report.updated ],
+		].filter( function ( section ) {
+			return Array.isArray( section[ 1 ] ) && section[ 1 ].length;
+		} );
+		const packageMeta = [ report.packageId, report.packageVersion ? 'v' + report.packageVersion : '' ].filter( Boolean ).join( ' · ' );
+
+		return [
+			'<div class="directorist-template-import-report">',
+			packageMeta ? '<p class="directorist-template-import-report__package">' + escapeHTML( packageMeta ) + '</p>' : '',
+			report.warnings && report.warnings.length ? '<div class="directorist-template-import-report__warnings" role="status"><strong>' + escapeHTML( labels.needsAttention || 'Needs attention' ) + '</strong><ul>' + report.warnings.map( function ( warning ) {
+				return '<li>' + escapeHTML( warning ) + '</li>';
+			} ).join( '' ) + '</ul></div>' : '',
+			'<div class="directorist-template-import-report__metrics">',
+			metrics.map( function ( metric ) {
+				return '<div><strong>' + metric[ 1 ] + '</strong><span>' + escapeHTML( metric[ 0 ] ) + '</span></div>';
+			} ).join( '' ),
+			'</div>',
+			'<div class="directorist-template-import-report__body">',
+			'<section class="directorist-template-import-report__changes">',
+			'<h3>' + escapeHTML( labels.siteChanges || 'Site changes' ) + '</h3>',
+			'<ul>',
+			( report.siteChanges || [] ).map( function ( change ) {
+				return '<li class="is-' + escapeHTML( change.status || 'preserved' ) + '"><span class="directorist-template-import-report__status"></span><div><strong>' + escapeHTML( change.label || '' ) + '</strong><small>' + escapeHTML( change.detail || '' ) + '</small></div></li>';
+			} ).join( '' ),
+			'</ul>',
+			'</section>',
+			objectSections.length ? '<section class="directorist-template-import-report__objects"><h3>' + escapeHTML( labels.importedItems || 'Imported items' ) + '</h3>' + objectSections.map( function ( section ) {
+				return '<div class="directorist-template-import-report__object-section"><h4>' + escapeHTML( section[ 0 ] ) + '</h4>' + section[ 1 ].map( renderReportGroup ).join( '' ) + '</div>';
+			} ).join( '' ) + '</section>' : '',
+			'</div>',
+			'</div>',
+		].join( '' );
 	}
 
 	function renderProgressOverlay() {
@@ -636,7 +837,6 @@
 		}
 
 		const progress = state.progress;
-		const stage = progressStages[ Math.min( progress.stageIndex || 0, progressStages.length - 1 ) ];
 		const canClose = progress.done;
 		const statusClass = progress.error ? ' directorist-template-import-progress--error' : ( progress.done ? ' directorist-template-import-progress--done' : '' );
 
@@ -653,15 +853,10 @@
 			'<span class="directorist-template-import-progress__eyebrow">' + escapeHTML( progress.done ? ( labels.progressFinished || 'Import finished' ) : ( labels.progressRunning || 'Import in progress' ) ) + '</span>',
 			'<h2 id="directorist-template-import-progress-title">' + escapeHTML( progress.title ) + '</h2>',
 			'</div>',
-			'<div class="directorist-template-import-progress__bar" aria-hidden="true"><span style="width:' + Math.max( 0, Math.min( 100, progress.percent || 0 ) ) + '%"></span></div>',
-			'<ol class="directorist-template-import-progress__steps">',
-			progressStages.map( function ( item, index ) {
-				const stateClass = index < progress.stageIndex || progress.done ? ' is-complete' : ( index === progress.stageIndex && ! progress.done ? ' is-active' : '' );
-				return '<li class="' + stateClass + '"><span></span><strong>' + escapeHTML( item.label ) + '</strong></li>';
-			} ).join( '' ),
-			'</ol>',
-			'<p class="directorist-template-import-progress__message">' + escapeHTML( progress.result || progress.message || stage.description ) + '</p>',
-			canClose ? '<button type="button" class="button button-primary" data-directorist-template-progress-close>' + escapeHTML( labels.done || 'Done' ) + '</button>' : '<span class="directorist-template-import-progress__lock">' + escapeHTML( labels.progressLock || 'Please keep this page open while the import finishes.' ) + '</span>',
+			progress.active ? '<div class="directorist-template-import-progress__activity" aria-hidden="true"><span></span></div>' : '',
+			progress.active ? '<div class="directorist-template-import-progress__operation"><span class="directorist-template-import-progress__spinner" aria-hidden="true"></span><div><strong>' + escapeHTML( labels.progressProcessing || 'Processing the website package' ) + '</strong><p>' + escapeHTML( progress.message ) + '</p></div></div>' : '<p class="directorist-template-import-progress__message">' + escapeHTML( progress.result || progress.message ) + '</p>',
+			progress.done && ! progress.error ? renderImportReport( progress.report ) : '',
+			canClose ? '<div class="directorist-template-import-progress__actions">' + ( ! progress.error && progress.report && progress.report.siteUrl ? '<a class="directorist-template-import-progress__button directorist-template-import-progress__button--secondary" href="' + escapeHTML( progress.report.siteUrl ) + '" target="_blank" rel="noopener">' + escapeHTML( labels.viewSite || 'View site' ) + '</a>' : '' ) + '<button type="button" class="directorist-template-import-progress__button directorist-template-import-progress__button--primary" data-directorist-template-progress-close>' + escapeHTML( labels.done || 'Done' ) + '</button></div>' : '<span class="directorist-template-import-progress__lock">' + escapeHTML( labels.progressLock || 'Please keep this page open while the import finishes.' ) + '</span>',
 			'</div>',
 		].join( '' );
 	}
@@ -1034,7 +1229,7 @@
 		state.importing = '__upload__';
 		state.error = '';
 		state.notice = '';
-		startProgress( labels.uploading || 'Uploading package', 'upload' );
+		startProgress( labels.progressProcessing || 'Processing the website package', 'upload', importOptions );
 		setUploadDialogBusy( dialog, true );
 		setUploadDialogError( dialog, '' );
 		dialog.remove();
@@ -1078,7 +1273,7 @@
 				if ( state.error ) {
 					failProgress( state.error );
 				} else {
-					finishProgress( state.notice );
+					finishProgress( response );
 				}
 				render();
 				syncPreviewStatus();
@@ -1103,7 +1298,7 @@
 		state.error = '';
 		state.notice = '';
 		const item = findItem( itemId );
-		startProgress( item && item.title ? item.title : labels.importing || 'Importing...', 'catalog' );
+		startProgress( item && item.title ? item.title : labels.importing || 'Importing...', 'catalog', importOptions );
 		render();
 		syncPreviewStatus();
 
@@ -1130,7 +1325,7 @@
 				if ( state.error ) {
 					failProgress( state.error );
 				} else {
-					finishProgress( state.notice );
+					finishProgress( response );
 				}
 				render();
 				syncPreviewStatus();
@@ -1235,6 +1430,13 @@
 		const previewOverviewButton = event.target.closest( '[data-directorist-preview-overview]' );
 		const previewImportButton = event.target.closest( '[data-directorist-preview-import]' );
 		const progressCloseButton = event.target.closest( '[data-directorist-template-progress-close]' );
+		const activateRequirementButton = event.target.closest( '[data-directorist-requirement-activate]' );
+
+		if ( activateRequirementButton ) {
+			event.preventDefault();
+			activateRequirement( activateRequirementButton );
+			return;
+		}
 
 		if ( progressCloseButton ) {
 			closeProgress();

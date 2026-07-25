@@ -35,6 +35,7 @@ class TemplateImportBootstrap {
 		add_action( 'admin_init', [ $this, 'maybe_render_standalone_app' ], 0 );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin_assets' ] );
 		add_action( 'rest_api_init', [ TemplateImportRestController::get_instance(), 'register_routes' ] );
+		add_action( 'directorist_elementor/v4_booted', [ TemplateImportService::get_instance(), 'maybe_refresh_deferred_theme_builder_state' ], 100 );
 	}
 
 	/**
@@ -170,22 +171,26 @@ class TemplateImportBootstrap {
 					'uploadImport'     => __( 'Upload and Import', 'directorist-elementor' ),
 					'uploading'        => __( 'Uploading...', 'directorist-elementor' ),
 					'importing'        => __( 'Importing...', 'directorist-elementor' ),
+					'importComplete'   => __( 'Website import complete', 'directorist-elementor' ),
+					'importFailed'     => __( 'Website import failed', 'directorist-elementor' ),
 					'progressRunning'  => __( 'Import in progress', 'directorist-elementor' ),
 					'progressFinished' => __( 'Import finished', 'directorist-elementor' ),
-					'progressPrepare'  => __( 'Preparing import', 'directorist-elementor' ),
-					'progressPrepareHelp' => __( 'Checking package details and import options.', 'directorist-elementor' ),
-					'progressDownload' => __( 'Fetching package', 'directorist-elementor' ),
-					'progressDownloadHelp' => __( 'Downloading and verifying the Directorist Elementor website package.', 'directorist-elementor' ),
-					'progressContent'  => __( 'Importing content', 'directorist-elementor' ),
-					'progressContentHelp' => __( 'Creating pages, listings, menus, media, and taxonomy data.', 'directorist-elementor' ),
-					'progressTemplates' => __( 'Importing templates', 'directorist-elementor' ),
-					'progressTemplatesHelp' => __( 'Restoring Elementor documents and template conditions.', 'directorist-elementor' ),
-					'progressFinalize' => __( 'Finalizing site changes', 'directorist-elementor' ),
-					'progressFinalizeHelp' => __( 'Applying site settings, homepage, links, and cache updates.', 'directorist-elementor' ),
+					'progressProcessing' => __( 'Processing the website package', 'directorist-elementor' ),
+					'progressProcessingHelp' => __( 'Importing content, templates, media, and selected site settings. The status will update when the server finishes.', 'directorist-elementor' ),
+					'progressUploadHelp' => __( 'Uploading and importing the package. The status will update when the server finishes.', 'directorist-elementor' ),
 					'progressCompleteHelp' => __( 'The imported items are ready on this site.', 'directorist-elementor' ),
 					'progressFailedHelp' => __( 'The import could not be completed.', 'directorist-elementor' ),
 					'progressLock'     => __( 'Please keep this page open while the import finishes.', 'directorist-elementor' ),
 					'done'             => __( 'Done', 'directorist-elementor' ),
+					'viewSite'         => __( 'View Site', 'directorist-elementor' ),
+					'createdCount'     => __( 'Created', 'directorist-elementor' ),
+					'updatedCount'     => __( 'Updated', 'directorist-elementor' ),
+					'createdItems'     => __( 'Created Items', 'directorist-elementor' ),
+					'updatedItems'     => __( 'Updated Items', 'directorist-elementor' ),
+					'importedItems'    => __( 'Imported Items', 'directorist-elementor' ),
+					'siteChanges'      => __( 'Site Changes', 'directorist-elementor' ),
+					'needsAttention'   => __( 'Needs attention', 'directorist-elementor' ),
+					'untitled'         => __( '(Untitled)', 'directorist-elementor' ),
 					'preview'          => __( 'Preview', 'directorist-elementor' ),
 					'showDemo'         => __( 'View Demo', 'directorist-elementor' ),
 					'details'          => __( 'Details', 'directorist-elementor' ),
@@ -235,6 +240,8 @@ class TemplateImportBootstrap {
 					'requirementMissing' => __( 'Missing', 'directorist-elementor' ),
 					'installRequirement' => __( 'Install', 'directorist-elementor' ),
 					'activateRequirement' => __( 'Activate', 'directorist-elementor' ),
+					'activatingRequirement' => __( 'Activating...', 'directorist-elementor' ),
+					'activateRequirementFailed' => __( 'The plugin could not be activated.', 'directorist-elementor' ),
 				],
 			]
 		);

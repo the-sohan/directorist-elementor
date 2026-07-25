@@ -954,9 +954,16 @@ body.directorist-template-import-is-busy {
 	box-shadow: 0 24px 70px rgb(17 24 39 / 24%);
 	display: grid;
 	gap: 18px;
+	max-height: calc(100dvh - 56px);
 	max-width: 560px;
+	overflow: hidden;
 	padding: 26px;
 	width: min(560px, 100%);
+}
+
+.directorist-template-import-progress--done .directorist-template-import-progress__panel {
+	max-width: 760px;
+	width: min(760px, 100%);
 }
 
 .directorist-template-import-progress__header {
@@ -979,77 +986,70 @@ body.directorist-template-import-is-busy {
 	margin: 0;
 }
 
-.directorist-template-import-progress__bar {
+.directorist-template-import-progress__activity {
 	background: var(--direl-control);
-	border-radius: 999px;
-	height: 8px;
+	height: 4px;
 	overflow: hidden;
+	position: relative;
 }
 
-.directorist-template-import-progress__bar span {
+.directorist-template-import-progress__activity span {
+	animation: directorist-template-import-activity 1.3s ease-in-out infinite;
 	background: var(--direl-accent);
-	border-radius: inherit;
 	display: block;
 	height: 100%;
-	transition: width .35s ease;
+	left: -35%;
+	position: absolute;
+	width: 35%;
 }
 
-.directorist-template-import-progress--done .directorist-template-import-progress__bar span {
-	background: var(--direl-success);
+@keyframes directorist-template-import-activity {
+	0% {
+		left: -35%;
+	}
+
+	100% {
+		left: 100%;
+	}
 }
 
-.directorist-template-import-progress--error .directorist-template-import-progress__bar span {
-	background: #b32d2e;
-}
-
-.directorist-template-import-progress__steps {
+.directorist-template-import-progress__operation {
+	align-items: flex-start;
+	background: var(--direl-control);
 	display: grid;
-	gap: 9px;
-	list-style: none;
-	margin: 0;
-	padding: 0;
+	gap: 14px;
+	grid-template-columns: 22px minmax(0, 1fr);
+	padding: 14px;
 }
 
-.directorist-template-import-progress__steps li {
-	align-items: center;
-	color: var(--direl-muted);
-	display: grid;
-	font-size: 13px;
-	gap: 10px;
-	grid-template-columns: 18px minmax(0, 1fr);
-}
-
-.directorist-template-import-progress__steps li span {
-	background: #d7dce3;
-	border-radius: 999px;
-	display: block;
-	height: 9px;
-	justify-self: center;
-	width: 9px;
-}
-
-.directorist-template-import-progress__steps li.is-active {
-	color: #111827;
-}
-
-.directorist-template-import-progress__steps li.is-active span {
-	background: var(--direl-accent);
-	box-shadow: 0 0 0 5px rgb(63 98 245 / 12%);
-}
-
-.directorist-template-import-progress__steps li.is-complete {
+.directorist-template-import-progress__operation strong {
 	color: var(--direl-text);
+	display: block;
+	font-size: 13px;
+	line-height: 1.4;
 }
 
-.directorist-template-import-progress__steps li.is-complete span {
-	background: var(--direl-success);
+.directorist-template-import-progress__operation p {
+	color: var(--direl-secondary);
+	font-size: 12px;
+	line-height: 1.5;
+	margin: 3px 0 0;
 }
 
-.directorist-template-import-progress__steps strong {
-	font-weight: 700;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.directorist-template-import-progress__spinner {
+	animation: directorist-template-import-spin .8s linear infinite;
+	border: 2px solid rgb(63 98 245 / 18%);
+	border-radius: 50%;
+	border-top-color: var(--direl-accent);
+	display: block;
+	height: 20px;
+	width: 20px;
+}
+
+@keyframes directorist-template-import-spin {
+	to {
+		transform: rotate(360deg);
+	}
 }
 
 .directorist-template-import-progress__message {
@@ -1080,9 +1080,273 @@ body.directorist-template-import-is-busy {
 	font-weight: 600;
 }
 
-.directorist-template-import-progress .button-primary {
-	justify-self: end;
-	min-width: 92px;
+.directorist-template-import-report {
+	border: 1px solid var(--direl-border);
+	display: grid;
+	max-height: min(490px, 52dvh);
+	overflow: auto;
+}
+
+.directorist-template-import-report__package {
+	border-bottom: 1px solid var(--direl-border-soft);
+	color: var(--direl-muted);
+	font-size: 11px;
+	font-weight: 700;
+	margin: 0;
+	padding: 9px 14px;
+}
+
+.directorist-template-import-report__warnings {
+	background: #fff8e5;
+	border-bottom: 1px solid #f0c36d;
+	color: #5f4300;
+	padding: 11px 14px;
+}
+
+.directorist-template-import-report__warnings strong {
+	display: block;
+	font-size: 12px;
+	margin-bottom: 4px;
+}
+
+.directorist-template-import-report__warnings ul {
+	list-style: disc;
+	margin: 0;
+	padding-inline-start: 18px;
+}
+
+.directorist-template-import-report__warnings li {
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.directorist-template-import-report__metrics {
+	background: #fafbfc;
+	border-bottom: 1px solid var(--direl-border);
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.directorist-template-import-report__metrics div {
+	display: grid;
+	gap: 2px;
+	padding: 13px 14px;
+}
+
+.directorist-template-import-report__metrics div + div {
+	border-inline-start: 1px solid var(--direl-border-soft);
+}
+
+.directorist-template-import-report__metrics strong {
+	color: #111827;
+	font-size: 20px;
+	line-height: 1;
+}
+
+.directorist-template-import-report__metrics span {
+	color: var(--direl-muted);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.directorist-template-import-report__body {
+	display: grid;
+	gap: 22px;
+	grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+	padding: 16px;
+}
+
+.directorist-template-import-report h3,
+.directorist-template-import-report h4 {
+	color: #111827;
+	font-size: 12px;
+	font-weight: 800;
+	letter-spacing: 0;
+	margin: 0;
+}
+
+.directorist-template-import-report h3 {
+	margin-bottom: 11px;
+}
+
+.directorist-template-import-report h4 {
+	color: var(--direl-muted);
+	font-size: 10px;
+	margin: 13px 0 7px;
+	text-transform: uppercase;
+}
+
+.directorist-template-import-report__changes ul,
+.directorist-template-import-report__group ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.directorist-template-import-report__changes ul {
+	display: grid;
+	gap: 12px;
+}
+
+.directorist-template-import-report__changes li {
+	display: grid;
+	gap: 9px;
+	grid-template-columns: 16px minmax(0, 1fr);
+}
+
+.directorist-template-import-report__changes strong,
+.directorist-template-import-report__changes small {
+	display: block;
+}
+
+.directorist-template-import-report__changes strong {
+	color: var(--direl-text);
+	font-size: 12px;
+}
+
+.directorist-template-import-report__changes small {
+	color: var(--direl-muted);
+	font-size: 11px;
+	line-height: 1.45;
+	margin-top: 2px;
+}
+
+.directorist-template-import-report__status {
+	background: var(--direl-success);
+	border-radius: 50%;
+	height: 8px;
+	margin-top: 5px;
+	position: relative;
+	width: 8px;
+}
+
+.directorist-template-import-report__status::after {
+	border: 1px solid rgb(10 127 53 / 18%);
+	border-radius: inherit;
+	content: "";
+	inset: -4px;
+	position: absolute;
+}
+
+.directorist-template-import-report__changes li.is-preserved .directorist-template-import-report__status,
+.directorist-template-import-report__changes li.is-unchanged .directorist-template-import-report__status {
+	background: #9aa3af;
+}
+
+.directorist-template-import-report__changes li.is-preserved .directorist-template-import-report__status::after,
+.directorist-template-import-report__changes li.is-unchanged .directorist-template-import-report__status::after {
+	border-color: rgb(107 114 128 / 16%);
+}
+
+.directorist-template-import-report__group {
+	border-top: 1px solid var(--direl-border-soft);
+}
+
+.directorist-template-import-report__group summary {
+	align-items: center;
+	color: var(--direl-secondary);
+	cursor: pointer;
+	display: flex;
+	font-size: 12px;
+	justify-content: space-between;
+	padding: 8px 2px;
+}
+
+.directorist-template-import-report__group summary strong {
+	background: var(--direl-control);
+	border-radius: 3px;
+	color: var(--direl-text);
+	font-size: 10px;
+	min-width: 24px;
+	padding: 2px 5px;
+	text-align: center;
+}
+
+.directorist-template-import-report__group ul {
+	display: grid;
+	gap: 5px;
+	padding: 0 2px 9px 16px;
+}
+
+.directorist-template-import-report__group li,
+.directorist-template-import-report__group a {
+	color: var(--direl-muted);
+	font-size: 11px;
+	line-height: 1.35;
+}
+
+.directorist-template-import-report__group a:hover {
+	color: var(--direl-accent);
+}
+
+.directorist-template-import-progress__actions {
+	align-items: center;
+	display: flex;
+	gap: 10px;
+	justify-content: flex-end;
+}
+
+.directorist-template-import-progress__button {
+	align-items: center;
+	border: 1px solid var(--direl-border-strong);
+	border-radius: 4px;
+	cursor: pointer;
+	display: inline-flex;
+	font-size: 13px;
+	font-weight: 700;
+	height: 38px;
+	justify-content: center;
+	min-width: 104px;
+	padding: 0 16px;
+	text-decoration: none;
+}
+
+.directorist-template-import-progress__button--secondary {
+	background: #fff;
+	color: var(--direl-text);
+}
+
+.directorist-template-import-progress__button--secondary:hover {
+	background: var(--direl-control);
+	color: #111827;
+}
+
+.directorist-template-import-progress__button--primary {
+	background: var(--direl-accent);
+	border-color: var(--direl-accent);
+	color: #fff;
+}
+
+.directorist-template-import-progress__button--primary:hover {
+	background: var(--direl-accent-hover);
+	border-color: var(--direl-accent-hover);
+	color: #fff;
+}
+
+@media (max-width: 640px) {
+	.directorist-template-import-progress {
+		padding: 14px;
+	}
+
+	.directorist-template-import-progress__panel {
+		padding: 20px;
+	}
+
+	.directorist-template-import-report__metrics {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.directorist-template-import-report__metrics div:nth-child(3) {
+		border-inline-start: 0;
+	}
+
+	.directorist-template-import-report__metrics div:nth-child(n + 3) {
+		border-top: 1px solid var(--direl-border-soft);
+	}
+
+	.directorist-template-import-report__body {
+		grid-template-columns: 1fr;
+	}
 }
 
 .directorist-template-import-dialog__panel {
@@ -1415,10 +1679,34 @@ body.directorist-template-import-is-busy {
 	color: var(--direl-warning);
 }
 
-.directorist-template-import-requirement a {
+.directorist-template-import-requirement a,
+.directorist-template-import-requirement__action {
 	font-size: 12px;
 	font-weight: 700;
 	white-space: nowrap;
+}
+
+.directorist-template-import-requirement__action {
+	appearance: none;
+	background: transparent;
+	border: 0;
+	color: var(--direl-accent);
+	cursor: pointer;
+	margin: 0;
+	padding: 0;
+}
+
+.directorist-template-import-requirement__action:disabled {
+	cursor: wait;
+	opacity: 0.65;
+}
+
+.directorist-template-import-requirement__error {
+	color: #b32d2e;
+	font-size: 11px;
+	font-weight: 600;
+	grid-column: 1 / -1;
+	line-height: 1.35;
 }
 
 .directorist-template-import-requirements p {

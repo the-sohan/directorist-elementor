@@ -8,6 +8,8 @@
 namespace DirectoristElementor\ElementorV4\Templates;
 
 use DirectoristElementor\Traits\Singleton;
+use WP_Error;
+
 class ExtensionRequirementService {
 	use Singleton;
 
@@ -185,11 +187,67 @@ class ExtensionRequirementService {
 			$status = $this->is_plugin_active( $plugin_file ) ? 'active' : 'inactive';
 		}
 
-		$requirement['plugin']     = $plugin_file;
-		$requirement['status']     = $status;
-		$requirement['action_url'] = $this->get_requirement_action_url( $requirement, $status );
+		$requirement['plugin']       = $plugin_file;
+		$requirement['status']       = $status;
+		$requirement['action_url']   = $this->get_requirement_action_url( $requirement, $status );
+		$requirement['can_activate'] = 'inactive' === $status && current_user_can( 'activate_plugins' );
 
 		return $requirement;
+	}
+
+	/**
+	 * Activate an installed requirement without leaving the import screen.
+	 *
+	 * @param string $requested_plugin Plugin basename supplied by the annotated requirement.
+	 * @param string $slug Requirement slug.
+	 * @return array<string,mixed>|WP_Error
+	 */
+	public function activate_requirement( string $requested_plugin, string $slug ) {
+		$requested_plugin = sanitize_text_field( wp_unslash( $requested_plugin ) );
+		$slug             = sanitize_key( $slug );
+		$plugin_file      = $this->resolve_plugin_file(
+			[
+				'plugin' => $requested_plugin,
+				'slug'   => $slug,
+			]
+		);
+		$plugins          = $this->get_installed_plugins();
+
+		if (
+			'' === $plugin_file ||
+			0 !== validate_file( $plugin_file ) ||
+			! isset( $plugins[ $plugin_file ] )
+		) {
+			return new WP_Error(
+				'directorist_elementor_requirement_plugin_unavailable',
+				__( 'The required plugin is not installed or could not be identified.', 'directorist-elementor' ),
+				[ 'status' => 404 ]
+			);
+		}
+
+		if ( ! $this->is_plugin_active( $plugin_file ) ) {
+			if ( ! function_exists( 'activate_plugin' ) ) {
+				require_once ABSPATH . 'wp-admin/includes/plugin.php';
+			}
+
+			$activated = activate_plugin( $plugin_file, '', false, false );
+
+			if ( is_wp_error( $activated ) ) {
+				return new WP_Error(
+					'directorist_elementor_requirement_activation_failed',
+					$activated->get_error_message(),
+					[ 'status' => 500 ]
+				);
+			}
+		}
+
+		return [
+			'plugin'       => $plugin_file,
+			'slug'         => $slug,
+			'status'       => 'active',
+			'action_url'   => '',
+			'can_activate' => false,
+		];
 	}
 
 	/**
@@ -261,12 +319,8 @@ class ExtensionRequirementService {
 	 * @return string
 	 */
 	protected function get_requirement_action_url( array $requirement, string $status ): string {
-		if ( 'active' === $status ) {
+		if ( in_array( $status, [ 'active', 'inactive' ], true ) ) {
 			return '';
-		}
-
-		if ( 'inactive' === $status ) {
-			return self_admin_url( 'plugins.php?s=' . rawurlencode( (string) $requirement['slug'] ) . '&plugin_status=all' );
 		}
 
 		if ( ! empty( $requirement['install_url'] ) ) {

@@ -113,6 +113,28 @@ class TemplateImportRestController {
 				'permission_callback' => [ $this, 'permissions_check' ],
 			]
 		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/template-import/requirements/activate',
+			[
+				'methods'             => 'POST',
+				'callback'            => [ $this, 'activate_requirement' ],
+				'permission_callback' => [ $this, 'activation_permissions_check' ],
+				'args'                => [
+					'plugin' => [
+						'type'              => 'string',
+						'required'          => true,
+						'sanitize_callback' => 'sanitize_text_field',
+					],
+					'slug' => [
+						'type'              => 'string',
+						'default'           => '',
+						'sanitize_callback' => 'sanitize_key',
+					],
+				],
+			]
+		);
 	}
 
 	/**
@@ -122,6 +144,15 @@ class TemplateImportRestController {
 	 */
 	public function permissions_check(): bool {
 		return current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Check whether the current user can activate installed plugins.
+	 *
+	 * @return bool
+	 */
+	public function activation_permissions_check(): bool {
+		return current_user_can( 'activate_plugins' );
 	}
 
 	/**
@@ -158,6 +189,25 @@ class TemplateImportRestController {
 		$item = ExtensionRequirementService::get_instance()->annotate_item( $item );
 
 		return rest_ensure_response( $item );
+	}
+
+	/**
+	 * Activate one installed plugin required by a catalog item.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function activate_requirement( WP_REST_Request $request ) {
+		$result = ExtensionRequirementService::get_instance()->activate_requirement(
+			(string) $request->get_param( 'plugin' ),
+			(string) $request->get_param( 'slug' )
+		);
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return rest_ensure_response( [ 'requirement' => $result ] );
 	}
 
 	/**

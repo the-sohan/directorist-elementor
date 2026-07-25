@@ -97,6 +97,19 @@ class ThemeBuilderSupport {
 	}
 
 	/**
+	 * Register document types for directory terms created after Elementor booted.
+	 *
+	 * @return void
+	 */
+	public function refresh_directory_single_documents(): void {
+		if ( ! $this->is_available() || ! class_exists( '\Elementor\Plugin' ) || empty( \Elementor\Plugin::$instance->documents ) ) {
+			return;
+		}
+
+		$this->register_directory_single_documents( \Elementor\Plugin::$instance->documents );
+	}
+
+	/**
 	 * Keep legacy generic single-listing documents out of frontend resolution.
 	 *
 	 * Removing the generic document registration prevents new templates and hides
@@ -376,6 +389,11 @@ class ThemeBuilderSupport {
 			}
 
 			$type = 'directorist-single-listing-directory-' . absint( $term->term_id );
+
+			if ( method_exists( $documents_manager, 'get_document_type' ) && $documents_manager->get_document_type( $type ) ) {
+				continue;
+			}
+
 			$documents_manager->register_document_type( $type, $class_name );
 		}
 	}

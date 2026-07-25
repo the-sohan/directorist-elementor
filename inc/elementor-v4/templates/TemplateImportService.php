@@ -14,6 +14,15 @@ use ZipArchive;
 class TemplateImportService {
 	use Singleton;
 
+	private const DEFERRED_THEME_BUILDER_REFRESH_OPTION = 'directorist_elementor_deferred_theme_builder_refresh';
+
+	/**
+	 * Pricing plan IDs imported from the active package.
+	 *
+	 * @var array<int,int>
+	 */
+	protected array $active_pricing_plan_id_map = [];
+
 	/**
 	 * Import a selected catalog item.
 	 *
@@ -120,6 +129,7 @@ class TemplateImportService {
 				'message' => __( 'Directorist Elementor template import completed.', 'directorist-elementor' ),
 				'result'  => $result,
 				'session' => $session->to_array(),
+				'report'  => $this->build_import_report( $session, $result, $args ),
 			];
 		} finally {
 			$this->cleanup_file( $package_file );
@@ -213,7 +223,193 @@ class TemplateImportService {
 			'message' => __( 'Directorist Elementor template import completed.', 'directorist-elementor' ),
 			'result'  => $result,
 			'session' => $session->to_array(),
+			'report'  => $this->build_import_report( $session, $result, $import_args ),
 		];
+	}
+
+	/**
+	 * Build a concise, user-facing record of what an import changed.
+	 *
+	 * @param ImportSession       $session Completed import session.
+	 * @param array<string,mixed> $result Import result.
+	 * @param array<string,mixed> $args Normalized import options.
+	 * @return array<string,mixed>
+	 */
+	protected function build_import_report( ImportSession $session, array $result, array $args ): array {
+		$created          = $this->build_import_report_groups( $session->get_created() );
+		$updated          = $this->build_import_report_groups( $session->get_updated() );
+		$conditions_count = 0;
+
+		foreach ( array_merge( $session->get_created()['elementor_library'] ?? [], $session->get_updated()['elementor_library'] ?? [] ) as $post_id ) {
+			if ( ! empty( get_post_meta( absint( $post_id ), '_elementor_conditions', true ) ) ) {
+				$conditions_count++;
+			}
+		}
+
+		$homepage_id           = absint( get_option( 'page_on_front' ) );
+		$site_settings_on      = ! empty( $args['apply_site_settings'] );
+		$site_settings_result  = isset( $result['raw'] ) && is_array( $result['raw'] ) ? $result['raw'] : $result;
+		$site_settings_applied = $site_settings_on && ! empty( $site_settings_result['site-settings'] );
+		$conditions_on         = ! empty( $args['apply_template_conditions'] ) || ! empty( $args['activate_templates'] );
+		$conditions_stored     = $conditions_on && $conditions_count > 0;
+		$theme_builder_active  = class_exists( '\ElementorPro\Modules\ThemeBuilder\Module' );
+		$conditions_applied    = $conditions_stored && $theme_builder_active;
+		$homepage_on           = ! empty( $args['set_homepage'] );
+		$homepage_applied      = $homepage_on
+			&& $homepage_id > 0
+			&& $session->get_package_id() === (string) get_post_meta( $homepage_id, '_directorist_import_package_id', true );
+
+		return [
+			'package_id'      => $session->get_package_id(),
+			'package_version' => $session->get_package_version(),
+			'site_url'        => home_url( '/' ),
+			'created'         => $created,
+			'updated'         => $updated,
+			'warnings'        => array_values( array_filter( array_map( 'sanitize_text_field', (array) ( $result['warnings'] ?? [] ) ) ) ),
+			'totals'          => [
+				'created'  => array_sum( array_column( $created, 'count' ) ),
+				'updated'  => array_sum( array_column( $updated, 'count' ) ),
+				'skipped'  => absint( $result['skipped'] ?? 0 ),
+				'replaced' => absint( $result['replaced'] ?? 0 ),
+			],
+			'components'      => isset( $result['components'] ) && is_array( $result['components'] ) ? $result['components'] : [],
+			'site_changes'    => array_merge(
+				[
+				[
+					'key'    => 'site_settings',
+					'status' => $site_settings_applied ? 'applied' : ( $site_settings_on ? 'unchanged' : 'preserved' ),
+					'label'  => __( 'Elementor site settings', 'directorist-elementor' ),
+					'detail' => $site_settings_applied
+						? __( 'Imported colors, typography, and layout settings were applied.', 'directorist-elementor' )
+						: ( $site_settings_on
+							? __( 'The package did not contain site settings to apply.', 'directorist-elementor' )
+							: __( 'Existing Elementor site settings were preserved.', 'directorist-elementor' ) ),
+				],
+				[
+					'key'    => 'template_conditions',
+					'status' => $conditions_applied ? 'applied' : ( $conditions_on ? 'unchanged' : 'preserved' ),
+					'label'  => __( 'Template conditions', 'directorist-elementor' ),
+					'detail' => $conditions_applied
+						? sprintf(
+							/* translators: %d: number of templates with active conditions. */
+							_n( '%d template condition was activated.', '%d template conditions were activated.', $conditions_count, 'directorist-elementor' ),
+							$conditions_count
+						)
+						: ( $conditions_stored
+							? sprintf(
+								/* translators: %d: number of templates with stored conditions. */
+								_n( '%d template condition was imported but remains inactive until Elementor Pro Theme Builder is available.', '%d template conditions were imported but remain inactive until Elementor Pro Theme Builder is available.', $conditions_count, 'directorist-elementor' ),
+								$conditions_count
+							)
+							: ( $conditions_on
+							? __( 'The package did not contain template conditions to activate.', 'directorist-elementor' )
+							: __( 'Existing template conditions were preserved.', 'directorist-elementor' ) ) ),
+				],
+				[
+					'key'      => 'homepage',
+					'status'   => $homepage_applied ? 'applied' : ( $homepage_on ? 'unchanged' : 'preserved' ),
+					'label'    => __( 'Homepage', 'directorist-elementor' ),
+					'detail'   => $homepage_applied
+						? sprintf(
+							/* translators: %s: imported homepage title. */
+							__( 'Set to %s.', 'directorist-elementor' ),
+							get_the_title( $homepage_id ) ?: __( 'the imported homepage', 'directorist-elementor' )
+						)
+						: ( $homepage_on
+							? __( 'The package did not declare an imported homepage.', 'directorist-elementor' )
+							: __( 'The existing homepage setting was preserved.', 'directorist-elementor' ) ),
+					'view_url' => $homepage_applied ? get_permalink( $homepage_id ) : '',
+				],
+				],
+				$this->build_component_report_changes( (array) ( $result['components'] ?? [] ) )
+			),
+		];
+	}
+
+	/**
+	 * Describe portable Directorist data imported alongside builder content.
+	 *
+	 * @param array<string,mixed> $components Component import results.
+	 * @return array<int,array<string,string>>
+	 */
+	protected function build_component_report_changes( array $components ): array {
+		if ( empty( $components['pricing_plans'] ) || ! is_array( $components['pricing_plans'] ) ) {
+			return [];
+		}
+
+		$result   = $components['pricing_plans'];
+		$imported = absint( $result['imported'] ?? 0 );
+		$updated  = absint( $result['updated'] ?? 0 );
+		$skipped  = absint( $result['skipped'] ?? 0 );
+		$replaced = absint( $result['replaced'] ?? 0 );
+
+		return [
+			[
+				'key'    => 'pricing_plans',
+				'status' => $imported + $updated + $replaced > 0 ? 'applied' : 'unchanged',
+				'label'  => __( 'Pricing plans', 'directorist-elementor' ),
+				'detail' => sprintf(
+					/* translators: 1: created plans, 2: updated plans, 3: replaced plans, 4: skipped plans. */
+					__( '%1$d created, %2$d updated, %3$d replaced, and %4$d skipped.', 'directorist-elementor' ),
+					$imported,
+					$updated,
+					$replaced,
+					$skipped
+				),
+			],
+		];
+	}
+
+	/**
+	 * Group imported post IDs by post type for the completion report.
+	 *
+	 * @param array<string,array<int>> $objects Imported object IDs by type.
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function build_import_report_groups( array $objects ): array {
+		$groups = [];
+
+		foreach ( $objects as $post_type => $post_ids ) {
+			$post_type_object = get_post_type_object( $post_type );
+			$items            = [];
+
+			foreach ( array_values( array_unique( array_map( 'absint', (array) $post_ids ) ) ) as $post_id ) {
+				$post = get_post( $post_id );
+
+				if ( ! $post instanceof \WP_Post ) {
+					continue;
+				}
+
+				$items[] = [
+					'id'       => $post_id,
+					'title'    => get_the_title( $post_id ) ?: __( '(Untitled)', 'directorist-elementor' ),
+					'edit_url' => get_edit_post_link( $post_id, 'raw' ) ?: '',
+					'view_url' => 'publish' === $post->post_status ? get_permalink( $post_id ) : '',
+				];
+			}
+
+			if ( empty( $items ) ) {
+				continue;
+			}
+
+			$groups[] = [
+				'type'  => sanitize_key( (string) $post_type ),
+				'label' => $post_type_object && isset( $post_type_object->labels->name )
+					? (string) $post_type_object->labels->name
+					: ucwords( str_replace( [ '-', '_' ], ' ', (string) $post_type ) ),
+				'count' => count( $items ),
+				'items' => $items,
+			];
+		}
+
+		usort(
+			$groups,
+			static function ( array $first, array $second ): int {
+				return strcasecmp( (string) $first['label'], (string) $second['label'] );
+			}
+		);
+
+		return $groups;
 	}
 
 	/**
@@ -228,31 +424,51 @@ class TemplateImportService {
 	 * @return array<string,mixed>
 	 */
 	protected function finalize_elementor_kit_import( ImportSession $session, array $manifest, array $raw_result, string $package_file, array $args = [], string $elementor_session_id = '' ): array {
-		$imported_posts     = $this->collect_elementor_kit_imported_posts( $raw_result, $elementor_session_id );
-		$failed             = $this->collect_elementor_kit_import_errors( $raw_result );
+		$imported_posts      = $this->collect_elementor_kit_imported_posts( $raw_result, $elementor_session_id );
+		$media_id_map        = $this->collect_elementor_kit_media_id_map( $raw_result );
+		$media_reconcile     = $this->record_elementor_kit_media( $session, $media_id_map );
+		$media_id_map        = $media_reconcile['media_id_map'];
+		$duplicate_media_ids = $media_reconcile['duplicate_ids'];
+		$media_id_map        = $this->import_missing_directorist_listing_media( $session, $manifest, $imported_posts, $media_id_map );
+		$failed              = $this->collect_elementor_kit_import_errors( $raw_result );
+		$warnings            = array_merge(
+			$this->collect_unavailable_content_type_warnings( $manifest, $args ),
+			$this->collect_nonportable_elementor_css_warnings( $manifest, $package_file )
+		);
 		$template_meta      = isset( $manifest['directorist']['templates'] ) && is_array( $manifest['directorist']['templates'] ) ? $manifest['directorist']['templates'] : [];
 		$document_meta      = isset( $manifest['directorist']['documents'] ) && is_array( $manifest['directorist']['documents'] ) ? $manifest['directorist']['documents'] : [];
 		$activate_templates = ! empty( $args['activate_templates'] );
 		$conflict_behavior  = $this->normalize_conflict_behavior( (string) ( $args['conflict_behavior'] ?? 'update' ) );
 		$term_id_map        = $this->collect_elementor_kit_term_id_map( $raw_result );
+		$post_date_map      = $this->read_elementor_kit_post_dates( $package_file, $imported_posts );
 		$processed          = 0;
 		$skipped            = 0;
 		$replaced           = 0;
 
 		$this->record_elementor_kit_term_id_map( $session, $term_id_map );
+		$media_id_map = $this->restore_imported_taxonomy_media( $session, $manifest, $term_id_map, $media_id_map );
+		$this->restore_imported_directory_builder_data( $session, $manifest, $term_id_map );
+		$component_import = ! empty( $args['include_content'] )
+			? $this->import_directorist_components( $session, $manifest, $package_file, $term_id_map, $conflict_behavior )
+			: $this->get_empty_component_import_result();
+		$failed           = array_merge( $failed, $component_import['errors'] );
+		$warnings         = array_merge( $warnings, $component_import['warnings'] );
+		$this->active_pricing_plan_id_map = $component_import['pricing_plan_id_map'];
 
 		foreach ( $imported_posts as $imported_post ) {
 			$post_id   = absint( $imported_post['post_id'] ?? 0 );
 			$post_type = sanitize_key( (string) ( $imported_post['post_type'] ?? get_post_type( $post_id ) ) );
 			$source_id = sanitize_text_field( (string) ( $imported_post['source_id'] ?? '' ) );
 
-			if ( $post_id <= 0 || '' === $post_type ) {
+			if ( $post_id <= 0 || '' === $post_type || ! get_post( $post_id ) ) {
 				continue;
 			}
 
 			$meta           = $this->resolve_directorist_document_meta( $document_meta, $template_meta, $post_type, $source_id );
 			$source_uid     = sanitize_text_field( (string) ( $meta['source_uid'] ?? $session->get_package_id() . ':' . $post_type . ':' . $source_id ) );
 			$native_post_id = $post_id;
+			$this->restore_imported_post_date( $post_id, $post_type, $source_id, $post_date_map );
+			$this->remap_imported_post_media_meta( $post_id, $media_id_map );
 			$conflict       = $this->resolve_imported_post_conflict( $post_id, $source_uid, $post_type, $source_id, $conflict_behavior );
 			$post_id        = absint( $conflict['post_id'] ?? $post_id );
 			$action         = sanitize_key( (string) ( $conflict['action'] ?? 'created' ) );
@@ -296,9 +512,9 @@ class TemplateImportService {
 					delete_post_meta( $post_id, '_elementor_conditions' );
 				}
 
-				$this->ensure_imported_template_data( $post_id, $source_id, $manifest, $package_file, $term_id_map );
+				$this->ensure_imported_template_data( $post_id, $source_id, $manifest, $package_file, $term_id_map, $session );
 			} else {
-				$this->ensure_imported_content_data( $post_id, $post_type, $source_id, $manifest, $package_file, $term_id_map );
+				$this->ensure_imported_content_data( $post_id, $post_type, $source_id, $manifest, $package_file, $term_id_map, $session );
 			}
 
 			$this->clear_elementor_cache_for_post( $post_id );
@@ -337,27 +553,293 @@ class TemplateImportService {
 		}
 
 		$this->remap_directorist_term_directory_type_meta( $term_id_map );
-		$this->repair_imported_nav_menus( $session, $manifest, $package_file, $term_id_map, $elementor_session_id );
+		$processed += $this->repair_imported_nav_menus( $session, $manifest, $package_file, $term_id_map, $elementor_session_id );
+		\DirectoristElementor\ElementorV4\ThemeBuilder\ThemeBuilderSupport::get_instance()->refresh_directory_single_documents();
 		$failed = array_merge(
 			$failed,
 			$this->finalize_imported_elementor_documents( $session, $manifest, $term_id_map, $activate_templates )
 		);
+
+		if ( $activate_templates && ! class_exists( '\ElementorPro\Modules\ThemeBuilder\Module' ) ) {
+			$warnings[] = __( 'Template conditions were imported but remain inactive because Elementor Pro Theme Builder is unavailable.', 'directorist-elementor' );
+		}
+
 		$this->refresh_elementor_theme_builder_conditions_cache();
+		update_option( self::DEFERRED_THEME_BUILDER_REFRESH_OPTION, time(), false );
 		$this->remap_imported_listing_permalink_strings( $session );
 		$this->remap_imported_source_site_urls( $session, $manifest );
 		$this->remap_imported_menu_item_css_selectors( $session );
+		$this->delete_reconciled_media_duplicates( $duplicate_media_ids );
 
 		if ( ! empty( $args['set_homepage'] ) ) {
 			$this->apply_imported_homepage( $session, $manifest );
 		}
 
-		return [
-			'imported' => $processed,
-			'skipped'  => $skipped,
-			'replaced' => $replaced,
-			'errors'   => array_values( array_filter( array_map( 'sanitize_text_field', $failed ) ) ),
-			'raw'      => $raw_result,
+		$session_media_ids = array_values(
+			array_unique(
+				array_merge(
+					(array) ( $session->get_created()['attachment'] ?? [] ),
+					(array) ( $session->get_updated()['attachment'] ?? [] )
+				)
+			)
+		);
+
+		$result = [
+			'imported'       => $processed + count( $session_media_ids ),
+			'media_imported' => count( $session_media_ids ),
+			'skipped'        => $skipped,
+			'replaced'       => $replaced,
+			'errors'         => array_values( array_filter( array_map( 'sanitize_text_field', $failed ) ) ),
+			'warnings'       => $warnings,
+			'components'     => $component_import['results'],
+			'raw'            => $raw_result,
 		];
+
+		$this->active_pricing_plan_id_map = [];
+
+		return $result;
+	}
+
+	/**
+	 * Get a stable empty result for packages without portable components.
+	 *
+	 * @return array<string,mixed>
+	 */
+	protected function get_empty_component_import_result(): array {
+		return [
+			'results'             => [],
+			'pricing_plan_id_map' => [],
+			'errors'              => [],
+			'warnings'            => [],
+		];
+	}
+
+	/**
+	 * Import builder-neutral Directorist components from an Elementor package.
+	 *
+	 * @param ImportSession                    $session Import session.
+	 * @param array<string,mixed>              $manifest Package manifest.
+	 * @param string                           $package_file Package archive.
+	 * @param array<string,array<int,int>>     $term_id_map Imported term ID map.
+	 * @param string                           $conflict_behavior Conflict behavior.
+	 * @return array<string,mixed>
+	 */
+	protected function import_directorist_components( ImportSession $session, array $manifest, string $package_file, array $term_id_map, string $conflict_behavior ): array {
+		$result   = $this->get_empty_component_import_result();
+		$metadata = isset( $manifest['directorist']['components'] ) && is_array( $manifest['directorist']['components'] )
+			? $manifest['directorist']['components']
+			: [];
+
+		if ( empty( $metadata['items'] ) ) {
+			return $result;
+		}
+
+		$path = sanitize_text_field( (string) ( $metadata['path'] ?? 'directorist/components.json' ) );
+
+		if ( 'directorist/components.json' !== $path ) {
+			$result['errors'][] = __( 'The Directorist component package path is invalid.', 'directorist-elementor' );
+			return $result;
+		}
+
+		$payload = $this->read_zip_json_file( $package_file, $path );
+
+		if ( is_wp_error( $payload ) ) {
+			$result['errors'][] = $payload->get_error_message();
+			return $result;
+		}
+
+		if ( 'directorist-components-v1' !== (string) ( $payload['schema_version'] ?? '' ) ) {
+			$result['errors'][] = __( 'The Directorist component package uses an unsupported schema.', 'directorist-elementor' );
+			return $result;
+		}
+
+		$pricing = isset( $payload['components']['pricing_plans'] ) && is_array( $payload['components']['pricing_plans'] )
+			? $payload['components']['pricing_plans']
+			: [];
+
+		if ( empty( $pricing ) ) {
+			return $result;
+		}
+
+		$pricing_class = '\DirectoristPricingPlan\App\TemplateData\PortablePlanData';
+
+		if ( ! class_exists( $pricing_class ) || ! is_callable( [ $pricing_class, 'import' ] ) ) {
+			$result['warnings'][] = __( 'Pricing plans were not imported because Directorist Pricing Plans is unavailable.', 'directorist-elementor' );
+			return $result;
+		}
+
+		$pricing_result = $pricing_class::import(
+			$pricing,
+			[
+				'package_id'       => $session->get_package_id(),
+				'conflict_behavior' => $conflict_behavior,
+				'term_id_map'      => $term_id_map,
+			]
+		);
+
+		if ( is_wp_error( $pricing_result ) ) {
+			$result['errors'][] = $pricing_result->get_error_message();
+			return $result;
+		}
+
+		$result['results']['pricing_plans'] = $pricing_result;
+		$result['warnings'] = array_merge( $result['warnings'], (array) ( $pricing_result['warnings'] ?? [] ) );
+
+		foreach ( (array) ( $pricing_result['plan_id_map'] ?? [] ) as $source_id => $target_id ) {
+			$source_id = absint( $source_id );
+			$target_id = absint( $target_id );
+
+			if ( $source_id > 0 && $target_id > 0 ) {
+				$result['pricing_plan_id_map'][ $source_id ] = $target_id;
+			}
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Report package content that could not be registered by an inactive plugin.
+	 *
+	 * Elementor silently skips WXR files for unavailable custom post types. Keep
+	 * the import usable, but make that omission explicit in the completion report.
+	 *
+	 * @param array<string,mixed> $manifest Elementor kit manifest.
+	 * @param array<string,mixed> $args Normalized import arguments.
+	 * @return array<int,string>
+	 */
+	protected function collect_unavailable_content_type_warnings( array $manifest, array $args ): array {
+		if ( empty( $args['include_content'] ) || empty( $manifest['custom-post-type-title'] ) || ! is_array( $manifest['custom-post-type-title'] ) ) {
+			return [];
+		}
+
+		$warnings = [];
+
+		foreach ( $manifest['custom-post-type-title'] as $post_type => $details ) {
+			$post_type = sanitize_key( (string) $post_type );
+
+			if ( '' === $post_type || post_type_exists( $post_type ) ) {
+				continue;
+			}
+
+			$label = is_array( $details )
+				? sanitize_text_field( (string) ( $details['label'] ?? $details['name'] ?? $post_type ) )
+				: sanitize_text_field( (string) $details );
+
+			$warnings[] = sprintf(
+				/* translators: %s: unavailable content type label. */
+				__( '%s content was not imported because the plugin that registers it is unavailable. Install or activate the required plugin, then run the import again.', 'directorist-elementor' ),
+				'' !== $label ? $label : $post_type
+			);
+		}
+
+		return array_values( array_unique( $warnings ) );
+	}
+
+	/**
+	 * Report custom CSS selectors that target element IDs absent from the export.
+	 *
+	 * Elementor regenerates element IDs while exporting templates. Explicit
+	 * `.elementor-element-{id}` selectors are portable only when the referenced
+	 * ID exists in the exported content.
+	 *
+	 * @param array<string,mixed> $manifest Elementor kit manifest.
+	 * @param string              $package_file Zip package file.
+	 * @return array<int,string>
+	 */
+	protected function collect_nonportable_elementor_css_warnings( array $manifest, string $package_file ): array {
+		if ( ! class_exists( 'ZipArchive' ) || empty( $manifest['templates'] ) || ! is_array( $manifest['templates'] ) ) {
+			return [];
+		}
+
+		$zip = new \ZipArchive();
+
+		if ( true !== $zip->open( $package_file ) ) {
+			return [];
+		}
+
+		$warnings = [];
+
+		foreach ( $manifest['templates'] as $source_id => $template ) {
+			$source_id = sanitize_file_name( (string) $source_id );
+			$raw       = $zip->getFromName( 'templates/' . $source_id . '.json' );
+
+			if ( false === $raw ) {
+				continue;
+			}
+
+			$data = json_decode( $raw, true );
+
+			if ( ! is_array( $data ) || empty( $data['content'] ) || ! is_array( $data['content'] ) ) {
+				continue;
+			}
+
+			$element_ids = [];
+			$custom_css  = [];
+			$this->collect_elementor_css_references( $data['content'], $element_ids, $custom_css );
+			$missing_ids = [];
+
+			foreach ( $custom_css as $css ) {
+				if ( ! preg_match_all( '/\.elementor-element-([A-Za-z0-9_-]+)/', $css, $matches ) ) {
+					continue;
+				}
+
+				foreach ( $matches[1] as $referenced_id ) {
+					if ( ! isset( $element_ids[ $referenced_id ] ) ) {
+						$missing_ids[ $referenced_id ] = true;
+					}
+				}
+			}
+
+			if ( empty( $missing_ids ) ) {
+				continue;
+			}
+
+			$title = is_array( $template )
+				? sanitize_text_field( (string) ( $template['title'] ?? $source_id ) )
+				: $source_id;
+
+			$warnings[] = sprintf(
+				/* translators: %s: Elementor template title. */
+				__( '%s contains custom CSS that targets Elementor element IDs missing from the exported template. Replace those selectors with stable CSS classes in the source template, then export it again.', 'directorist-elementor' ),
+				'' !== $title ? $title : $source_id
+			);
+		}
+
+		$zip->close();
+
+		return array_values( array_unique( $warnings ) );
+	}
+
+	/**
+	 * Collect exported element IDs and custom CSS declarations recursively.
+	 *
+	 * @param array<int,array<string,mixed>> $elements Elementor elements.
+	 * @param array<string,bool>             $element_ids Exported element IDs.
+	 * @param array<int,string>              $custom_css Custom CSS declarations.
+	 * @return void
+	 */
+	protected function collect_elementor_css_references( array $elements, array &$element_ids, array &$custom_css ): void {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			$element_id = sanitize_key( (string) ( $element['id'] ?? '' ) );
+
+			if ( '' !== $element_id ) {
+				$element_ids[ $element_id ] = true;
+			}
+
+			$settings = isset( $element['settings'] ) && is_array( $element['settings'] ) ? $element['settings'] : [];
+
+			if ( isset( $settings['custom_css'] ) && is_string( $settings['custom_css'] ) && '' !== trim( $settings['custom_css'] ) ) {
+				$custom_css[] = $settings['custom_css'];
+			}
+
+			if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
+				$this->collect_elementor_css_references( $element['elements'], $element_ids, $custom_css );
+			}
+		}
 	}
 
 	/**
@@ -412,7 +894,7 @@ class TemplateImportService {
 
 			$post_id        = absint( $post_id );
 			$native_post_id = $post_id;
-			$this->ensure_imported_template_data( $post_id, $source_id, $manifest, $package_file, $term_id_map );
+			$this->ensure_imported_template_data( $post_id, $source_id, $manifest, $package_file, $term_id_map, $session );
 
 			if ( $activate_templates && ! empty( $meta['conditions'] ) && is_array( $meta['conditions'] ) ) {
 				update_post_meta( $post_id, '_elementor_conditions', $this->remap_elementor_template_conditions( $meta['conditions'], $session, $term_id_map ) );
@@ -893,6 +1375,7 @@ class TemplateImportService {
 		$updated = $this->copy_imported_post_to_existing( $post_id, $existing_id );
 
 		if ( $updated ) {
+			$this->detach_imported_listing_media_before_delete( $post_id );
 			wp_delete_post( $post_id, true );
 
 			return [
@@ -905,6 +1388,25 @@ class TemplateImportService {
 			'post_id' => $post_id,
 			'action'  => 'created',
 		];
+	}
+
+	/**
+	 * Transfer imported listing media ownership to the persistent listing.
+	 *
+	 * Directorist deletes a listing's preview and gallery attachments on
+	 * before_delete_post. The update path has already copied these references to
+	 * the persistent listing, so detach them from the temporary listing first.
+	 *
+	 * @param int $post_id Temporary imported listing ID.
+	 * @return void
+	 */
+	protected function detach_imported_listing_media_before_delete( int $post_id ): void {
+		if ( 'at_biz_dir' !== get_post_type( $post_id ) ) {
+			return;
+		}
+
+		delete_post_meta( $post_id, '_listing_prv_img' );
+		delete_post_meta( $post_id, '_listing_img' );
 	}
 
 	/**
@@ -949,12 +1451,14 @@ class TemplateImportService {
 
 		$updated = wp_update_post(
 			[
-				'ID'           => $target_post_id,
-				'post_title'   => $source->post_title,
-				'post_content' => $source->post_content,
-				'post_excerpt' => $source->post_excerpt,
-				'post_status'  => $source->post_status,
-				'menu_order'   => $source->menu_order,
+				'ID'            => $target_post_id,
+				'post_title'    => $source->post_title,
+				'post_content'  => $source->post_content,
+				'post_excerpt'  => $source->post_excerpt,
+				'post_status'   => $source->post_status,
+				'post_date'     => $source->post_date,
+				'post_date_gmt' => $source->post_date_gmt,
+				'menu_order'    => $source->menu_order,
 			],
 			true
 		);
@@ -984,6 +1488,12 @@ class TemplateImportService {
 			'_directorist_import_last_imported_at',
 		];
 		$meta = get_post_meta( $source_post_id );
+
+		foreach ( [ '_thumbnail_id', '_listing_prv_img', '_listing_img' ] as $media_key ) {
+			if ( ! array_key_exists( $media_key, $meta ) ) {
+				delete_post_meta( $target_post_id, $media_key );
+			}
+		}
 
 		foreach ( $meta as $key => $values ) {
 			if ( in_array( (string) $key, $excluded_keys, true ) ) {
@@ -1213,6 +1723,209 @@ class TemplateImportService {
 	}
 
 	/**
+	 * Restore Directorist directory builder data omitted by native Elementor kits.
+	 *
+	 * The native taxonomy runner imports directory terms but not their form-builder
+	 * term metadata. Prefer the source site's public Directorist payload for legacy
+	 * packages, and never overwrite an unrelated configured target directory.
+	 *
+	 * @param ImportSession                    $session Import session.
+	 * @param array<string,mixed>              $manifest Elementor kit manifest.
+	 * @param array<string,array<int,int>>     $term_id_map Imported taxonomy IDs.
+	 * @return void
+	 */
+	protected function restore_imported_directory_builder_data( ImportSession $session, array $manifest, array $term_id_map ): void {
+		$directory_map = isset( $term_id_map['atbdp_listing_types'] ) && is_array( $term_id_map['atbdp_listing_types'] )
+			? $term_id_map['atbdp_listing_types']
+			: [];
+		$source_url    = esc_url_raw( (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ) );
+
+		if ( empty( $directory_map ) || '' === $source_url ) {
+			return;
+		}
+
+		$frontend_config    = $this->fetch_directorist_frontend_directory_config( $source_url );
+		$frontend_source_id = absint( $frontend_config['directory_type'] ?? 0 );
+		$frontend_term_data = isset( $frontend_config['directory_type_term_data'] ) && is_array( $frontend_config['directory_type_term_data'] )
+			? $frontend_config['directory_type_term_data']
+			: [];
+
+		foreach ( $directory_map as $source_id => $target_id ) {
+			$source_id = absint( $source_id );
+			$target_id = absint( $target_id );
+
+			if ( $source_id <= 0 || $target_id <= 0 ) {
+				continue;
+			}
+
+			$current_submission = get_term_meta( $target_id, 'submission_form_fields', true );
+			$current_search     = get_term_meta( $target_id, 'search_form_fields', true );
+			$package_owner      = (string) get_term_meta( $target_id, '_directorist_import_package_id', true );
+			$can_update         = $session->get_package_id() === $package_owner
+				|| ( empty( $current_submission ) && empty( $current_search ) );
+
+			if ( ! $can_update ) {
+				continue;
+			}
+
+			$source_submission = [];
+			$source_search     = [];
+
+			if ( $frontend_source_id === $source_id ) {
+				$source_submission = isset( $frontend_term_data['submission_form_fields'] ) && is_array( $frontend_term_data['submission_form_fields'] )
+					? $frontend_term_data['submission_form_fields']
+					: [];
+				$source_search = isset( $frontend_term_data['search_form_fields'] ) && is_array( $frontend_term_data['search_form_fields'] )
+					? $frontend_term_data['search_form_fields']
+					: [];
+			}
+
+			if ( empty( $source_submission ) ) {
+				$source_submission = $this->fetch_directorist_listing_form_config( $source_url, $source_id );
+			}
+
+			if ( ! empty( $source_submission ) ) {
+				update_term_meta( $target_id, 'submission_form_fields', $source_submission );
+			}
+
+			if ( ! empty( $source_search ) ) {
+				update_term_meta( $target_id, 'search_form_fields', $source_search );
+			}
+
+			if ( empty( $source_submission ) && empty( $source_search ) ) {
+				continue;
+			}
+
+			update_term_meta( $target_id, '_directorist_import_package_id', $session->get_package_id() );
+			update_term_meta( $target_id, '_directorist_import_source_id', (string) $source_id );
+			$session->log(
+				'info',
+				__( 'Restored Directorist directory builder data.', 'directorist-elementor' ),
+				[
+					'source_id' => $source_id,
+					'term_id'   => $target_id,
+				]
+			);
+		}
+	}
+
+	/**
+	 * Read the source directory data localized by Directorist on the frontend.
+	 *
+	 * @param string $source_url Source website URL.
+	 * @return array<string,mixed>
+	 */
+	protected function fetch_directorist_frontend_directory_config( string $source_url ): array {
+		$response = wp_safe_remote_get(
+			$source_url,
+			[
+				'timeout'     => 20,
+				'redirection' => 3,
+			]
+		);
+
+		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+			return [];
+		}
+
+		return $this->extract_localized_json_object(
+			wp_remote_retrieve_body( $response ),
+			'var directorist = '
+		);
+	}
+
+	/**
+	 * Extract a JSON object assigned in an inline script.
+	 *
+	 * WordPress appends source-map comments inside localized script tags, so the
+	 * closing script tag cannot be used as the JSON boundary.
+	 *
+	 * @param string $body Page markup.
+	 * @param string $marker JavaScript assignment prefix.
+	 * @return array<string,mixed>
+	 */
+	protected function extract_localized_json_object( string $body, string $marker ): array {
+		$start = strpos( $body, $marker );
+
+		if ( false === $start ) {
+			return [];
+		}
+
+		$start += strlen( $marker );
+		$length = strlen( $body );
+
+		while ( $start < $length && ctype_space( $body[ $start ] ) ) {
+			++$start;
+		}
+
+		if ( $start >= $length || '{' !== $body[ $start ] ) {
+			return [];
+		}
+
+		$depth     = 0;
+		$in_string = false;
+		$escaped   = false;
+
+		for ( $index = $start; $index < $length; ++$index ) {
+			$character = $body[ $index ];
+
+			if ( $in_string ) {
+				if ( $escaped ) {
+					$escaped = false;
+				} elseif ( '\\' === $character ) {
+					$escaped = true;
+				} elseif ( '"' === $character ) {
+					$in_string = false;
+				}
+
+				continue;
+			}
+
+			if ( '"' === $character ) {
+				$in_string = true;
+			} elseif ( '{' === $character ) {
+				++$depth;
+			} elseif ( '}' === $character ) {
+				--$depth;
+
+				if ( 0 === $depth ) {
+					$data = json_decode( substr( $body, $start, $index - $start + 1 ), true );
+
+					return is_array( $data ) ? $data : [];
+				}
+			}
+		}
+
+		return [];
+	}
+
+	/**
+	 * Fetch one source directory's submission form configuration.
+	 *
+	 * @param string $source_url Source website URL.
+	 * @param int    $source_id Source directory term ID.
+	 * @return array<string,mixed>
+	 */
+	protected function fetch_directorist_listing_form_config( string $source_url, int $source_id ): array {
+		$endpoint = trailingslashit( $source_url ) . 'wp-json/directorist/v1/builder/listing-form/' . absint( $source_id );
+		$response = wp_safe_remote_get(
+			$endpoint,
+			[
+				'timeout'     => 20,
+				'redirection' => 3,
+			]
+		);
+
+		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+			return [];
+		}
+
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+
+		return is_array( $data ) && ! empty( $data['fields'] ) ? $data : [];
+	}
+
+	/**
 	 * Remap directory-type term metadata on imported category/location terms.
 	 *
 	 * @param array<string,array<int,int>> $term_id_map Term ID map by taxonomy.
@@ -1282,13 +1995,13 @@ class TemplateImportService {
 	 * @param string                           $package_file Zip package file.
 	 * @param array<string,array<int,int>>     $term_id_map Term ID map by taxonomy.
 	 * @param string                           $elementor_session_id Elementor native import session id.
-	 * @return void
+	 * @return int Number of repaired menu items not already counted.
 	 */
-	protected function repair_imported_nav_menus( ImportSession $session, array $manifest, string $package_file, array &$term_id_map, string $elementor_session_id = '' ): void {
+	protected function repair_imported_nav_menus( ImportSession $session, array $manifest, string $package_file, array &$term_id_map, string $elementor_session_id = '' ): int {
 		$wxr = $this->read_elementor_kit_nav_menu_wxr( $package_file );
 
 		if ( empty( $wxr['items'] ) || ! is_array( $wxr['items'] ) ) {
-			return;
+			return 0;
 		}
 
 		$items            = $wxr['items'];
@@ -1296,6 +2009,9 @@ class TemplateImportService {
 		$source_site_url  = (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' );
 		$source_to_target = [];
 		$target_menu_ids  = [];
+		$recorded_items   = 0;
+		$created_menu_ids = array_map( 'absint', (array) ( $session->get_created()['nav_menu_item'] ?? [] ) );
+		$updated_menu_ids = array_map( 'absint', (array) ( $session->get_updated()['nav_menu_item'] ?? [] ) );
 
 		foreach ( $items as $source_id => $item ) {
 			if ( ! is_array( $item ) ) {
@@ -1315,7 +2031,7 @@ class TemplateImportService {
 		}
 
 		if ( empty( $source_to_target ) ) {
-			return;
+			return 0;
 		}
 
 		foreach ( $items as $source_id => $item ) {
@@ -1335,6 +2051,20 @@ class TemplateImportService {
 
 			if ( '' === $source_uid ) {
 				$source_uid = $session->get_package_id() . ':nav_menu_item:' . $source_id;
+			}
+
+			if ( ! in_array( $post_id, $created_menu_ids, true ) && ! in_array( $post_id, $updated_menu_ids, true ) ) {
+				$was_imported = $session->get_package_id() === (string) get_post_meta( $post_id, '_directorist_import_package_id', true );
+
+				if ( $was_imported ) {
+					$session->record_updated( 'nav_menu_item', $post_id );
+					$updated_menu_ids[] = $post_id;
+				} else {
+					$session->record_created( 'nav_menu_item', $post_id );
+					$created_menu_ids[] = $post_id;
+				}
+
+				$recorded_items++;
 			}
 
 			wp_update_post(
@@ -1364,6 +2094,8 @@ class TemplateImportService {
 
 		$this->delete_unselected_imported_nav_menu_items( array_values( $source_to_target ), $elementor_session_id );
 		$this->delete_empty_duplicate_nav_menus( array_values( $target_menu_ids ) );
+
+		return $recorded_items;
 	}
 
 	/**
@@ -1981,6 +2713,25 @@ class TemplateImportService {
 	}
 
 	/**
+	 * Refresh imported directory documents once Elementor has booted again.
+	 *
+	 * @return void
+	 */
+	public function maybe_refresh_deferred_theme_builder_state(): void {
+		if ( ! get_option( self::DEFERRED_THEME_BUILDER_REFRESH_OPTION ) ) {
+			return;
+		}
+
+		if ( ! class_exists( '\ElementorPro\Modules\ThemeBuilder\Module' ) ) {
+			return;
+		}
+
+		\DirectoristElementor\ElementorV4\ThemeBuilder\ThemeBuilderSupport::get_instance()->refresh_directory_single_documents();
+		$this->refresh_elementor_theme_builder_conditions_cache();
+		delete_option( self::DEFERRED_THEME_BUILDER_REFRESH_OPTION );
+	}
+
+	/**
 	 * Determine whether an imported document contains IDs copied directly from
 	 * the source package instead of IDs already rewritten by Elementor.
 	 *
@@ -2196,15 +2947,14 @@ class TemplateImportService {
 	protected function remap_imported_source_site_urls( ImportSession $session, array $manifest ): void {
 		$source_site_url = untrailingslashit( (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ) );
 		$target_site_url = untrailingslashit( home_url( '/' ) );
+		$url_map         = [];
 
-		if ( '' === $source_site_url || '' === $target_site_url || $source_site_url === $target_site_url ) {
-			return;
+		if ( '' !== $source_site_url && '' !== $target_site_url && $source_site_url !== $target_site_url ) {
+			$url_map = [
+				$source_site_url . '/' => $target_site_url . '/',
+				$source_site_url       => $target_site_url,
+			];
 		}
-
-		$url_map = [
-			$source_site_url . '/' => $target_site_url . '/',
-			$source_site_url       => $target_site_url,
-		];
 
 		$posts = get_posts(
 			[
@@ -2224,7 +2974,7 @@ class TemplateImportService {
 				continue;
 			}
 
-			if ( 'nav_menu_item' === get_post_type( $post_id ) ) {
+			if ( ! empty( $url_map ) && 'nav_menu_item' === get_post_type( $post_id ) ) {
 				$menu_url = (string) get_post_meta( $post_id, '_menu_item_url', true );
 				$new_url  = strtr( $menu_url, $url_map );
 
@@ -2236,7 +2986,8 @@ class TemplateImportService {
 			$post = get_post( $post_id );
 
 			if ( $post instanceof \WP_Post && '' !== $post->post_content ) {
-				$new_content = strtr( $post->post_content, $url_map );
+				$new_content = ! empty( $url_map ) ? strtr( $post->post_content, $url_map ) : $post->post_content;
+				$new_content = $this->remap_formgent_shortcode_ids( $new_content, $session );
 
 				if ( $new_content !== $post->post_content ) {
 					wp_update_post(
@@ -2380,8 +3131,9 @@ class TemplateImportService {
 				}
 
 				foreach ( $post_type_result['succeed'] as $source_id => $post_id ) {
+					$actual_post_type = sanitize_key( (string) get_post_type( absint( $post_id ) ) );
 					$items[] = [
-						'post_type' => sanitize_key( (string) $post_type ),
+						'post_type' => '' !== $actual_post_type ? $actual_post_type : sanitize_key( (string) $post_type ),
 						'source_id' => (string) $source_id,
 						'post_id'   => absint( $post_id ),
 					];
@@ -2420,6 +3172,536 @@ class TemplateImportService {
 		}
 
 		return array_values( $unique );
+	}
+
+	/**
+	 * Collect source-to-local attachment IDs from Elementor's WXR runners.
+	 *
+	 * Elementor groups attachment results under the WXR's parent post type, so
+	 * inspect the imported object instead of trusting the result group name.
+	 *
+	 * @param array<string,mixed> $raw_result Elementor import result.
+	 * @return array<int,int>
+	 */
+	protected function collect_elementor_kit_media_id_map( array $raw_result ): array {
+		$map = [];
+
+		if ( empty( $raw_result['wp-content'] ) || ! is_array( $raw_result['wp-content'] ) ) {
+			return $map;
+		}
+
+		foreach ( $raw_result['wp-content'] as $post_type_result ) {
+			if ( empty( $post_type_result['succeed'] ) || ! is_array( $post_type_result['succeed'] ) ) {
+				continue;
+			}
+
+			foreach ( $post_type_result['succeed'] as $source_id => $post_id ) {
+				$post_id = absint( $post_id );
+
+				if ( $post_id > 0 && 'attachment' === get_post_type( $post_id ) ) {
+					$map[ absint( $source_id ) ] = $post_id;
+				}
+			}
+		}
+
+		return $map;
+	}
+
+	/**
+	 * Track media returned by Elementor's native content runner.
+	 *
+	 * @param ImportSession $session Import session.
+	 * @param array<int,int> $media_id_map Source attachment ID to local ID map.
+	 * @return array{media_id_map:array<int,int>,duplicate_ids:array<int,int>}
+	 */
+	protected function record_elementor_kit_media( ImportSession $session, array $media_id_map ): array {
+		$duplicate_ids = [];
+
+		foreach ( $media_id_map as $source_id => $local_id ) {
+			$source_id = absint( $source_id );
+			$local_id  = absint( $local_id );
+
+			if ( $source_id <= 0 || $local_id <= 0 || 'attachment' !== get_post_type( $local_id ) ) {
+				continue;
+			}
+
+			$current_uid = (string) get_post_meta( $local_id, '_directorist_import_source_uid', true );
+
+			if ( preg_match( '/^' . preg_quote( $session->get_package_id(), '/' ) . ':attachment:(\d+)$/', $current_uid, $matches ) ) {
+				$tracked_source_id = absint( $matches[1] );
+
+				if ( $tracked_source_id > 0 && $tracked_source_id !== $source_id ) {
+					unset( $media_id_map[ $source_id ] );
+					$media_id_map[ $tracked_source_id ] = $local_id;
+					$this->track_imported_media( $session, $tracked_source_id, $local_id, 'updated' );
+					$session->map_id( 'attachment_imported_id', (string) $source_id, $local_id );
+					continue;
+				}
+			}
+
+			$source_uid = $session->get_package_id() . ':attachment:' . $source_id;
+
+			if ( $current_uid === $source_uid ) {
+				$this->track_imported_media( $session, $source_id, $local_id, 'updated' );
+				continue;
+			}
+
+			$existing_id = $this->find_existing_imported_post_id( $source_uid, $local_id );
+
+			if ( $existing_id > 0 && 'attachment' === get_post_type( $existing_id ) ) {
+				$media_id_map[ $source_id ] = $existing_id;
+				$media_id_map[ $local_id ]  = $existing_id;
+				$duplicate_ids[ $local_id ] = $existing_id;
+				$this->track_imported_media( $session, $source_id, $existing_id, 'updated' );
+				$session->map_id( 'attachment_imported_id', (string) $local_id, $existing_id );
+				continue;
+			}
+
+			$this->track_imported_media( $session, $source_id, $local_id, 'created' );
+		}
+
+		return [
+			'media_id_map'  => $media_id_map,
+			'duplicate_ids' => $duplicate_ids,
+		];
+	}
+
+	/**
+	 * Delete fresh native-import attachments replaced by tracked media.
+	 *
+	 * @param array<int,int> $duplicate_ids Fresh attachment ID to retained ID.
+	 * @return void
+	 */
+	protected function delete_reconciled_media_duplicates( array $duplicate_ids ): void {
+		foreach ( $duplicate_ids as $duplicate_id => $retained_id ) {
+			$duplicate_id = absint( $duplicate_id );
+			$retained_id  = absint( $retained_id );
+
+			if ( $duplicate_id <= 0 || $retained_id <= 0 || $duplicate_id === $retained_id || 'attachment' !== get_post_type( $duplicate_id ) ) {
+				continue;
+			}
+
+			wp_delete_attachment( $duplicate_id, true );
+		}
+	}
+
+	/**
+	 * Add an imported attachment to the session and persist its source identity.
+	 *
+	 * @param ImportSession $session Import session.
+	 * @param int           $source_id Source attachment ID.
+	 * @param int           $local_id Local attachment ID.
+	 * @param string        $action Created or updated.
+	 * @return void
+	 */
+	protected function track_imported_media( ImportSession $session, int $source_id, int $local_id, string $action ): void {
+		$source_uid = $session->get_package_id() . ':attachment:' . $source_id;
+		$mapped_id  = $session->get_mapped_id( 'attachment', (string) $source_id );
+
+		$session->map_id( 'attachment', (string) $source_id, $local_id );
+
+		if ( $mapped_id !== $local_id ) {
+			if ( 'updated' === $action ) {
+				$session->record_updated( 'attachment', $local_id );
+			} else {
+				$session->record_created( 'attachment', $local_id );
+			}
+		}
+
+		update_post_meta( $local_id, '_directorist_import_source_uid', $source_uid );
+		update_post_meta( $local_id, '_directorist_import_package_id', $session->get_package_id() );
+		update_post_meta( $local_id, '_directorist_import_package_version', $session->get_package_version() );
+		update_post_meta( $local_id, '_directorist_import_last_imported_at', current_time( 'mysql' ) );
+	}
+
+	/**
+	 * Import listing media referenced by metadata but omitted from a legacy kit.
+	 *
+	 * @param ImportSession                  $session Import session.
+	 * @param array<string,mixed>            $manifest Elementor kit manifest.
+	 * @param array<int,array<string,mixed>> $imported_posts Imported posts.
+	 * @param array<int,int>                 $media_id_map Existing source-to-local media map.
+	 * @return array<int,int>
+	 */
+	protected function import_missing_directorist_listing_media( ImportSession $session, array $manifest, array $imported_posts, array $media_id_map ): array {
+		$source_url = esc_url_raw( (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ) );
+
+		if ( '' === $source_url || ! class_exists( '\Elementor\Plugin' ) || ! isset( \Elementor\Plugin::$instance->templates_manager ) ) {
+			return $media_id_map;
+		}
+
+		$missing_ids = [];
+
+		foreach ( $imported_posts as $imported_post ) {
+			$post_id   = absint( $imported_post['post_id'] ?? 0 );
+			$post_type = sanitize_key( (string) ( $imported_post['post_type'] ?? '' ) );
+
+			if ( $post_id <= 0 || 'at_biz_dir' !== $post_type ) {
+				continue;
+			}
+
+			foreach ( [ '_listing_prv_img', '_listing_img' ] as $meta_key ) {
+				$media_ids = wp_parse_id_list( (array) get_post_meta( $post_id, $meta_key, true ) );
+
+				foreach ( $media_ids as $media_id ) {
+					if ( $media_id > 0 && empty( $media_id_map[ $media_id ] ) ) {
+						$missing_ids[ $media_id ] = $media_id;
+					}
+				}
+			}
+		}
+
+		if ( empty( $missing_ids ) ) {
+			return $media_id_map;
+		}
+
+		foreach ( $missing_ids as $source_id ) {
+			$source_uid = $session->get_package_id() . ':attachment:' . $source_id;
+			$local_id   = $this->find_existing_imported_post_id( $source_uid );
+
+			if ( $local_id <= 0 || 'attachment' !== get_post_type( $local_id ) ) {
+				continue;
+			}
+
+			$media_id_map[ $source_id ] = $local_id;
+			$this->track_imported_media( $session, $source_id, $local_id, 'updated' );
+			unset( $missing_ids[ $source_id ] );
+		}
+
+		if ( empty( $missing_ids ) ) {
+			return $media_id_map;
+		}
+
+		$importer = \Elementor\Plugin::$instance->templates_manager->get_import_images_instance();
+
+		foreach ( array_chunk( array_values( $missing_ids ), 50 ) as $source_ids ) {
+			$endpoint = add_query_arg(
+				[
+					'include'  => implode( ',', $source_ids ),
+					'per_page' => count( $source_ids ),
+				],
+				trailingslashit( $source_url ) . 'wp-json/wp/v2/media'
+			);
+			$response = wp_safe_remote_get(
+				$endpoint,
+				[
+					'timeout'     => 30,
+					'redirection' => 3,
+				]
+			);
+
+			if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+				continue;
+			}
+
+			$media_items = json_decode( wp_remote_retrieve_body( $response ), true );
+
+			if ( ! is_array( $media_items ) ) {
+				continue;
+			}
+
+			foreach ( $media_items as $media_item ) {
+				$source_id = absint( $media_item['id'] ?? 0 );
+				$media_url = esc_url_raw( (string) ( $media_item['source_url'] ?? '' ) );
+
+				if ( $source_id <= 0 || '' === $media_url ) {
+					continue;
+				}
+
+				$imported = $importer->import(
+					[
+						'id'  => $source_id,
+						'url' => $media_url,
+					]
+				);
+				$local_id = is_array( $imported ) ? absint( $imported['id'] ?? 0 ) : 0;
+
+				if ( $local_id <= 0 ) {
+					continue;
+				}
+
+				$media_id_map[ $source_id ] = $local_id;
+				$this->track_imported_media( $session, $source_id, $local_id, 'created' );
+			}
+		}
+
+		return $media_id_map;
+	}
+
+	/**
+	 * Restore Directorist taxonomy images omitted by Elementor's term importer.
+	 *
+	 * @param ImportSession                    $session Import session.
+	 * @param array<string,mixed>              $manifest Elementor kit manifest.
+	 * @param array<string,array<int,int>>     $term_id_map Source-to-local term IDs.
+	 * @param array<int,int>                   $media_id_map Source-to-local attachment IDs.
+	 * @return array<int,int>
+	 */
+	protected function restore_imported_taxonomy_media( ImportSession $session, array $manifest, array $term_id_map, array $media_id_map ): array {
+		$source_url = esc_url_raw( (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ) );
+
+		if ( '' === $source_url ) {
+			return $media_id_map;
+		}
+
+		$taxonomies = [
+			'at_biz_dir-category' => 'categories',
+			'at_biz_dir-location' => 'locations',
+		];
+
+		foreach ( $taxonomies as $taxonomy => $resource ) {
+			$term_map = isset( $term_id_map[ $taxonomy ] ) && is_array( $term_id_map[ $taxonomy ] )
+				? $term_id_map[ $taxonomy ]
+				: [];
+
+			if ( empty( $term_map ) ) {
+				continue;
+			}
+
+			$source_terms = $this->fetch_directorist_taxonomy_items( $source_url, $resource );
+
+			foreach ( $term_map as $source_term_id => $target_term_id ) {
+				$source_term_id = absint( $source_term_id );
+				$target_term_id = absint( $target_term_id );
+				$source_term    = $source_terms[ $source_term_id ] ?? null;
+
+				if ( $source_term_id <= 0 || $target_term_id <= 0 || ! is_array( $source_term ) ) {
+					continue;
+				}
+
+				$term_owner    = (string) get_term_meta( $target_term_id, '_directorist_import_package_id', true );
+				$current_image = absint( get_term_meta( $target_term_id, 'image', true ) );
+				$can_set_image = $current_image <= 0
+					|| $session->get_package_id() === (string) get_post_meta( $current_image, '_directorist_import_package_id', true );
+				$image         = isset( $source_term['image'] ) && is_array( $source_term['image'] ) ? $source_term['image'] : [];
+				$source_id     = absint( $image['id'] ?? 0 );
+				$source_image  = esc_url_raw( (string) ( $image['src'] ?? '' ) );
+				$changed       = false;
+
+				if ( $can_set_image && $source_id > 0 && '' !== $source_image ) {
+					$local_id = absint( $media_id_map[ $source_id ] ?? 0 );
+
+					if ( $local_id <= 0 || 'attachment' !== get_post_type( $local_id ) ) {
+						$local_id = $this->import_remote_media_attachment( $session, $source_id, $source_image );
+					}
+
+					if ( $local_id > 0 ) {
+						$media_id_map[ $source_id ] = $local_id;
+						update_term_meta( $target_term_id, 'image', $local_id );
+						$changed = true;
+					}
+				}
+
+				if ( 'at_biz_dir-category' === $taxonomy && ! empty( $source_term['icon'] ) ) {
+					$current_icon = (string) get_term_meta( $target_term_id, 'category_icon', true );
+
+					if ( '' === $current_icon || $session->get_package_id() === $term_owner ) {
+						update_term_meta( $target_term_id, 'category_icon', sanitize_text_field( (string) $source_term['icon'] ) );
+						$changed = true;
+					}
+				}
+
+				if ( $changed ) {
+					update_term_meta( $target_term_id, '_directorist_import_package_id', $session->get_package_id() );
+					update_term_meta( $target_term_id, '_directorist_import_source_id', (string) $source_term_id );
+				}
+			}
+		}
+
+		return $media_id_map;
+	}
+
+	/**
+	 * Fetch Directorist taxonomy data that includes term media.
+	 *
+	 * @param string $source_url Source website URL.
+	 * @param string $resource Directorist REST resource.
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function fetch_directorist_taxonomy_items( string $source_url, string $resource ): array {
+		$items = [];
+
+		for ( $page = 1; $page <= 20; $page++ ) {
+			$endpoint = add_query_arg(
+				[
+					'page'     => $page,
+					'per_page' => 100,
+				],
+				trailingslashit( $source_url ) . 'wp-json/directorist/v1/listings/' . sanitize_key( $resource )
+			);
+			$response = wp_safe_remote_get(
+				$endpoint,
+				[
+					'timeout'     => 20,
+					'redirection' => 3,
+				]
+			);
+
+			if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+				break;
+			}
+
+			$page_items = json_decode( wp_remote_retrieve_body( $response ), true );
+
+			if ( isset( $page_items['data'] ) && is_array( $page_items['data'] ) ) {
+				$page_items = $page_items['data'];
+			} elseif ( isset( $page_items['items'] ) && is_array( $page_items['items'] ) ) {
+				$page_items = $page_items['items'];
+			}
+
+			if ( ! is_array( $page_items ) ) {
+				break;
+			}
+
+			foreach ( $page_items as $item ) {
+				$item_id = is_array( $item ) ? absint( $item['id'] ?? 0 ) : 0;
+
+				if ( $item_id > 0 ) {
+					$items[ $item_id ] = $item;
+				}
+			}
+
+			if ( count( $page_items ) < 100 ) {
+				break;
+			}
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Import one package-owned remote media item with a stable source identity.
+	 *
+	 * @param ImportSession $session Import session.
+	 * @param int           $source_id Source attachment ID.
+	 * @param string        $source_url Source media URL.
+	 * @return int
+	 */
+	protected function import_remote_media_attachment( ImportSession $session, int $source_id, string $source_url ): int {
+		if ( $source_id <= 0 || '' === $source_url ) {
+			return 0;
+		}
+
+		$mapped_id = absint( $session->get_mapped_id( 'attachment', (string) $source_id ) );
+
+		if ( $mapped_id > 0 && 'attachment' === get_post_type( $mapped_id ) ) {
+			return $mapped_id;
+		}
+
+		$source_uid  = $session->get_package_id() . ':attachment:' . $source_id;
+		$existing_id = $this->find_existing_imported_post_id( $source_uid );
+
+		if ( $existing_id > 0 && 'attachment' === get_post_type( $existing_id ) ) {
+			$this->track_imported_media( $session, $source_id, $existing_id, 'updated' );
+
+			return $existing_id;
+		}
+
+		$local_id = 0;
+		$extension = strtolower( (string) pathinfo( (string) wp_parse_url( $source_url, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
+
+		if ( 'svg' === $extension ) {
+			$local_id = $this->import_sanitized_svg_attachment( $source_url );
+		} elseif ( class_exists( '\Elementor\Plugin' ) && isset( \Elementor\Plugin::$instance->templates_manager ) ) {
+			$importer = \Elementor\Plugin::$instance->templates_manager->get_import_images_instance();
+			$imported = $importer->import(
+				[
+					'id'  => $source_id,
+					'url' => $source_url,
+				]
+			);
+
+			if ( is_array( $imported )
+				&& ! empty( $imported['url'] )
+				&& false === strpos( (string) $imported['url'], 'elementor/assets/images/placeholder.png' ) ) {
+				$local_id = absint( $imported['id'] ?? 0 );
+			}
+		}
+
+		if ( $local_id <= 0 ) {
+			return 0;
+		}
+
+		update_post_meta( $local_id, '_directorist_import_original_url', esc_url_raw( $source_url ) );
+		$this->track_imported_media( $session, $source_id, $local_id, 'created' );
+
+		return $local_id;
+	}
+
+	/**
+	 * Remap Directorist media fields that WordPress's WXR importer does not know.
+	 *
+	 * @param int            $post_id Imported post ID.
+	 * @param array<int,int> $media_id_map Source attachment ID to local ID map.
+	 * @return void
+	 */
+	protected function remap_imported_post_media_meta( int $post_id, array $media_id_map ): void {
+		if ( $post_id <= 0 || empty( $media_id_map ) ) {
+			return;
+		}
+
+		$local_media_ids = array_values( array_unique( array_map( 'absint', $media_id_map ) ) );
+
+		foreach ( [ '_thumbnail_id', '_listing_prv_img', '_listing_img' ] as $meta_key ) {
+			$value = get_post_meta( $post_id, $meta_key, true );
+
+			if ( '' === $value || null === $value ) {
+				continue;
+			}
+
+			$remapped = $this->remap_imported_media_id_value( $value, $media_id_map );
+
+			if ( '_listing_img' === $meta_key ) {
+				$remapped = array_values(
+					array_filter(
+						(array) $remapped,
+						static function ( $attachment_id ) use ( $local_media_ids ): bool {
+							return in_array( absint( $attachment_id ), $local_media_ids, true );
+						}
+					)
+				);
+			} elseif ( in_array( $meta_key, [ '_thumbnail_id', '_listing_prv_img' ], true )
+				&& ! in_array( absint( $remapped ), $local_media_ids, true ) ) {
+				$remapped = '';
+			}
+
+			if ( $remapped !== $value ) {
+				if ( '' === $remapped || [] === $remapped ) {
+					delete_post_meta( $post_id, $meta_key );
+				} else {
+					update_post_meta( $post_id, $meta_key, $remapped );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Recursively remap attachment IDs while preserving the stored value shape.
+	 *
+	 * @param mixed          $value Media ID or collection of media IDs.
+	 * @param array<int,int> $media_id_map Source attachment ID to local ID map.
+	 * @return mixed
+	 */
+	protected function remap_imported_media_id_value( $value, array $media_id_map ) {
+		if ( is_array( $value ) ) {
+			foreach ( $value as $key => $child ) {
+				$value[ $key ] = $this->remap_imported_media_id_value( $child, $media_id_map );
+			}
+
+			return $value;
+		}
+
+		if ( ! is_numeric( $value ) ) {
+			return $value;
+		}
+
+		$source_id = absint( $value );
+
+		if ( ! isset( $media_id_map[ $source_id ] ) ) {
+			return $value;
+		}
+
+		return is_string( $value ) ? (string) $media_id_map[ $source_id ] : $media_id_map[ $source_id ];
 	}
 
 	/**
@@ -2500,6 +3782,117 @@ class TemplateImportService {
 	}
 
 	/**
+	 * Read source publication dates from the kit WXR files.
+	 *
+	 * Elementor's content runner can assign the import timestamp to custom post
+	 * types even when their source dates are present in the package.
+	 *
+	 * @param string                                               $package_file Zip package file.
+	 * @param array<int,array{post_type:string,source_id:string}>  $imported_posts Imported post descriptors.
+	 * @return array<string,array<string,array{post_date:string,post_date_gmt:string}>>
+	 */
+	protected function read_elementor_kit_post_dates( string $package_file, array $imported_posts ): array {
+		if ( ! class_exists( ZipArchive::class ) || ! function_exists( 'simplexml_load_string' ) ) {
+			return [];
+		}
+
+		$post_types = [];
+
+		foreach ( $imported_posts as $imported_post ) {
+			$post_type = sanitize_key( (string) ( $imported_post['post_type'] ?? '' ) );
+
+			if ( '' !== $post_type && 'attachment' !== $post_type ) {
+				$post_types[ $post_type ] = $post_type;
+			}
+		}
+
+		if ( empty( $post_types ) ) {
+			return [];
+		}
+
+		$zip = new ZipArchive();
+
+		if ( true !== $zip->open( $package_file ) ) {
+			return [];
+		}
+
+		$dates = [];
+
+		foreach ( $post_types as $post_type ) {
+			$xml_string = $zip->getFromName( 'wp-content/' . $post_type . '/' . $post_type . '.xml' );
+
+			if ( ! is_string( $xml_string ) || '' === $xml_string ) {
+				continue;
+			}
+
+			$previous_errors = libxml_use_internal_errors( true );
+			$xml             = simplexml_load_string( $xml_string, 'SimpleXMLElement', LIBXML_NOCDATA | LIBXML_NONET );
+			libxml_clear_errors();
+			libxml_use_internal_errors( $previous_errors );
+
+			if ( ! $xml instanceof \SimpleXMLElement || ! isset( $xml->channel->item ) ) {
+				continue;
+			}
+
+			foreach ( $xml->channel->item as $item ) {
+				$wp        = $item->children( 'wp', true );
+				$source_id = sanitize_text_field( (string) ( $wp->post_id ?? '' ) );
+				$item_type = sanitize_key( (string) ( $wp->post_type ?? '' ) );
+				$post_date = sanitize_text_field( (string) ( $wp->post_date ?? '' ) );
+				$date_gmt  = sanitize_text_field( (string) ( $wp->post_date_gmt ?? '' ) );
+
+				if ( '' === $source_id || $post_type !== $item_type || ! $this->is_valid_import_post_date( $post_date ) ) {
+					continue;
+				}
+
+				$dates[ $post_type ][ $source_id ] = [
+					'post_date'     => $post_date,
+					'post_date_gmt' => $this->is_valid_import_post_date( $date_gmt ) ? $date_gmt : get_gmt_from_date( $post_date ),
+				];
+			}
+		}
+
+		$zip->close();
+
+		return $dates;
+	}
+
+	/**
+	 * Restore one imported post's source publication date.
+	 *
+	 * @param int                                                                 $post_id Imported post ID.
+	 * @param string                                                              $post_type Imported post type.
+	 * @param string                                                              $source_id Source post ID.
+	 * @param array<string,array<string,array{post_date:string,post_date_gmt:string}>> $post_date_map Package date map.
+	 * @return void
+	 */
+	protected function restore_imported_post_date( int $post_id, string $post_type, string $source_id, array $post_date_map ): void {
+		$dates = $post_date_map[ $post_type ][ $source_id ] ?? null;
+
+		if ( $post_id <= 0 || ! is_array( $dates ) || empty( $dates['post_date'] ) ) {
+			return;
+		}
+
+		wp_update_post(
+			[
+				'ID'            => $post_id,
+				'post_date'     => (string) $dates['post_date'],
+				'post_date_gmt' => (string) ( $dates['post_date_gmt'] ?? '' ),
+			]
+		);
+	}
+
+	/**
+	 * Check a WXR post date before applying it.
+	 *
+	 * @param string $date Candidate date.
+	 * @return bool
+	 */
+	protected function is_valid_import_post_date( string $date ): bool {
+		return '' !== $date && '0000-00-00 00:00:00' !== $date && false !== strtotime( $date );
+	}
+
+	/**
 	 * Restore template data when Elementor's importer creates the document but
 	 * skips saving data for a custom Directorist document type.
 	 *
@@ -2509,10 +3902,10 @@ class TemplateImportService {
 	 * @param string              $package_file Zip package file.
 	 * @return void
 	 */
-	protected function ensure_imported_template_data( int $post_id, string $source_id, array $manifest, string $package_file, array $term_id_map = [] ): void {
+	protected function ensure_imported_template_data( int $post_id, string $source_id, array $manifest, string $package_file, array $term_id_map = [], ?ImportSession $session = null ): void {
 		$existing_data = get_post_meta( $post_id, '_elementor_data', true );
 
-		if ( ! empty( $existing_data ) ) {
+		if ( ! empty( $existing_data ) && false === strpos( (string) $existing_data, 'placeholder.png' ) ) {
 			return;
 		}
 
@@ -2525,8 +3918,8 @@ class TemplateImportService {
 		$content  = isset( $template_data['content'] ) && is_array( $template_data['content'] ) ? $template_data['content'] : [];
 		$settings = isset( $template_data['settings'] ) && is_array( $template_data['settings'] ) ? $template_data['settings'] : [];
 		$template = isset( $manifest['templates'][ $source_id ] ) && is_array( $manifest['templates'][ $source_id ] ) ? $manifest['templates'][ $source_id ] : [];
-		$content  = $this->import_media_controls( $content );
-		$settings = $this->import_media_controls( $settings );
+		$content  = $this->import_media_controls( $content, $session );
+		$settings = $this->import_media_controls( $settings, $session );
 		$content  = $this->remap_imported_elementor_value( $content, $term_id_map, (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ) );
 		$settings = $this->remap_imported_elementor_value( $settings, $term_id_map, (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ) );
 
@@ -2552,7 +3945,7 @@ class TemplateImportService {
 	 * @param string $package_file Zip package file.
 	 * @return void
 	 */
-	protected function ensure_imported_content_data( int $post_id, string $post_type, string $source_id, array $manifest, string $package_file, array $term_id_map = [] ): void {
+	protected function ensure_imported_content_data( int $post_id, string $post_type, string $source_id, array $manifest, string $package_file, array $term_id_map = [], ?ImportSession $session = null ): void {
 		if ( '' === $source_id ) {
 			return;
 		}
@@ -2565,32 +3958,41 @@ class TemplateImportService {
 
 		$content  = isset( $content_data['content'] ) && is_array( $content_data['content'] ) ? $content_data['content'] : [];
 		$settings = isset( $content_data['settings'] ) && is_array( $content_data['settings'] ) ? $content_data['settings'] : [];
+		$document = isset( $manifest['content'][ $post_type ][ $source_id ] ) && is_array( $manifest['content'][ $post_type ][ $source_id ] )
+			? $manifest['content'][ $post_type ][ $source_id ]
+			: [];
+		$document_type = sanitize_key( (string) ( $document['doc_type'] ?? '' ) );
 
 		if ( empty( $content ) && empty( $settings ) ) {
 			return;
 		}
 
-		$content  = $this->import_media_controls( $content );
-		$settings = $this->import_media_controls( $settings );
+		$content  = $this->import_media_controls( $content, $session );
+		$settings = $this->import_media_controls( $settings, $session );
 		$content  = $this->remap_imported_elementor_value( $content, $term_id_map, (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ) );
 		$settings = $this->remap_imported_elementor_value( $settings, $term_id_map, (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ) );
 
 		if ( ! empty( $content ) ) {
 			update_post_meta( $post_id, '_elementor_edit_mode', 'builder' );
 			update_post_meta( $post_id, '_elementor_data', wp_slash( wp_json_encode( $content ) ) );
-			update_post_meta( $post_id, '_elementor_template_type', 'page' === $post_type ? 'wp-page' : 'wp-post' );
+			update_post_meta( $post_id, '_elementor_template_type', '' !== $document_type ? $document_type : ( 'page' === $post_type ? 'wp-page' : 'wp-post' ) );
 		}
 
-		if ( ! empty( $settings ) ) {
-			$page_template = isset( $settings['template'] ) ? sanitize_text_field( (string) $settings['template'] ) : '';
-			unset( $settings['template'] );
+		$page_template     = array_key_exists( 'template', $settings ) ? sanitize_text_field( (string) $settings['template'] ) : '';
+		$has_page_template = array_key_exists( 'template', $settings );
+		unset( $settings['template'] );
 
-			if ( '' !== $page_template && 'default' !== $page_template ) {
-				update_post_meta( $post_id, '_wp_page_template', $page_template );
+		if ( 'page' === $post_type ) {
+			if ( $has_page_template ) {
+				update_post_meta( $post_id, '_wp_page_template', '' !== $page_template ? $page_template : 'default' );
+			} elseif ( 'page' === $document_type ) {
+				// Elementor omits its header/footer page layout from exported page
+				// settings when that layout is the document default.
+				update_post_meta( $post_id, '_wp_page_template', 'elementor_header_footer' );
 			}
-
-			update_post_meta( $post_id, '_elementor_page_settings', $settings );
 		}
+
+		update_post_meta( $post_id, '_elementor_page_settings', $settings );
 	}
 
 	/**
@@ -2636,6 +4038,46 @@ class TemplateImportService {
 			$value = $this->remap_elementor_template_reference_value( $value, $session, $source_payload );
 		}
 
+		if ( in_array( $key, [ 'plan_id', 'pricing_plan_id', 'selected_plan_id', 'preview_plan_id' ], true ) && is_numeric( $value ) ) {
+			$source_plan_id = absint( $value );
+			$target_plan_id = absint( $this->active_pricing_plan_id_map[ $source_plan_id ] ?? 0 );
+
+			if ( $target_plan_id > 0 ) {
+				$value = is_string( $value ) ? (string) $target_plan_id : $target_plan_id;
+			}
+		}
+
+		if ( null !== $session && in_array( $key, [ 'form_id', 'formgent_form_id' ], true ) && is_numeric( $value ) ) {
+			$mapped_form_id = $this->get_mapped_post_id( $session, 'formgent_form', (string) absint( $value ) );
+
+			if ( $mapped_form_id ) {
+				$value = is_string( $value ) ? (string) $mapped_form_id : $mapped_form_id;
+			}
+		}
+
+		if ( null !== $session && is_string( $value ) && false !== stripos( $value, '[formgent' ) ) {
+			$value = $this->remap_formgent_shortcode_ids( $value, $session );
+		}
+
+		if ( null !== $session
+			&& is_array( $value )
+			&& array_key_exists( 'id', $value )
+			&& array_key_exists( 'url', $value )
+			&& is_numeric( $value['id'] ) ) {
+			$attachment_map_type  = $source_payload ? 'attachment' : 'attachment_imported_id';
+			$mapped_attachment_id = $session->get_mapped_id( $attachment_map_type, (string) absint( $value['id'] ) );
+
+			if ( $mapped_attachment_id && 'attachment' === get_post_type( $mapped_attachment_id ) ) {
+				$value['id'] = is_string( $value['id'] ) ? (string) $mapped_attachment_id : $mapped_attachment_id;
+
+				$attachment_url = wp_get_attachment_url( $mapped_attachment_id );
+
+				if ( $attachment_url ) {
+					$value['url'] = $attachment_url;
+				}
+			}
+		}
+
 		if ( is_string( $value ) && '' !== $source_site_url ) {
 			$source_site_url = untrailingslashit( $source_site_url );
 			$target_site_url = untrailingslashit( home_url( '/' ) );
@@ -2650,12 +4092,46 @@ class TemplateImportService {
 		}
 
 		foreach ( $value as $child_key => $child_value ) {
+			if ( 'url' === (string) $child_key
+				&& array_key_exists( 'id', $value )
+				&& '' === (string) $value['id']
+				&& is_string( $child_value )
+				&& preg_match( '#^https?://#', $child_value ) ) {
+				continue;
+			}
+
 			$value[ $child_key ] = $this->remap_imported_elementor_value( $child_value, $term_id_map, $source_site_url, (string) $child_key, $session, $source_payload );
 		}
 
 		$value = $this->normalize_elementor_directory_scope_settings( $value );
 
 		return $this->normalize_elementor_element_directory_context( $value );
+	}
+
+	/**
+	 * Remap FormGent shortcode form IDs after imported forms have local IDs.
+	 *
+	 * @param string        $content Elementor string setting.
+	 * @param ImportSession $session Completed import session.
+	 * @return string
+	 */
+	protected function remap_formgent_shortcode_ids( string $content, ImportSession $session ): string {
+		$remapped = preg_replace_callback(
+			'/(\[formgent\b[^\]]*\bid\s*=\s*)(["\']?)(\d+)\2/i',
+			function ( array $matches ) use ( $session ): string {
+				$source_id = absint( $matches[3] ?? 0 );
+				$target_id = $source_id > 0 ? $this->get_mapped_post_id( $session, 'formgent_form', (string) $source_id ) : null;
+
+				if ( ! $target_id ) {
+					return (string) $matches[0];
+				}
+
+				return (string) $matches[1] . (string) $matches[2] . $target_id . (string) $matches[2];
+			},
+			$content
+		);
+
+		return is_string( $remapped ) ? $remapped : $content;
 	}
 
 	/**
@@ -3047,36 +4523,157 @@ class TemplateImportService {
 	/**
 	 * Import media control arrays in fallback-restored Elementor data.
 	 *
-	 * @param mixed $value Elementor value.
+	 * @param mixed              $value Elementor value.
+	 * @param ImportSession|null $session Import session.
 	 * @return mixed
 	 */
-	protected function import_media_controls( $value ) {
+	protected function import_media_controls( $value, ?ImportSession $session = null ) {
 		if ( ! is_array( $value ) ) {
 			return $value;
 		}
 
 		if ( ! empty( $value['url'] ) && is_string( $value['url'] ) && preg_match( '#^https?://#', $value['url'] ) && class_exists( '\Elementor\Plugin' ) && isset( \Elementor\Plugin::$instance->templates_manager ) ) {
-			$importer = \Elementor\Plugin::$instance->templates_manager->get_import_images_instance();
-			$imported = $importer->import(
-				[
-					'id'  => $value['id'] ?? '',
-					'url' => $value['url'],
-				]
-			);
+			$source_id = absint( $value['id'] ?? 0 );
+			$local_id  = $session instanceof ImportSession && $source_id > 0
+				? absint( $session->get_mapped_id( 'attachment', (string) $source_id ) )
+				: 0;
 
-			if ( is_array( $imported ) && ! empty( $imported['url'] ) ) {
-				$value['id']  = $imported['id'] ?? '';
-				$value['url'] = $imported['url'];
+			if ( $local_id <= 0 && $session instanceof ImportSession && $source_id > 0 ) {
+				$source_uid = $session->get_package_id() . ':attachment:' . $source_id;
+				$local_id   = $this->find_existing_imported_post_id( $source_uid );
+			}
+
+			if ( $local_id > 0 && 'attachment' === get_post_type( $local_id ) ) {
+				$this->track_imported_media( $session, $source_id, $local_id, 'updated' );
+				$value['id']  = $local_id;
+				$value['url'] = wp_get_attachment_url( $local_id ) ?: $value['url'];
+			} else {
+				$importer = \Elementor\Plugin::$instance->templates_manager->get_import_images_instance();
+				$imported = $importer->import(
+					[
+						'id'  => $value['id'] ?? '',
+						'url' => $value['url'],
+					]
+				);
+
+				if ( is_array( $imported )
+					&& ! empty( $imported['url'] )
+					&& false === strpos( (string) $imported['url'], 'elementor/assets/images/placeholder.png' ) ) {
+					$value['id']  = $imported['id'] ?? '';
+					$value['url'] = $imported['url'];
+
+					if ( $session instanceof ImportSession && $source_id > 0 && absint( $value['id'] ) > 0 ) {
+						$this->track_imported_media( $session, $source_id, absint( $value['id'] ), 'created' );
+					}
+				} elseif ( array_key_exists( 'id', $value ) ) {
+					$local_id = $session instanceof ImportSession
+						? $this->import_remote_media_attachment( $session, $source_id, $value['url'] )
+						: 0;
+
+					if ( $local_id > 0 ) {
+						$value['id']  = $local_id;
+						$value['url'] = wp_get_attachment_url( $local_id ) ?: $value['url'];
+					} else {
+						// Avoid resolving a source attachment ID to unrelated local media.
+						$value['id'] = '';
+						$scheme      = wp_parse_url( home_url( '/' ), PHP_URL_SCHEME );
+
+						if ( in_array( $scheme, [ 'http', 'https' ], true ) ) {
+							$value['url'] = set_url_scheme( $value['url'], $scheme );
+						}
+					}
+				}
 			}
 		}
 
 		foreach ( $value as $key => $child ) {
 			if ( is_array( $child ) ) {
-				$value[ $key ] = $this->import_media_controls( $child );
+				$value[ $key ] = $this->import_media_controls( $child, $session );
 			}
 		}
 
 		return $value;
+	}
+
+	/**
+	 * Download and sanitize an SVG before adding it to the media library.
+	 *
+	 * @param string $source_url Remote SVG URL.
+	 * @return int
+	 */
+	protected function import_sanitized_svg_attachment( string $source_url ): int {
+		if ( ! class_exists( '\Elementor\Core\Utils\Svg\Svg_Sanitizer' ) ) {
+			return 0;
+		}
+
+		$response = wp_safe_remote_get(
+			set_url_scheme( $source_url, 'https' ),
+			[
+				'timeout'     => 20,
+				'redirection' => 3,
+			]
+		);
+
+		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+			return 0;
+		}
+
+		$body = wp_remote_retrieve_body( $response );
+
+		if ( ! is_string( $body ) || '' === $body || strlen( $body ) > MB_IN_BYTES ) {
+			return 0;
+		}
+
+		$sanitizer = new \Elementor\Core\Utils\Svg\Svg_Sanitizer();
+		$sanitized = $sanitizer->sanitize( $body );
+
+		if ( ! is_string( $sanitized ) || '' === $sanitized ) {
+			return 0;
+		}
+
+		$filename = sanitize_file_name( wp_basename( (string) wp_parse_url( $source_url, PHP_URL_PATH ) ) );
+
+		if ( '' === $filename || 'svg' !== strtolower( (string) pathinfo( $filename, PATHINFO_EXTENSION ) ) ) {
+			$filename = 'directorist-imported-icon.svg';
+		}
+
+		$allow_svg = static function ( array $mimes ): array {
+			$mimes['svg'] = 'image/svg+xml';
+
+			return $mimes;
+		};
+		$upload = [];
+
+		add_filter( 'upload_mimes', $allow_svg );
+
+		try {
+			$upload = wp_upload_bits( $filename, null, $sanitized );
+		} finally {
+			remove_filter( 'upload_mimes', $allow_svg );
+		}
+
+		if ( ! empty( $upload['error'] ) || empty( $upload['file'] ) ) {
+			return 0;
+		}
+
+		$attachment_id = wp_insert_attachment(
+			[
+				'post_mime_type' => 'image/svg+xml',
+				'post_status'    => 'inherit',
+				'post_title'     => sanitize_text_field( pathinfo( $filename, PATHINFO_FILENAME ) ),
+			],
+			$upload['file']
+		);
+
+		if ( is_wp_error( $attachment_id ) || $attachment_id <= 0 ) {
+			wp_delete_file( $upload['file'] );
+
+			return 0;
+		}
+
+		update_post_meta( $attachment_id, '_elementor_inline_svg', $sanitized );
+
+		return absint( $attachment_id );
 	}
 
 	/**
