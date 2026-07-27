@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-07-27T02:59:00+00:00\n"
+"POT-Creation-Date: 2026-07-27T07:05:38+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 
@@ -139,7 +139,7 @@ msgid " - %s"
 msgstr ""
 
 #: inc/elementor-v4/bridge/DirectoristBridge.php:1832
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:388
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:392
 msgid "Featured"
 msgstr ""
 
@@ -1413,7 +1413,7 @@ msgid "Listings"
 msgstr ""
 
 #: inc/elementor-v4/elements/loop/ListingsLoopElement.php:922
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:373
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:377
 #: inc/elementor-v4/widgets/archive/AllListingsWidget.php:190
 msgid "Categories"
 msgstr ""
@@ -1913,8 +1913,8 @@ msgstr ""
 #: inc/elementor-v4/templates/DirectoristTemplatesMenuItem.php:30
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:67
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:68
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:279
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:337
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:283
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:341
 msgid "Directorist Templates"
 msgstr ""
 
@@ -1968,7 +1968,7 @@ msgstr ""
 msgid "The package data file contains invalid JSON on line %d."
 msgstr ""
 
-#: inc/elementor-v4/templates/ExtensionRequirementService.php:223
+#: inc/elementor-v4/templates/ExtensionRequirementService.php:229
 msgid "The required plugin is not installed or could not be identified."
 msgstr ""
 
@@ -2013,16 +2013,16 @@ msgid "The Directorist template download link response is not valid JSON."
 msgstr ""
 
 #: inc/elementor-v4/templates/PackageVerifier.php:28
-#: inc/elementor-v4/templates/TemplateImportService.php:5427
-#: inc/elementor-v4/templates/TemplateImportService.php:5460
-#: inc/elementor-v4/templates/TemplateImportService.php:5494
+#: inc/elementor-v4/templates/TemplateImportService.php:5581
+#: inc/elementor-v4/templates/TemplateImportService.php:5614
+#: inc/elementor-v4/templates/TemplateImportService.php:5648
 msgid "The PHP ZipArchive extension is required to import Directorist Elementor website packages."
 msgstr ""
 
 #: inc/elementor-v4/templates/PackageVerifier.php:34
-#: inc/elementor-v4/templates/TemplateImportService.php:5433
-#: inc/elementor-v4/templates/TemplateImportService.php:5466
-#: inc/elementor-v4/templates/TemplateImportService.php:5500
+#: inc/elementor-v4/templates/TemplateImportService.php:5587
+#: inc/elementor-v4/templates/TemplateImportService.php:5620
+#: inc/elementor-v4/templates/TemplateImportService.php:5654
 msgid "Could not open the Directorist Elementor website package."
 msgstr ""
 
@@ -2037,12 +2037,12 @@ msgid "Elementor template packages cannot contain PHP files."
 msgstr ""
 
 #: inc/elementor-v4/templates/PackageVerifier.php:77
-#: inc/elementor-v4/templates/TemplateImportService.php:5473
+#: inc/elementor-v4/templates/TemplateImportService.php:5627
 msgid "The package manifest is missing."
 msgstr ""
 
 #: inc/elementor-v4/templates/PackageVerifier.php:83
-#: inc/elementor-v4/templates/TemplateImportService.php:5479
+#: inc/elementor-v4/templates/TemplateImportService.php:5633
 msgid "The package manifest is not valid JSON."
 msgstr ""
 
@@ -2109,8 +2109,8 @@ msgid "No Directorist templates were found."
 msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:162
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:344
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:345
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:348
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:349
 msgid "Refresh Catalog"
 msgstr ""
 
@@ -2119,7 +2119,7 @@ msgid "Import"
 msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:164
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:342
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:346
 msgid "Upload"
 msgstr ""
 
@@ -2238,6 +2238,8 @@ msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:193
 #: inc/elementor-v4/templates/TemplateImportService.php:467
+#: inc/elementor-v4/templates/TemplateImportService.php:1876
+#: inc/elementor-v4/templates/TemplateImportService.php:2023
 msgid "(Untitled)"
 msgstr ""
 
@@ -2258,7 +2260,7 @@ msgid "Related Items"
 msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:198
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:341
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:345
 msgid "Import Directorist Templates"
 msgstr ""
 
@@ -2343,8 +2345,8 @@ msgid "Cancel"
 msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:220
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:351
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:352
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:355
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:356
 msgid "Close"
 msgstr ""
 
@@ -2390,7 +2392,7 @@ msgid "All Categories"
 msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:231
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:367
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:371
 msgid "Favorites"
 msgstr ""
 
@@ -2427,55 +2429,71 @@ msgid "Missing"
 msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:241
-msgid "Install"
+msgid "Core requirement"
 msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:242
-msgid "Activate"
+msgid "Selected by template author"
 msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:243
-msgid "Activating..."
+msgid "Detected from exported content"
 msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:244
+msgid "Detected from builder content"
+msgstr ""
+
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:245
+msgid "Install"
+msgstr ""
+
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:246
+msgid "Activate"
+msgstr ""
+
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:247
+msgid "Activating..."
+msgstr ""
+
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:248
 msgid "The plugin could not be activated."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:267
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:271
 msgid "Sorry, you are not allowed to access Directorist templates."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:279
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:283
 msgid "Elementor"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:341
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:345
 msgid "Upload Directorist Template ZIP"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:347
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:348
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:351
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:352
 msgid "Info"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:358
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:362
 msgid "Directorist template navigation"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:360
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:364
 msgid "Template views"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:363
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:367
 msgid "All Directorist Templates"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:385
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:389
 msgid "Search all Directorist Templates..."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:389
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:393
 #: inc/elementor-v4/widgets/archive/AllCategoriesWidget.php:145
 #: inc/elementor-v4/widgets/archive/AllLocationsWidget.php:145
 #: inc/elementor-v4/widgets/author/AuthorProfileNameWidget.php:30
@@ -2486,7 +2504,7 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportBootstrap.php:390
+#: inc/elementor-v4/templates/TemplateImportBootstrap.php:394
 msgid "Type"
 msgstr ""
 
@@ -2639,137 +2657,143 @@ msgstr ""
 msgid "Imported Elementor kit item."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:677
+#: inc/elementor-v4/templates/TemplateImportService.php:678
 msgid "Template conditions were imported but remain inactive because Elementor Pro Theme Builder is unavailable."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:757
+#: inc/elementor-v4/templates/TemplateImportService.php:758
 msgid "The Directorist component package path is invalid."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:769
+#: inc/elementor-v4/templates/TemplateImportService.php:770
 msgid "The Directorist component package uses an unsupported schema."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:788
+#: inc/elementor-v4/templates/TemplateImportService.php:789
 msgid "Pricing plans were not imported because Directorist Pricing Plans is unavailable."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:966
+#: inc/elementor-v4/templates/TemplateImportService.php:967
 msgid "Restored portable Directorist site settings."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1046
+#: inc/elementor-v4/templates/TemplateImportService.php:1047
 msgid "The Directorist directory component uses an unsupported schema."
 msgstr ""
 
 #. translators: %d: source directory ID.
-#: inc/elementor-v4/templates/TemplateImportService.php:1068
+#: inc/elementor-v4/templates/TemplateImportService.php:1069
 #, php-format
 msgid "Directory settings for source directory %d could not be mapped."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1232
+#: inc/elementor-v4/templates/TemplateImportService.php:1233
 msgid "The Directorist listings component uses an unsupported schema."
 msgstr ""
 
 #. translators: %s: source listing ID.
-#: inc/elementor-v4/templates/TemplateImportService.php:1255
+#: inc/elementor-v4/templates/TemplateImportService.php:1256
 #, php-format
 msgid "Listing metadata for source listing %s could not be mapped."
 msgstr ""
 
 #. translators: %d: source attachment ID.
-#: inc/elementor-v4/templates/TemplateImportService.php:1350
+#: inc/elementor-v4/templates/TemplateImportService.php:1351
 #, php-format
 msgid "Media attachment %d could not be imported from the source package."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1435
+#: inc/elementor-v4/templates/TemplateImportService.php:1436
 msgid "Restored Directorist directory settings."
 msgstr ""
 
 #. translators: %s: unavailable content type label.
-#: inc/elementor-v4/templates/TemplateImportService.php:1719
+#: inc/elementor-v4/templates/TemplateImportService.php:1720
 #, php-format
 msgid "%s content was not imported because the plugin that registers it is unavailable. Install or activate the required plugin, then run the import again."
 msgstr ""
 
 #. translators: 1: required plugin name, 2: plugin status.
-#: inc/elementor-v4/templates/TemplateImportService.php:1760
+#: inc/elementor-v4/templates/TemplateImportService.php:1761
 #, php-format
 msgid "%1$s is %2$s. Widgets and content provided by that plugin may not render until it is installed and activated, then the import is run again."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1761
+#: inc/elementor-v4/templates/TemplateImportService.php:1762
 msgid "A required plugin"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1762
+#: inc/elementor-v4/templates/TemplateImportService.php:1763
 msgid "inactive"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1762
+#: inc/elementor-v4/templates/TemplateImportService.php:1763
 msgid "not installed"
 msgstr ""
 
-#. translators: %s: Elementor template title.
-#: inc/elementor-v4/templates/TemplateImportService.php:1834
+#. translators: %s: Elementor document title.
+#: inc/elementor-v4/templates/TemplateImportService.php:1875
 #, php-format
-msgid "%s contains custom CSS that targets Elementor element IDs missing from the exported template. Replace those selectors with stable CSS classes in the source template, then export it again."
+msgid "%s contains custom CSS element references that could not be mapped safely. The CSS was preserved, but those selectors require review in the source document."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1913
+#. translators: %s: imported Elementor document title.
+#: inc/elementor-v4/templates/TemplateImportService.php:2022
+#, php-format
+msgid "%s contains custom CSS selectors that do not match its final imported element IDs. The CSS was preserved for review."
+msgstr ""
+
+#: inc/elementor-v4/templates/TemplateImportService.php:2067
 msgid "Imported Elementor Template"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1977
+#: inc/elementor-v4/templates/TemplateImportService.php:2131
 msgid "Imported Elementor template fallback item."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:2090
+#: inc/elementor-v4/templates/TemplateImportService.php:2244
 msgid "Elementor site settings could not be applied because the imported kit was not found."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:2134
+#: inc/elementor-v4/templates/TemplateImportService.php:2288
 msgid "Elementor site settings could not be saved to the imported kit."
 msgstr ""
 
 #. translators: 1: imported post ID, 2: JSON error message.
-#: inc/elementor-v4/templates/TemplateImportService.php:3529
+#: inc/elementor-v4/templates/TemplateImportService.php:3683
 #, php-format
 msgid "Imported Elementor post %1$d contains invalid element data: %2$s."
 msgstr ""
 
 #. translators: 1: Elementor template ID, 2: document type.
-#: inc/elementor-v4/templates/TemplateImportService.php:3712
+#: inc/elementor-v4/templates/TemplateImportService.php:3866
 #, php-format
 msgid "Imported Elementor template %1$d has an unavailable document type: %2$s."
 msgstr ""
 
 #. translators: 1: imported post ID, 2: data path, 3: referenced post ID.
-#: inc/elementor-v4/templates/TemplateImportService.php:3742
+#: inc/elementor-v4/templates/TemplateImportService.php:3896
 #, php-format
 msgid "Imported Elementor post %1$d has an invalid template reference at %2$s: %3$d."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:5440
+#: inc/elementor-v4/templates/TemplateImportService.php:5594
 msgid "The requested package file is missing."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:5446
+#: inc/elementor-v4/templates/TemplateImportService.php:5600
 msgid "The requested package file is not valid JSON."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:5594
+#: inc/elementor-v4/templates/TemplateImportService.php:5748
 msgid "The WordPress uploads directory is not writable."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:5600
+#: inc/elementor-v4/templates/TemplateImportService.php:5754
 msgid "Could not create the Directorist template import directory."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:5606
+#: inc/elementor-v4/templates/TemplateImportService.php:5760
 msgid "Could not create the Directorist template import session directory."
 msgstr ""
 

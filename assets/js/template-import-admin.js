@@ -239,6 +239,7 @@
 		const rows = requirements.map( function ( requirement ) {
 			const status = requirement.status || 'missing';
 			const name = requirement.name || requirement.slug || '';
+			const provenance = getRequirementProvenance( requirement );
 			const canActivate = 'inactive' === status && requirement.can_activate && requirement.plugin;
 			let action = '';
 
@@ -250,7 +251,9 @@
 
 			return [
 				'<li class="directorist-template-import-requirement directorist-template-import-requirement--' + escapeHTML( status ) + '">',
-				'<span class="directorist-template-import-requirement__name">' + escapeHTML( name ) + '</span>',
+				'<span class="directorist-template-import-requirement__name"><span>' + escapeHTML( name ) + '</span>',
+				provenance.label ? '<small title="' + escapeHTML( provenance.evidence ) + '">' + escapeHTML( provenance.label ) + '</small>' : '',
+				'</span>',
 				'<span class="directorist-template-import-requirement__status">' + escapeHTML( getRequirementStatusLabel( status ) ) + '</span>',
 				action,
 				'</li>',
@@ -280,6 +283,24 @@
 		}
 
 		return labels.requirementMissing || 'Missing';
+	}
+
+	function getRequirementProvenance( requirement ) {
+		const sourceLabels = {
+			base: labels.requirementSourceBase || 'Core requirement',
+			manual: labels.requirementSourceManual || 'Selected by template author',
+			component: labels.requirementSourceComponent || 'Detected from exported content',
+			builder_content: labels.requirementSourceBuilderContent || 'Detected from builder content',
+		};
+		const sources = Array.isArray( requirement.sources ) ? requirement.sources : [];
+		const evidence = Array.isArray( requirement.evidence ) ? requirement.evidence : [];
+
+		return {
+			label: sources.map( function ( source ) {
+				return sourceLabels[ source ] || source;
+			} ).filter( Boolean ).join( ', ' ),
+			evidence: evidence.join( ', ' ),
+		};
 	}
 
 	function requirementMatches( requirement, plugin, slug ) {
@@ -1382,7 +1403,10 @@
 			'<div><dt>Type</dt><dd>' + escapeHTML( getPackageTypeLabel( item.package_type ) ) + '</dd></div>',
 			'<div><dt>Builder</dt><dd>' + escapeHTML( item.builder || 'elementor' ) + '</dd></div>',
 			requirements.length ? '<div><dt>Requirements</dt><dd>' + escapeHTML( requirements.join( ', ' ) ) + '</dd></div>' : '',
-			getExtensionRequirementItems( item ).length ? '<div><dt>' + escapeHTML( labels.requiredExtensions || 'Required plugins and extensions' ) + '</dt><dd>' + escapeHTML( getExtensionRequirementItems( item ).map( function ( requirement ) { return ( requirement.name || requirement.slug || '' ) + ' (' + getRequirementStatusLabel( requirement.status || 'missing' ) + ')'; } ).join( ', ' ) ) + '</dd></div>' : '',
+			getExtensionRequirementItems( item ).length ? '<div><dt>' + escapeHTML( labels.requiredExtensions || 'Required plugins and extensions' ) + '</dt><dd>' + escapeHTML( getExtensionRequirementItems( item ).map( function ( requirement ) {
+				const provenance = getRequirementProvenance( requirement );
+				return ( requirement.name || requirement.slug || '' ) + ' (' + [ getRequirementStatusLabel( requirement.status || 'missing' ), provenance.label ].filter( Boolean ).join( '; ' ) + ')';
+			} ).join( ', ' ) ) + '</dd></div>' : '',
 			'</dl>',
 			'</div>',
 			'<div class="directorist-template-import-dialog__actions">',

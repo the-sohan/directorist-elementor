@@ -672,6 +672,7 @@ class TemplateImportService {
 			$failed,
 			$this->finalize_imported_elementor_documents( $session, $manifest, $term_id_map, $activate_templates )
 		);
+		$warnings = array_merge( $warnings, $this->collect_imported_elementor_css_warnings( $session ) );
 
 		if ( $activate_templates && ! class_exists( '\ElementorPro\Modules\ThemeBuilder\Module' ) ) {
 			$warnings[] = __( 'Template conditions were imported but remain inactive because Elementor Pro Theme Builder is unavailable.', 'directorist-elementor' );
@@ -1778,7 +1779,7 @@ class TemplateImportService {
 	 * @return array<int,string>
 	 */
 	protected function collect_nonportable_elementor_css_warnings( array $manifest, string $package_file ): array {
-		if ( ! class_exists( 'ZipArchive' ) || empty( $manifest['templates'] ) || ! is_array( $manifest['templates'] ) ) {
+		if ( ! class_exists( 'ZipArchive' ) ) {
 			return [];
 		}
 
@@ -1788,51 +1789,91 @@ class TemplateImportService {
 			return [];
 		}
 
-		$warnings = [];
+		$documents      = [];
+		$global_ids     = [];
+		$settings_paths = [];
 
-		foreach ( $manifest['templates'] as $source_id => $template ) {
-			$source_id = sanitize_file_name( (string) $source_id );
-			$raw       = $zip->getFromName( 'templates/' . $source_id . '.json' );
+		for ( $index = 0; $index < $zip->numFiles; $index++ ) {
+			$stat = $zip->statIndex( $index );
+			$path = is_array( $stat ) ? (string) ( $stat['name'] ?? '' ) : '';
 
-			if ( false === $raw ) {
+			if (
+				'' !== $path
+				&& str_ends_with( strtolower( $path ), '.json' )
+				&& ( str_starts_with( $path, 'settings/' ) || false !== stripos( basename( $path ), 'site-settings' ) )
+			) {
+				$settings_paths[] = $path;
+				continue;
+			}
+
+			if (
+				! preg_match( '#^templates/([^/]+)\.json$#', $path, $matches )
+				&& ! preg_match( '#^content/[^/]+/([^/]+)\.json$#', $path, $matches )
+			) {
+				continue;
+			}
+
+			$source_id = sanitize_file_name( (string) $matches[1] );
+			$raw       = $zip->getFromName( $path );
+
+			if ( ! is_string( $raw ) ) {
 				continue;
 			}
 
 			$data = json_decode( $raw, true );
 
-			if ( ! is_array( $data ) || empty( $data['content'] ) || ! is_array( $data['content'] ) ) {
+			if ( ! is_array( $data ) || ! isset( $data['content'] ) || ! is_array( $data['content'] ) ) {
 				continue;
 			}
 
 			$element_ids = [];
 			$custom_css  = [];
 			$this->collect_elementor_css_references( $data['content'], $element_ids, $custom_css );
-			$missing_ids = [];
-
-			foreach ( $custom_css as $css ) {
-				if ( ! preg_match_all( '/\.elementor-element-([A-Za-z0-9_-]+)/', $css, $matches ) ) {
-					continue;
-				}
-
-				foreach ( $matches[1] as $referenced_id ) {
-					if ( ! isset( $element_ids[ $referenced_id ] ) ) {
-						$missing_ids[ $referenced_id ] = true;
-					}
-				}
+			if ( ! empty( $data['settings'] ) && is_array( $data['settings'] ) ) {
+				$this->collect_elementor_custom_css_values( $data['settings'], $custom_css );
 			}
+			$global_ids += $element_ids;
 
-			if ( empty( $missing_ids ) ) {
+			$template = str_starts_with( $path, 'templates/' ) && isset( $manifest['templates'][ $source_id ] )
+				? $manifest['templates'][ $source_id ]
+				: [];
+			$title = is_array( $template )
+				? sanitize_text_field( (string) ( $template['title'] ?? $data['title'] ?? $source_id ) )
+				: sanitize_text_field( (string) ( $data['title'] ?? $source_id ) );
+
+			$documents[] = [
+				'title'      => '' !== $title ? $title : $source_id,
+				'custom_css' => $custom_css,
+			];
+		}
+
+		foreach ( array_unique( $settings_paths ) as $settings_path ) {
+			$raw_settings = $zip->getFromName( $settings_path );
+			$settings     = is_string( $raw_settings ) ? json_decode( $raw_settings, true ) : null;
+
+			if ( ! is_array( $settings ) ) {
 				continue;
 			}
 
-			$title = is_array( $template )
-				? sanitize_text_field( (string) ( $template['title'] ?? $source_id ) )
-				: $source_id;
+			$custom_css = [];
+			$this->collect_elementor_custom_css_values( $settings, $custom_css );
+			$documents[] = [
+				'title'      => sanitize_text_field( basename( $settings_path ) ),
+				'custom_css' => $custom_css,
+			];
+		}
+
+		$warnings = [];
+
+		foreach ( $documents as $document ) {
+			if ( empty( $this->get_missing_elementor_css_ids( $global_ids, (array) ( $document['custom_css'] ?? [] ) ) ) ) {
+				continue;
+			}
 
 			$warnings[] = sprintf(
-				/* translators: %s: Elementor template title. */
-				__( '%s contains custom CSS that targets Elementor element IDs missing from the exported template. Replace those selectors with stable CSS classes in the source template, then export it again.', 'directorist-elementor' ),
-				'' !== $title ? $title : $source_id
+				/* translators: %s: Elementor document title. */
+				__( '%s contains custom CSS element references that could not be mapped safely. The CSS was preserved, but those selectors require review in the source document.', 'directorist-elementor' ),
+				sanitize_text_field( (string) ( $document['title'] ?? __( '(Untitled)', 'directorist-elementor' ) ) )
 			);
 		}
 
@@ -1871,6 +1912,119 @@ class TemplateImportService {
 				$this->collect_elementor_css_references( $element['elements'], $element_ids, $custom_css );
 			}
 		}
+	}
+
+	/**
+	 * Collect custom CSS strings from arbitrary Elementor settings.
+	 *
+	 * @param array<mixed>     $value Settings.
+	 * @param array<int,string> $custom_css Custom CSS declarations.
+	 * @return void
+	 */
+	protected function collect_elementor_custom_css_values( array $value, array &$custom_css ): void {
+		foreach ( $value as $key => $child ) {
+			if ( 'custom_css' === $key && is_string( $child ) && '' !== trim( $child ) ) {
+				$custom_css[] = $child;
+				continue;
+			}
+
+			if ( is_array( $child ) ) {
+				$this->collect_elementor_custom_css_values( $child, $custom_css );
+			}
+		}
+	}
+
+	/**
+	 * Return custom CSS element IDs absent from the available documents.
+	 *
+	 * @param array<string,bool> $element_ids Available element IDs.
+	 * @param array<int,string>  $custom_css Custom CSS values.
+	 * @return array<int,string>
+	 */
+	protected function get_missing_elementor_css_ids( array $element_ids, array $custom_css ): array {
+		$missing_ids = [];
+
+		foreach ( $custom_css as $css ) {
+			if ( ! preg_match_all( '/\.elementor-element-([A-Za-z0-9_-]+)/', $css, $matches ) ) {
+				continue;
+			}
+
+			foreach ( $matches[1] as $referenced_id ) {
+				$referenced_id = sanitize_key( (string) $referenced_id );
+
+				if ( '' !== $referenced_id && ! isset( $element_ids[ $referenced_id ] ) ) {
+					$missing_ids[ $referenced_id ] = true;
+				}
+			}
+		}
+
+		return array_keys( $missing_ids );
+	}
+
+	/**
+	 * Validate custom CSS against the final imported Elementor documents.
+	 *
+	 * @param ImportSession $session Import session.
+	 * @return array<int,string>
+	 */
+	protected function collect_imported_elementor_css_warnings( ImportSession $session ): array {
+		$post_ids = get_posts(
+			[
+				'post_type'      => $this->get_import_lookup_post_types(),
+				'post_status'    => 'any',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'meta_key'       => '_directorist_import_package_id',
+				'meta_value'     => $session->get_package_id(),
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+			]
+		);
+		$documents  = [];
+		$global_ids = [];
+
+		foreach ( $post_ids as $post_id ) {
+			$raw_content = get_post_meta( $post_id, '_elementor_data', true );
+			$content     = is_string( $raw_content ) ? json_decode( $raw_content, true ) : $raw_content;
+			$content     = is_array( $content ) ? $content : [];
+
+			$element_ids = [];
+			$custom_css  = [];
+			$this->collect_elementor_css_references( $content, $element_ids, $custom_css );
+			$page_settings = get_post_meta( $post_id, '_elementor_page_settings', true );
+
+			if ( is_array( $page_settings ) ) {
+				$this->collect_elementor_custom_css_values( $page_settings, $custom_css );
+			}
+
+			$global_ids += $element_ids;
+
+			if ( empty( $custom_css ) ) {
+				continue;
+			}
+
+			$documents[] = [
+				'post_id'    => absint( $post_id ),
+				'custom_css' => $custom_css,
+			];
+		}
+
+		$warnings = [];
+
+		foreach ( $documents as $document ) {
+			if ( empty( $this->get_missing_elementor_css_ids( $global_ids, (array) $document['custom_css'] ) ) ) {
+				continue;
+			}
+
+			$post_id = absint( $document['post_id'] ?? 0 );
+			$warnings[] = sprintf(
+				/* translators: %s: imported Elementor document title. */
+				__( '%s contains custom CSS selectors that do not match its final imported element IDs. The CSS was preserved for review.', 'directorist-elementor' ),
+				get_the_title( $post_id ) ?: __( '(Untitled)', 'directorist-elementor' )
+			);
+		}
+
+		return array_values( array_unique( $warnings ) );
 	}
 
 	/**

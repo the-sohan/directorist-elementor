@@ -152,12 +152,16 @@ class ExtensionRequirementService {
 			$plugin      = sanitize_text_field( (string) ( $requirement['plugin'] ?? '' ) );
 			$type        = sanitize_key( (string) ( $requirement['type'] ?? 'plugin' ) );
 			$install_url = esc_url_raw( (string) ( $requirement['install_url'] ?? $requirement['url'] ?? '' ) );
+			$sources     = array_values( array_unique( array_filter( array_map( 'sanitize_key', (array) ( $requirement['sources'] ?? [] ) ) ) ) );
+			$evidence    = array_values( array_unique( array_filter( array_map( 'sanitize_text_field', (array) ( $requirement['evidence'] ?? [] ) ) ) ) );
 		} else {
 			$slug        = sanitize_key( (string) $requirement );
 			$name        = sanitize_text_field( ucwords( str_replace( '-', ' ', $slug ) ) );
 			$plugin      = '';
 			$type        = 'plugin';
 			$install_url = '';
+			$sources     = [];
+			$evidence    = [];
 		}
 
 		if ( '' === $slug ) {
@@ -170,6 +174,8 @@ class ExtensionRequirementService {
 			'plugin'      => $plugin,
 			'type'        => '' !== $type ? $type : 'plugin',
 			'install_url' => $install_url,
+			'sources'     => $sources,
+			'evidence'    => $evidence,
 		];
 	}
 

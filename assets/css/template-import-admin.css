@@ -1651,11 +1651,25 @@ body.directorist-template-import-is-busy {
 
 .directorist-template-import-requirement__name {
 	color: var(--direl-text);
+	display: grid;
 	font-size: 12px;
 	font-weight: 700;
+	gap: 2px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.directorist-template-import-requirement__name > span {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.directorist-template-import-requirement__name small {
+	color: var(--direl-muted);
+	font-size: 10px;
+	font-weight: 500;
+	line-height: 1.3;
 }
 
 .directorist-template-import-requirement__status {
