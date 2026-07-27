@@ -6,7 +6,7 @@
   "scripts": {
     "start": "wp-scripts start --output-path=.wp-scripts-build",
     "build": "wp-scripts build --output-path=.wp-scripts-build",
-    "package:release": "node scripts/build-release.js",
+    "package:release": "php scripts/build-release.php",
     "format": "wp-scripts format src --ignore-path .gitignore",
     "lint:js": "wp-scripts lint-js src",
     "translate": "wp i18n make-pot ./ languages/directorist-elementor.pot --exclude=vendor/,node_modules/ --ignore-domain --allow-root",

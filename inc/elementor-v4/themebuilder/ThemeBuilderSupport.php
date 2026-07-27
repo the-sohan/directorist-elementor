@@ -377,6 +377,10 @@ class ThemeBuilderSupport {
 			return;
 		}
 
+		$registered_types = method_exists( $documents_manager, 'get_document_types' )
+			? (array) $documents_manager->get_document_types()
+			: [];
+
 		foreach ( $directory_terms as $term ) {
 			if ( ! $term instanceof \WP_Term ) {
 				continue;
@@ -390,11 +394,12 @@ class ThemeBuilderSupport {
 
 			$type = 'directorist-single-listing-directory-' . absint( $term->term_id );
 
-			if ( method_exists( $documents_manager, 'get_document_type' ) && $documents_manager->get_document_type( $type ) ) {
+			if ( isset( $registered_types[ $type ] ) ) {
 				continue;
 			}
 
 			$documents_manager->register_document_type( $type, $class_name );
+			$registered_types[ $type ] = $class_name;
 		}
 	}
 

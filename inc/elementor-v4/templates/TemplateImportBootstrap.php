@@ -35,7 +35,7 @@ class TemplateImportBootstrap {
 		add_action( 'admin_init', [ $this, 'maybe_render_standalone_app' ], 0 );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin_assets' ] );
 		add_action( 'rest_api_init', [ TemplateImportRestController::get_instance(), 'register_routes' ] );
-		add_action( 'directorist_elementor/v4_booted', [ TemplateImportService::get_instance(), 'maybe_refresh_deferred_theme_builder_state' ], 100 );
+		add_action( 'wp_loaded', [ TemplateImportService::get_instance(), 'maybe_refresh_deferred_theme_builder_state' ], 100 );
 	}
 
 	/**
@@ -213,7 +213,7 @@ class TemplateImportBootstrap {
 					'includeTemplatesHelp' => __( 'Import Elementor theme-builder templates, sections, loop items, and saved templates included in this kit.', 'directorist-elementor' ),
 					'includeContent'   => __( 'Pages, listings, menus, and taxonomies', 'directorist-elementor' ),
 					'includeContentHelp' => __( 'Import WordPress content, Directorist listings, taxonomy data, and menu items included in this kit.', 'directorist-elementor' ),
-					'applySiteSettings' => __( 'Apply Elementor site settings', 'directorist-elementor' ),
+					'applySiteSettings' => __( 'Apply site settings', 'directorist-elementor' ),
 					'setHomepage'      => __( 'Set imported homepage', 'directorist-elementor' ),
 					'applyTemplateConditions' => __( 'Activate template conditions', 'directorist-elementor' ),
 					'cancel'           => __( 'Cancel', 'directorist-elementor' ),
