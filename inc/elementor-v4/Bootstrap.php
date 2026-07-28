@@ -14,6 +14,7 @@ use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\ElementorV4\Context\InstanceState;
 use DirectoristElementor\ElementorV4\Context\RenderContext;
 use DirectoristElementor\ElementorV4\Editor\EditorPreviewController;
+use DirectoristElementor\ElementorV4\Frontend\FormgentAssetCompatibility;
 use DirectoristElementor\ElementorV4\Frontend\FrontendLoopController;
 use DirectoristElementor\ElementorV4\Frontend\FrontendTaxonomyController;
 use DirectoristElementor\ElementorV4\Frontend\TaxonomyMenuTitleGuard;
@@ -88,6 +89,7 @@ class Bootstrap {
 		TaxonomyCompositionRenderService::get_instance();
 		PricingPlanRenderService::get_instance();
 		EditorPreviewController::get_instance();
+		FormgentAssetCompatibility::get_instance();
 		FrontendLoopController::get_instance();
 		FrontendTaxonomyController::get_instance();
 		TaxonomyMenuTitleGuard::get_instance();

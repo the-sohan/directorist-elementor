@@ -10,6 +10,7 @@
  * Version:         1.0.0
  * Requires PHP:    8.0
  * Requires at least: 6.5
+ * Requires Plugins: directorist, elementor
  *
  * @package DirectoristElementor
  */

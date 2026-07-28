@@ -607,6 +607,9 @@ class TemplateImportService {
 			$processed++;
 		}
 
+		$formgent_restore = $this->restore_imported_formgent_forms( $session, $package_file );
+		$failed           = array_merge( $failed, $formgent_restore['errors'] );
+
 		if ( ! empty( $args['include_content'] ) && ! empty( $component_import['payload'] ) ) {
 			$content_components = $this->import_directorist_content_components(
 				$session,
@@ -707,6 +710,7 @@ class TemplateImportService {
 			'warnings'       => $warnings,
 			'components'     => $component_import['results'],
 			'site_settings'  => $site_settings,
+			'forms_restored' => $formgent_restore['restored'],
 			'raw'            => $raw_result,
 		];
 
@@ -4999,6 +5003,212 @@ class TemplateImportService {
 		$value = $this->normalize_elementor_directory_scope_settings( $value );
 
 		return $this->normalize_elementor_element_directory_context( $value );
+	}
+
+	/**
+	 * Restore FormGent form blocks and settings after Elementor's WXR import.
+	 *
+	 * FormGent migrations may normalize imported posts before every source ID is
+	 * mapped. Reapplying the package snapshot here keeps the form definition exact
+	 * while retaining target-only runtime metadata.
+	 *
+	 * @param ImportSession $session Import session.
+	 * @param string        $package_file Package archive.
+	 * @return array{restored:int,errors:array<int,string>}
+	 */
+	protected function restore_imported_formgent_forms( ImportSession $session, string $package_file ): array {
+		$result = [
+			'restored' => 0,
+			'errors'   => [],
+		];
+		$id_map = $session->get_id_map();
+		$forms  = $id_map['post_source_id:formgent_form'] ?? [];
+
+		if ( empty( $forms ) ) {
+			return $result;
+		}
+
+		$snapshots = $this->read_elementor_kit_formgent_wxr( $package_file );
+
+		if ( is_wp_error( $snapshots ) ) {
+			$result['errors'][] = $snapshots->get_error_message();
+
+			return $result;
+		}
+
+		foreach ( $forms as $source_id => $target_id ) {
+			$source_id = (string) $source_id;
+			$target_id = absint( $target_id );
+
+			if ( 'skipped' === ( $this->active_import_actions['formgent_form'][ $source_id ] ?? '' ) ) {
+				continue;
+			}
+
+			if ( empty( $snapshots[ $source_id ] ) ) {
+				$result['errors'][] = sprintf(
+					/* translators: %s: source FormGent form ID. */
+					__( 'The package definition for FormGent form %s is missing.', 'directorist-elementor' ),
+					$source_id
+				);
+				continue;
+			}
+
+			if ( $target_id <= 0 || 'formgent_form' !== get_post_type( $target_id ) ) {
+				continue;
+			}
+
+			$snapshot = $snapshots[ $source_id ];
+			$updated  = wp_update_post(
+				[
+					'ID'           => $target_id,
+					'post_content' => wp_slash( (string) ( $snapshot['post_content'] ?? '' ) ),
+				],
+				true
+			);
+
+			if ( is_wp_error( $updated ) ) {
+				$result['errors'][] = sprintf(
+					/* translators: 1: FormGent form ID, 2: error message. */
+					__( 'Could not restore imported FormGent form %1$d: %2$s', 'directorist-elementor' ),
+					$target_id,
+					$updated->get_error_message()
+				);
+				continue;
+			}
+
+			foreach ( (array) ( $snapshot['meta'] ?? [] ) as $meta_key => $meta_values ) {
+				$meta_key = sanitize_key( (string) $meta_key );
+
+				if ( 0 !== strpos( $meta_key, '_formgent_' ) ) {
+					continue;
+				}
+
+				delete_post_meta( $target_id, $meta_key );
+
+				foreach ( (array) $meta_values as $meta_value ) {
+					add_post_meta( $target_id, $meta_key, wp_slash( maybe_unserialize( (string) $meta_value ) ) );
+				}
+			}
+
+			$session->log(
+				'info',
+				__( 'Restored imported FormGent form definition.', 'directorist-elementor' ),
+				[
+					'post_id'   => $target_id,
+					'source_id' => $source_id,
+				]
+			);
+			$result['restored']++;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Read FormGent form snapshots from an Elementor kit WXR file.
+	 *
+	 * @param string $package_file Package archive.
+	 * @return array<string,array{post_content:string,meta:array<string,array<int,string>>}>|WP_Error
+	 */
+	protected function read_elementor_kit_formgent_wxr( string $package_file ) {
+		if ( ! class_exists( ZipArchive::class ) || ! function_exists( 'simplexml_load_string' ) ) {
+			return new WP_Error(
+				'directorist_elementor_formgent_parser_missing',
+				__( 'The imported FormGent forms could not be preserved because the required XML or ZIP extension is unavailable.', 'directorist-elementor' )
+			);
+		}
+
+		$zip = new ZipArchive();
+
+		if ( true !== $zip->open( $package_file ) ) {
+			return new WP_Error(
+				'directorist_elementor_formgent_package_open_failed',
+				__( 'The imported FormGent forms could not be preserved because the package could not be opened.', 'directorist-elementor' )
+			);
+		}
+
+		$forms = [];
+
+		for ( $index = 0; $index < $zip->numFiles; $index++ ) {
+			$name = (string) $zip->getNameIndex( $index );
+
+			if ( ! preg_match( '#^wp-content/formgent_form/.+\.xml$#', $name ) ) {
+				continue;
+			}
+
+			$xml = $zip->getFromIndex( $index );
+
+			if ( ! is_string( $xml ) || '' === $xml ) {
+				continue;
+			}
+
+			$forms = array_replace( $forms, $this->parse_formgent_wxr_xml( $xml ) );
+		}
+
+		$zip->close();
+
+		if ( empty( $forms ) ) {
+			return new WP_Error(
+				'directorist_elementor_formgent_payload_missing',
+				__( 'The package did not contain the FormGent form definitions referenced by the import.', 'directorist-elementor' )
+			);
+		}
+
+		return $forms;
+	}
+
+	/**
+	 * Parse FormGent post content and settings from WXR XML.
+	 *
+	 * @param string $xml WXR XML.
+	 * @return array<string,array{post_content:string,meta:array<string,array<int,string>>}>
+	 */
+	protected function parse_formgent_wxr_xml( string $xml ): array {
+		$previous = libxml_use_internal_errors( true );
+		$document = simplexml_load_string( $xml, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $previous );
+
+		if ( ! $document instanceof \SimpleXMLElement || empty( $document->channel ) ) {
+			return [];
+		}
+
+		$forms             = [];
+		$wp_namespace      = 'http://wordpress.org/export/1.2/';
+		$content_namespace = 'http://purl.org/rss/1.0/modules/content/';
+
+		foreach ( $document->channel->item as $item ) {
+			$wp_item = $item->children( $wp_namespace );
+
+			if ( 'formgent_form' !== sanitize_key( (string) $wp_item->post_type ) ) {
+				continue;
+			}
+
+			$source_id = (string) absint( (string) $wp_item->post_id );
+
+			if ( '0' === $source_id ) {
+				continue;
+			}
+
+			$meta = [];
+
+			foreach ( $wp_item->postmeta as $postmeta ) {
+				$meta_key = sanitize_key( (string) $postmeta->meta_key );
+
+				if ( 0 !== strpos( $meta_key, '_formgent_' ) ) {
+					continue;
+				}
+
+				$meta[ $meta_key ][] = (string) $postmeta->meta_value;
+			}
+
+			$forms[ $source_id ] = [
+				'post_content' => (string) $item->children( $content_namespace )->encoded,
+				'meta'         => $meta,
+			];
+		}
+
+		return $forms;
 	}
 
 	/**
