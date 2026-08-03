@@ -1752,21 +1752,115 @@ class DirectoristBridge {
 	}
 
 	/**
+	 * Determine whether a listing matches a badge.
+	 *
+	 * Directorist 8.9+ owns badge enabled state and rule evaluation. Older core
+	 * versions retain the legacy eligibility behavior for built-in badges.
+	 *
+	 * @param int    $listing_id Listing id.
+	 * @param string $badge_key Badge key.
+	 * @return bool
+	 */
+	public function is_listing_badge_visible( int $listing_id, string $badge_key ): bool {
+		$badge_key = sanitize_key( $badge_key );
+		if ( $listing_id <= 0 || '' === $badge_key || ! class_exists( '\\Directorist\\Helper' ) ) {
+			return false;
+		}
+
+		if ( method_exists( '\\Directorist\\Helper', 'display_badge' ) ) {
+			return (bool) \Directorist\Helper::display_badge( $listing_id, $badge_key );
+		}
+
+		switch ( $badge_key ) {
+			case 'featured':
+				return method_exists( '\\Directorist\\Helper', 'is_featured' )
+					? (bool) \Directorist\Helper::is_featured( $listing_id )
+					: (bool) get_post_meta( $listing_id, '_featured', true );
+
+			case 'popular':
+				return method_exists( '\\Directorist\\Helper', 'is_popular' )
+					? (bool) \Directorist\Helper::is_popular( $listing_id )
+					: false;
+
+			case 'new':
+				return method_exists( '\\Directorist\\Helper', 'is_new' )
+					? (bool) \Directorist\Helper::is_new( $listing_id )
+					: false;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Get normalized custom badge definitions from Directorist 8.9+.
+	 *
+	 * @return array<string,array<string,mixed>>
+	 */
+	public function get_custom_badge_definitions(): array {
+		if (
+			! class_exists( '\\Directorist\\Helper' ) ||
+			! method_exists( '\\Directorist\\Helper', 'custom_badge_definitions' )
+		) {
+			return [];
+		}
+
+		$definitions = \Directorist\Helper::custom_badge_definitions();
+		if ( ! is_array( $definitions ) ) {
+			return [];
+		}
+
+		return array_filter(
+			$definitions,
+			static function ( $definition, $badge_key ): bool {
+				return is_array( $definition ) && 1 === preg_match( '/^custom_badge_[a-z0-9_]+$/', sanitize_key( (string) $badge_key ) );
+			},
+			ARRAY_FILTER_USE_BOTH
+		);
+	}
+
+	/**
+	 * Get one custom badge definition.
+	 *
+	 * @param string $badge_key Custom badge key.
+	 * @return array<string,mixed>
+	 */
+	public function get_custom_badge_definition( string $badge_key ): array {
+		$badge_key = sanitize_key( $badge_key );
+		if ( ! preg_match( '/^custom_badge_[a-z0-9_]+$/', $badge_key ) ) {
+			return [];
+		}
+
+		$definitions = $this->get_custom_badge_definitions();
+
+		return ! empty( $definitions[ $badge_key ] ) ? (array) $definitions[ $badge_key ] : [];
+	}
+
+	/**
+	 * Render a Directorist badge-manager icon.
+	 *
+	 * @param array<string,mixed> $definition Badge definition.
+	 * @return string
+	 */
+	public function get_badge_definition_icon_markup( array $definition ): string {
+		if (
+			empty( $definition['icon'] ) ||
+			! class_exists( '\\Directorist\\Helper' ) ||
+			! method_exists( '\\Directorist\\Helper', 'badge_icon_markup' )
+		) {
+			return '';
+		}
+
+		return (string) \Directorist\Helper::badge_icon_markup( (string) $definition['icon'], [] );
+	}
+
+	/**
 	 * Determine whether a listing is featured.
 	 *
 	 * @param int $listing_id Listing id.
 	 * @return bool
 	 */
 	public function is_listing_featured( int $listing_id ): bool {
-		if ( $listing_id <= 0 ) {
-			return false;
-		}
-
-		if ( class_exists( '\\Directorist\\Helper' ) && method_exists( '\\Directorist\\Helper', 'is_featured' ) ) {
-			return (bool) \Directorist\Helper::is_featured( $listing_id );
-		}
-
-		return (bool) get_post_meta( $listing_id, '_featured', true );
+		return $this->is_listing_badge_visible( $listing_id, 'featured' );
 	}
 
 	/**
@@ -1776,15 +1870,7 @@ class DirectoristBridge {
 	 * @return bool
 	 */
 	public function is_listing_popular( int $listing_id ): bool {
-		if ( $listing_id <= 0 ) {
-			return false;
-		}
-
-		if ( class_exists( '\\Directorist\\Helper' ) && method_exists( '\\Directorist\\Helper', 'is_popular' ) ) {
-			return (bool) \Directorist\Helper::is_popular( $listing_id );
-		}
-
-		return false;
+		return $this->is_listing_badge_visible( $listing_id, 'popular' );
 	}
 
 	/**
@@ -1794,15 +1880,7 @@ class DirectoristBridge {
 	 * @return bool
 	 */
 	public function is_listing_new( int $listing_id ): bool {
-		if ( $listing_id <= 0 ) {
-			return false;
-		}
-
-		if ( class_exists( '\\Directorist\\Helper' ) && method_exists( '\\Directorist\\Helper', 'is_new' ) ) {
-			return (bool) \Directorist\Helper::is_new( $listing_id );
-		}
-
-		return false;
+		return $this->is_listing_badge_visible( $listing_id, 'new' );
 	}
 
 	/**

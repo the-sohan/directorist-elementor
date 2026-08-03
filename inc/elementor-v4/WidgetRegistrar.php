@@ -39,6 +39,7 @@ use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomTimeW
 use DirectoristElementor\ElementorV4\Widgets\FieldsCustom\ListingCardCustomUrlWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardAddressWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeFavoriteWidget;
+use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeCustomWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeFeaturedWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgeNewWidget;
 use DirectoristElementor\ElementorV4\Widgets\FieldsPreset\ListingCardBadgePopularWidget;
@@ -209,6 +210,7 @@ class WidgetRegistrar {
 			new ListingCardRatingWidget(),
 			new ListingCardSocialInfoWidget(),
 			new ListingCardUserAvatarWidget(),
+			new ListingCardBadgeCustomWidget(),
 			new ListingCardBadgeFeaturedWidget(),
 			new ListingCardBadgeFavoriteWidget(),
 			new ListingCardBadgeNewWidget(),

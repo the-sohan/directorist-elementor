@@ -3,13 +3,13 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Directorist Elementor 1.0.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/directorist-elementor-clean-fixed\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/directorist-elementor\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-07-27T07:05:38+00:00\n"
+"POT-Creation-Date: 2026-08-03T08:43:06+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 
@@ -138,31 +138,31 @@ msgstr ""
 msgid " - %s"
 msgstr ""
 
-#: inc/elementor-v4/bridge/DirectoristBridge.php:1832
+#: inc/elementor-v4/bridge/DirectoristBridge.php:1910
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:392
 msgid "Featured"
 msgstr ""
 
-#: inc/elementor-v4/bridge/DirectoristBridge.php:1838
+#: inc/elementor-v4/bridge/DirectoristBridge.php:1916
 msgid "New"
 msgstr ""
 
-#: inc/elementor-v4/bridge/DirectoristBridge.php:1844
+#: inc/elementor-v4/bridge/DirectoristBridge.php:1922
 #: inc/elementor-v4/widgets/loop/ListingsHeaderWidget.php:160
 msgid "Popular"
 msgstr ""
 
-#: inc/elementor-v4/bridge/DirectoristBridge.php:2209
+#: inc/elementor-v4/bridge/DirectoristBridge.php:2287
 msgid "Download file"
 msgstr ""
 
 #. translators: %d: Form post ID.
-#: inc/elementor-v4/bridge/DirectoristBridge.php:2260
+#: inc/elementor-v4/bridge/DirectoristBridge.php:2338
 #, php-format
 msgid "Form #%d"
 msgstr ""
 
-#: inc/elementor-v4/bridge/DirectoristBridge.php:2488
+#: inc/elementor-v4/bridge/DirectoristBridge.php:2566
 #: inc/elementor-v4/widgets/single/SingleListingDirectoryLinkingWidget.php:229
 msgid "View all listings"
 msgstr ""
@@ -245,7 +245,7 @@ msgstr ""
 
 #: inc/elementor-v4/editor/EditorPreviewController.php:511
 #: inc/elementor-v4/elements/loop/HomepageSearchLoopElement.php:70
-#: inc/elementor-v4/widgets/base/AbstractLoopAwareWidget.php:311
+#: inc/elementor-v4/widgets/base/AbstractLoopAwareWidget.php:335
 msgid "Compose this result template with Directory Types, Homepage Search, header, filters, pagination, and card template."
 msgstr ""
 
@@ -691,7 +691,7 @@ msgstr ""
 #: inc/elementor-v4/elements/loop/ListingCardTemplateElement.php:209
 #: inc/elementor-v4/widgets/base/AbstractArchiveShortcodeWidget.php:267
 #: inc/elementor-v4/widgets/base/AbstractArchiveShortcodeWidget.php:525
-#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:48
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:51
 #: inc/elementor-v4/widgets/base/AbstractSingleActionWidget.php:268
 #: inc/elementor-v4/widgets/base/AbstractTaxonomyCompositionWidget.php:825
 #: inc/elementor-v4/widgets/base/AbstractTaxonomyCompositionWidget.php:1001
@@ -779,7 +779,8 @@ msgstr ""
 #: inc/elementor-v4/widgets/author/AuthorProfileMessageButtonWidget.php:132
 #: inc/elementor-v4/widgets/author/AuthorProfileSocialLinksWidget.php:178
 #: inc/elementor-v4/widgets/base/AbstractArchiveShortcodeWidget.php:255
-#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:87
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:110
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:211
 #: inc/elementor-v4/widgets/base/AbstractExtensionWidget.php:198
 #: inc/elementor-v4/widgets/base/AbstractExtensionWidget.php:488
 #: inc/elementor-v4/widgets/base/AbstractPresetFieldWidget.php:185
@@ -878,7 +879,8 @@ msgstr ""
 #: inc/elementor-v4/widgets/author/AuthorProfileSocialLinksWidget.php:198
 #: inc/elementor-v4/widgets/base/AbstractArchiveShortcodeWidget.php:243
 #: inc/elementor-v4/widgets/base/AbstractArchiveShortcodeWidget.php:354
-#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:75
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:98
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:199
 #: inc/elementor-v4/widgets/base/AbstractExtensionWidget.php:210
 #: inc/elementor-v4/widgets/base/AbstractExtensionWidget.php:500
 #: inc/elementor-v4/widgets/base/AbstractPresetFieldWidget.php:209
@@ -1142,6 +1144,7 @@ msgstr ""
 #: inc/elementor-v4/widgets/base/AbstractArchiveShortcodeWidget.php:83
 #: inc/elementor-v4/widgets/base/AbstractArchiveShortcodeWidget.php:98
 #: inc/elementor-v4/widgets/base/AbstractTaxonomyCompositionWidget.php:146
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:125
 #: inc/elementor-v4/widgets/pricing/PricingPlanFeaturesWidget.php:60
 #: inc/elementor-v4/widgets/pricing/PricingPlanPriceWidget.php:50
 #: inc/elementor-v4/widgets/pricing/PricingPlanPriceWidget.php:62
@@ -1160,6 +1163,7 @@ msgstr ""
 #: inc/elementor-v4/widgets/base/AbstractArchiveShortcodeWidget.php:84
 #: inc/elementor-v4/widgets/base/AbstractArchiveShortcodeWidget.php:99
 #: inc/elementor-v4/widgets/base/AbstractTaxonomyCompositionWidget.php:147
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:126
 #: inc/elementor-v4/widgets/pricing/PricingPlanFeaturesWidget.php:61
 #: inc/elementor-v4/widgets/pricing/PricingPlanPriceWidget.php:51
 #: inc/elementor-v4/widgets/pricing/PricingPlanPriceWidget.php:63
@@ -1308,6 +1312,7 @@ msgstr ""
 #: inc/elementor-v4/widgets/base/AbstractTaxonomyCardFieldWidget.php:144
 #: inc/elementor-v4/widgets/fieldscustom/ListingCardCustomButtonWidget.php:140
 #: inc/elementor-v4/widgets/fieldscustom/ListingCardCustomHtmlWidget.php:258
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:158
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:162
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:217
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:371
@@ -1338,6 +1343,7 @@ msgstr ""
 #: inc/elementor-v4/widgets/base/AbstractTaxonomyCardFieldWidget.php:142
 #: inc/elementor-v4/widgets/fieldscustom/ListingCardCustomButtonWidget.php:132
 #: inc/elementor-v4/widgets/fieldscustom/ListingCardCustomHtmlWidget.php:250
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:154
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:161
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:216
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:363
@@ -2013,16 +2019,16 @@ msgid "The Directorist template download link response is not valid JSON."
 msgstr ""
 
 #: inc/elementor-v4/templates/PackageVerifier.php:28
-#: inc/elementor-v4/templates/TemplateImportService.php:5581
-#: inc/elementor-v4/templates/TemplateImportService.php:5614
-#: inc/elementor-v4/templates/TemplateImportService.php:5648
+#: inc/elementor-v4/templates/TemplateImportService.php:5791
+#: inc/elementor-v4/templates/TemplateImportService.php:5824
+#: inc/elementor-v4/templates/TemplateImportService.php:5858
 msgid "The PHP ZipArchive extension is required to import Directorist Elementor website packages."
 msgstr ""
 
 #: inc/elementor-v4/templates/PackageVerifier.php:34
-#: inc/elementor-v4/templates/TemplateImportService.php:5587
-#: inc/elementor-v4/templates/TemplateImportService.php:5620
-#: inc/elementor-v4/templates/TemplateImportService.php:5654
+#: inc/elementor-v4/templates/TemplateImportService.php:5797
+#: inc/elementor-v4/templates/TemplateImportService.php:5830
+#: inc/elementor-v4/templates/TemplateImportService.php:5864
 msgid "Could not open the Directorist Elementor website package."
 msgstr ""
 
@@ -2037,12 +2043,12 @@ msgid "Elementor template packages cannot contain PHP files."
 msgstr ""
 
 #: inc/elementor-v4/templates/PackageVerifier.php:77
-#: inc/elementor-v4/templates/TemplateImportService.php:5627
+#: inc/elementor-v4/templates/TemplateImportService.php:5837
 msgid "The package manifest is missing."
 msgstr ""
 
 #: inc/elementor-v4/templates/PackageVerifier.php:83
-#: inc/elementor-v4/templates/TemplateImportService.php:5633
+#: inc/elementor-v4/templates/TemplateImportService.php:5843
 msgid "The package manifest is not valid JSON."
 msgstr ""
 
@@ -2238,8 +2244,8 @@ msgstr ""
 
 #: inc/elementor-v4/templates/TemplateImportBootstrap.php:193
 #: inc/elementor-v4/templates/TemplateImportService.php:467
-#: inc/elementor-v4/templates/TemplateImportService.php:1876
-#: inc/elementor-v4/templates/TemplateImportService.php:2023
+#: inc/elementor-v4/templates/TemplateImportService.php:1880
+#: inc/elementor-v4/templates/TemplateImportService.php:2027
 msgid "(Untitled)"
 msgstr ""
 
@@ -2657,143 +2663,171 @@ msgstr ""
 msgid "Imported Elementor kit item."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:678
+#: inc/elementor-v4/templates/TemplateImportService.php:681
 msgid "Template conditions were imported but remain inactive because Elementor Pro Theme Builder is unavailable."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:758
+#: inc/elementor-v4/templates/TemplateImportService.php:762
 msgid "The Directorist component package path is invalid."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:770
+#: inc/elementor-v4/templates/TemplateImportService.php:774
 msgid "The Directorist component package uses an unsupported schema."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:789
+#: inc/elementor-v4/templates/TemplateImportService.php:793
 msgid "Pricing plans were not imported because Directorist Pricing Plans is unavailable."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:967
+#: inc/elementor-v4/templates/TemplateImportService.php:971
 msgid "Restored portable Directorist site settings."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1047
+#: inc/elementor-v4/templates/TemplateImportService.php:1051
 msgid "The Directorist directory component uses an unsupported schema."
 msgstr ""
 
 #. translators: %d: source directory ID.
-#: inc/elementor-v4/templates/TemplateImportService.php:1069
+#: inc/elementor-v4/templates/TemplateImportService.php:1073
 #, php-format
 msgid "Directory settings for source directory %d could not be mapped."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1233
+#: inc/elementor-v4/templates/TemplateImportService.php:1237
 msgid "The Directorist listings component uses an unsupported schema."
 msgstr ""
 
 #. translators: %s: source listing ID.
-#: inc/elementor-v4/templates/TemplateImportService.php:1256
+#: inc/elementor-v4/templates/TemplateImportService.php:1260
 #, php-format
 msgid "Listing metadata for source listing %s could not be mapped."
 msgstr ""
 
 #. translators: %d: source attachment ID.
-#: inc/elementor-v4/templates/TemplateImportService.php:1351
+#: inc/elementor-v4/templates/TemplateImportService.php:1355
 #, php-format
 msgid "Media attachment %d could not be imported from the source package."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1436
+#: inc/elementor-v4/templates/TemplateImportService.php:1440
 msgid "Restored Directorist directory settings."
 msgstr ""
 
 #. translators: %s: unavailable content type label.
-#: inc/elementor-v4/templates/TemplateImportService.php:1720
+#: inc/elementor-v4/templates/TemplateImportService.php:1724
 #, php-format
 msgid "%s content was not imported because the plugin that registers it is unavailable. Install or activate the required plugin, then run the import again."
 msgstr ""
 
 #. translators: 1: required plugin name, 2: plugin status.
-#: inc/elementor-v4/templates/TemplateImportService.php:1761
+#: inc/elementor-v4/templates/TemplateImportService.php:1765
 #, php-format
 msgid "%1$s is %2$s. Widgets and content provided by that plugin may not render until it is installed and activated, then the import is run again."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1762
+#: inc/elementor-v4/templates/TemplateImportService.php:1766
 msgid "A required plugin"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1763
+#: inc/elementor-v4/templates/TemplateImportService.php:1767
 msgid "inactive"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:1763
+#: inc/elementor-v4/templates/TemplateImportService.php:1767
 msgid "not installed"
 msgstr ""
 
 #. translators: %s: Elementor document title.
-#: inc/elementor-v4/templates/TemplateImportService.php:1875
+#: inc/elementor-v4/templates/TemplateImportService.php:1879
 #, php-format
 msgid "%s contains custom CSS element references that could not be mapped safely. The CSS was preserved, but those selectors require review in the source document."
 msgstr ""
 
 #. translators: %s: imported Elementor document title.
-#: inc/elementor-v4/templates/TemplateImportService.php:2022
+#: inc/elementor-v4/templates/TemplateImportService.php:2026
 #, php-format
 msgid "%s contains custom CSS selectors that do not match its final imported element IDs. The CSS was preserved for review."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:2067
+#: inc/elementor-v4/templates/TemplateImportService.php:2071
 msgid "Imported Elementor Template"
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:2131
+#: inc/elementor-v4/templates/TemplateImportService.php:2135
 msgid "Imported Elementor template fallback item."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:2244
+#: inc/elementor-v4/templates/TemplateImportService.php:2248
 msgid "Elementor site settings could not be applied because the imported kit was not found."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:2288
+#: inc/elementor-v4/templates/TemplateImportService.php:2292
 msgid "Elementor site settings could not be saved to the imported kit."
 msgstr ""
 
 #. translators: 1: imported post ID, 2: JSON error message.
-#: inc/elementor-v4/templates/TemplateImportService.php:3683
+#: inc/elementor-v4/templates/TemplateImportService.php:3687
 #, php-format
 msgid "Imported Elementor post %1$d contains invalid element data: %2$s."
 msgstr ""
 
 #. translators: 1: Elementor template ID, 2: document type.
-#: inc/elementor-v4/templates/TemplateImportService.php:3866
+#: inc/elementor-v4/templates/TemplateImportService.php:3870
 #, php-format
 msgid "Imported Elementor template %1$d has an unavailable document type: %2$s."
 msgstr ""
 
 #. translators: 1: imported post ID, 2: data path, 3: referenced post ID.
-#: inc/elementor-v4/templates/TemplateImportService.php:3896
+#: inc/elementor-v4/templates/TemplateImportService.php:3900
 #, php-format
 msgid "Imported Elementor post %1$d has an invalid template reference at %2$s: %3$d."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:5594
+#. translators: %s: source FormGent form ID.
+#: inc/elementor-v4/templates/TemplateImportService.php:5050
+#, php-format
+msgid "The package definition for FormGent form %s is missing."
+msgstr ""
+
+#. translators: 1: FormGent form ID, 2: error message.
+#: inc/elementor-v4/templates/TemplateImportService.php:5072
+#, php-format
+msgid "Could not restore imported FormGent form %1$d: %2$s"
+msgstr ""
+
+#: inc/elementor-v4/templates/TemplateImportService.php:5095
+msgid "Restored imported FormGent form definition."
+msgstr ""
+
+#: inc/elementor-v4/templates/TemplateImportService.php:5117
+msgid "The imported FormGent forms could not be preserved because the required XML or ZIP extension is unavailable."
+msgstr ""
+
+#: inc/elementor-v4/templates/TemplateImportService.php:5126
+msgid "The imported FormGent forms could not be preserved because the package could not be opened."
+msgstr ""
+
+#: inc/elementor-v4/templates/TemplateImportService.php:5153
+msgid "The package did not contain the FormGent form definitions referenced by the import."
+msgstr ""
+
+#: inc/elementor-v4/templates/TemplateImportService.php:5804
 msgid "The requested package file is missing."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:5600
+#: inc/elementor-v4/templates/TemplateImportService.php:5810
 msgid "The requested package file is not valid JSON."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:5748
+#: inc/elementor-v4/templates/TemplateImportService.php:5958
 msgid "The WordPress uploads directory is not writable."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:5754
+#: inc/elementor-v4/templates/TemplateImportService.php:5964
 msgid "Could not create the Directorist template import directory."
 msgstr ""
 
-#: inc/elementor-v4/templates/TemplateImportService.php:5760
+#: inc/elementor-v4/templates/TemplateImportService.php:5970
 msgid "Could not create the Directorist template import session directory."
 msgstr ""
 
@@ -3077,6 +3111,7 @@ msgstr ""
 #: inc/elementor-v4/widgets/base/AbstractIconTextFieldWidget.php:70
 #: inc/elementor-v4/widgets/base/AbstractSingleActionWidget.php:57
 #: inc/elementor-v4/widgets/fieldscustom/ListingCardCustomButtonWidget.php:85
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:123
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:124
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardLocationWidget.php:70
 #: inc/elementor-v4/widgets/pricing/PricingPlanRecommendedBadgeWidget.php:70
@@ -3172,12 +3207,13 @@ msgstr ""
 #: inc/elementor-v4/widgets/author/AbstractAuthorProfileContactWidget.php:72
 #: inc/elementor-v4/widgets/author/AuthorProfileListingCountWidget.php:49
 #: inc/elementor-v4/widgets/author/AuthorProfileRatingWidget.php:61
-#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:118
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:250
 #: inc/elementor-v4/widgets/base/AbstractCustomFieldWidget.php:139
 #: inc/elementor-v4/widgets/base/AbstractIconTextFieldWidget.php:82
 #: inc/elementor-v4/widgets/base/AbstractSingleActionWidget.php:69
 #: inc/elementor-v4/widgets/fieldscustom/ListingCardCustomButtonWidget.php:97
 #: inc/elementor-v4/widgets/fieldscustom/ListingCardCustomButtonWidget.php:209
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:179
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeFavoriteWidget.php:61
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:139
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:530
@@ -3368,6 +3404,7 @@ msgstr ""
 #: inc/elementor-v4/widgets/author/AbstractAuthorProfileFieldWidget.php:318
 #: inc/elementor-v4/widgets/author/AbstractAuthorProfileFieldWidget.php:398
 #: inc/elementor-v4/widgets/author/AuthorProfileAvatarWidget.php:117
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:123
 #: inc/elementor-v4/widgets/base/AbstractPresetFieldWidget.php:197
 #: inc/elementor-v4/widgets/base/AbstractTaxonomyCompositionWidget.php:756
 #: inc/elementor-v4/widgets/base/AbstractTaxonomyCompositionWidget.php:874
@@ -3421,7 +3458,7 @@ msgid "Gap"
 msgstr ""
 
 #: inc/elementor-v4/widgets/author/AbstractAuthorProfileFieldWidget.php:260
-#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:149
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:281
 #: inc/elementor-v4/widgets/base/AbstractIconTextFieldWidget.php:209
 #: inc/elementor-v4/widgets/base/AbstractSingleActionWidget.php:198
 #: inc/elementor-v4/widgets/base/AbstractSingleActionWidget.php:252
@@ -3439,7 +3476,7 @@ msgstr ""
 
 #: inc/elementor-v4/widgets/author/AbstractAuthorProfileFieldWidget.php:271
 #: inc/elementor-v4/widgets/author/AuthorProfileSocialLinksWidget.php:162
-#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:161
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:293
 #: inc/elementor-v4/widgets/base/AbstractIconTextFieldWidget.php:224
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeFavoriteWidget.php:130
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:559
@@ -3461,7 +3498,8 @@ msgstr ""
 #: inc/elementor-v4/widgets/author/AuthorProfileButtonWidget.php:121
 #: inc/elementor-v4/widgets/author/AuthorProfileMessageButtonWidget.php:68
 #: inc/elementor-v4/widgets/author/AuthorProfileMessageButtonWidget.php:99
-#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:37
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:40
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:164
 #: inc/elementor-v4/widgets/base/AbstractExtensionWidget.php:406
 #: inc/elementor-v4/widgets/base/AbstractExtensionWidget.php:450
 #: inc/elementor-v4/widgets/base/AbstractPresetFieldWidget.php:279
@@ -3935,6 +3973,10 @@ msgstr ""
 msgid "Slider Dots"
 msgstr ""
 
+#: inc/elementor-v4/widgets/base/AbstractBadgeFieldWidget.php:63
+msgid "Content Gap"
+msgstr ""
+
 #: inc/elementor-v4/widgets/base/AbstractCustomFieldWidget.php:89
 msgid "No matching custom fields were found across your directory types yet."
 msgstr ""
@@ -3955,6 +3997,7 @@ msgstr ""
 
 #: inc/elementor-v4/widgets/base/AbstractCustomFieldWidget.php:223
 #: inc/elementor-v4/widgets/base/AbstractSingleListingWidget.php:64
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:59
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:86
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardImagesSliderWidget.php:90
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardVideoWidget.php:49
@@ -3964,6 +4007,7 @@ msgstr ""
 
 #: inc/elementor-v4/widgets/base/AbstractCustomFieldWidget.php:227
 #: inc/elementor-v4/widgets/base/AbstractSingleListingWidget.php:68
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:63
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBusinessHoursWidget.php:90
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardImagesSliderWidget.php:94
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardVideoWidget.php:53
@@ -4126,6 +4170,7 @@ msgid "Label"
 msgstr ""
 
 #: inc/elementor-v4/widgets/base/AbstractSingleActionWidget.php:95
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:149
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardImagesSliderWidget.php:931
 #: inc/elementor-v4/widgets/pricing/PricingPlanRecommendedBadgeWidget.php:97
 #: inc/elementor-v4/widgets/single/SingleListingShareWidget.php:224
@@ -4818,6 +4863,85 @@ msgstr ""
 
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardAddressWidget.php:60
 msgid "Place this widget inside a Directorist listing card template to render the listing address."
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:21
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:51
+msgid "Custom Badge"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:38
+msgid "Select a custom badge"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:43
+msgid "(Disabled)"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:64
+msgid "Editor preview only. Frontend single listing pages use the current listing."
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:72
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:173
+msgid "Badge"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:83
+msgid "Display Type"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:87
+msgid "Inherit"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:88
+#: inc/elementor-v4/widgets/search/SearchMoreFiltersButtonWidget.php:85
+#: inc/elementor-v4/widgets/search/SearchSubmitButtonWidget.php:66
+#: inc/elementor-v4/widgets/taxonomy/AbstractTaxonomyButtonWidget.php:30
+msgid "Text"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:89
+#: inc/elementor-v4/widgets/pricing/PricingPlanRecommendedBadgeWidget.php:121
+#: inc/elementor-v4/widgets/search/SearchMoreFiltersButtonWidget.php:108
+msgid "Icon Only"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:97
+msgid "Label Override"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:110
+msgid "Tooltip Override"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:135
+msgid "Icon Override"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:184
+msgid "Tooltip"
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:195
+msgid "Select a custom badge from the widget controls."
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:202
+msgid "The selected custom badge is unavailable. Select another badge or restore it in Directorist Badge Manager."
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:203
+msgid "Custom badges require Directorist 8.9 or later."
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:210
+msgid "Place this widget inside a Directorist listing card or single listing template."
+msgstr ""
+
+#: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeCustomWidget.php:215
+msgid "This custom badge does not match the current preview listing."
 msgstr ""
 
 #: inc/elementor-v4/widgets/fieldspreset/ListingCardBadgeFavoriteWidget.php:22
@@ -6110,11 +6234,6 @@ msgstr ""
 msgid "Recommended Badge"
 msgstr ""
 
-#: inc/elementor-v4/widgets/pricing/PricingPlanRecommendedBadgeWidget.php:121
-#: inc/elementor-v4/widgets/search/SearchMoreFiltersButtonWidget.php:108
-msgid "Icon Only"
-msgstr ""
-
 #: inc/elementor-v4/widgets/pricing/PricingPlanRecommendedBadgeWidget.php:144
 msgid "Recommended Badge Content"
 msgstr ""
@@ -6274,12 +6393,6 @@ msgstr ""
 
 #: inc/elementor-v4/widgets/search/SearchDirectoryTypesWidget.php:457
 msgid "Place this widget directly inside a Directorist listings loop to render directory type tabs."
-msgstr ""
-
-#: inc/elementor-v4/widgets/search/SearchMoreFiltersButtonWidget.php:85
-#: inc/elementor-v4/widgets/search/SearchSubmitButtonWidget.php:66
-#: inc/elementor-v4/widgets/taxonomy/AbstractTaxonomyButtonWidget.php:30
-msgid "Text"
 msgstr ""
 
 #: inc/elementor-v4/widgets/search/SearchMoreFiltersButtonWidget.php:88

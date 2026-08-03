@@ -124,6 +124,30 @@ abstract class AbstractLoopAwareWidget extends AbstractDirectoristWidget {
 	}
 
 	/**
+	 * Check whether the edited document is a directory-specific single template.
+	 *
+	 * @return bool
+	 */
+	protected function is_single_listing_template_context(): bool {
+		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+			$current_document = \Elementor\Plugin::$instance->documents->get_current();
+
+			if ( $current_document && method_exists( $current_document, 'get_name' ) ) {
+				return 0 === strpos( (string) $current_document->get_name(), 'directorist-single-listing-directory-' );
+			}
+		}
+
+		$editor_post_id = $this->resolve_editor_document_post_id_from_request();
+		if ( $editor_post_id <= 0 ) {
+			return false;
+		}
+
+		$template_type = (string) get_post_meta( $editor_post_id, '_elementor_template_type', true );
+
+		return 0 === strpos( $template_type, 'directorist-single-listing-directory-' );
+	}
+
+	/**
 	 * Resolve the edited Elementor document post id from editor/AJAX requests.
 	 *
 	 * @return int

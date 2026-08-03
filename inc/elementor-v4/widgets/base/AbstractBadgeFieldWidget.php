@@ -8,7 +8,9 @@
 namespace DirectoristElementor\ElementorV4\Widgets\Base;
 
 use Elementor\Controls_Manager;
+use Elementor\Group_Control_Background;
 use Elementor\Group_Control_Border;
+use Elementor\Group_Control_Box_Shadow;
 use Elementor\Group_Control_Typography;
 use Elementor\Icons_Manager;
 
@@ -20,9 +22,10 @@ abstract class AbstractBadgeFieldWidget extends AbstractPresetFieldWidget {
 	 * @param string $section_id Elementor section id.
 	 * @param string $label Section label.
 	 * @param string $badge_selector Badge selector.
+	 * @param bool   $extended Include spacing and shadow controls.
 	 * @return void
 	 */
-	protected function register_badge_style_controls( string $section_id, string $label, string $badge_selector ): void {
+	protected function register_badge_style_controls( string $section_id, string $label, string $badge_selector, bool $extended = false ): void {
 		$this->start_controls_section(
 			$section_id,
 			[
@@ -52,6 +55,26 @@ abstract class AbstractBadgeFieldWidget extends AbstractPresetFieldWidget {
 				],
 			]
 		);
+
+		if ( $extended ) {
+			$this->add_responsive_control(
+				'badge_gap',
+				[
+					'label'      => __( 'Content Gap', 'directorist-elementor' ),
+					'type'       => Controls_Manager::SLIDER,
+					'size_units' => [ 'px', 'em', 'rem' ],
+					'range'      => [
+						'px' => [
+							'min' => 0,
+							'max' => 80,
+						],
+					],
+					'selectors'  => [
+						'{{WRAPPER}} ' . $badge_selector => 'gap: {{SIZE}}{{UNIT}};',
+					],
+				]
+			);
+		}
 
 		$this->add_group_control(
 			Group_Control_Typography::get_type(),
@@ -90,6 +113,115 @@ abstract class AbstractBadgeFieldWidget extends AbstractPresetFieldWidget {
 				'selectors'  => [
 					'{{WRAPPER}} ' . $badge_selector => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
+			]
+		);
+
+		if ( $extended ) {
+			$this->add_responsive_control(
+				'badge_margin',
+				[
+					'label'      => __( 'Margin', 'directorist-elementor' ),
+					'type'       => Controls_Manager::DIMENSIONS,
+					'size_units' => [ 'px', 'em', 'rem', '%' ],
+					'selectors'  => [
+						'{{WRAPPER}} ' . $badge_selector => 'margin: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					],
+				]
+			);
+
+			$this->add_group_control(
+				Group_Control_Box_Shadow::get_type(),
+				[
+					'name'     => 'badge_box_shadow',
+					'selector' => '{{WRAPPER}} ' . $badge_selector,
+				]
+			);
+		}
+
+		$this->end_controls_section();
+	}
+
+	/**
+	 * Register icon-only custom badge tooltip styles.
+	 *
+	 * @param string $section_id Elementor section id.
+	 * @param string $label Section label.
+	 * @param string $tooltip_selector Tooltip selector.
+	 * @return void
+	 */
+	protected function register_badge_tooltip_style_controls( string $section_id, string $label, string $tooltip_selector ): void {
+		$this->start_controls_section(
+			$section_id,
+			[
+				'label' => $label,
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_control(
+			'badge_tooltip_text_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} ' . $tooltip_selector => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'badge_tooltip_background',
+				'selector' => '{{WRAPPER}} ' . $tooltip_selector,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'badge_tooltip_typography',
+				'selector' => '{{WRAPPER}} ' . $tooltip_selector,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'badge_tooltip_border',
+				'selector' => '{{WRAPPER}} ' . $tooltip_selector,
+			]
+		);
+
+		$this->add_responsive_control(
+			'badge_tooltip_border_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} ' . $tooltip_selector => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'badge_tooltip_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} ' . $tooltip_selector => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'badge_tooltip_box_shadow',
+				'selector' => '{{WRAPPER}} ' . $tooltip_selector,
 			]
 		);
 
