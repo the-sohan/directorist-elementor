@@ -130,6 +130,19 @@ class ListingCardBadgeCustomWidget extends AbstractBadgeFieldWidget {
 		);
 
 		$this->add_control(
+			'badge_content_direction',
+			[
+				'label'   => __( 'Content Direction', 'directorist-elementor' ),
+				'type'    => Controls_Manager::SELECT,
+				'default' => 'row',
+				'options' => [
+					'row'    => __( 'Row', 'directorist-elementor' ),
+					'column' => __( 'Column', 'directorist-elementor' ),
+				],
+			]
+		);
+
+		$this->add_control(
 			'badge_icon',
 			[
 				'label'       => __( 'Icon Override', 'directorist-elementor' ),
@@ -160,8 +173,9 @@ class ListingCardBadgeCustomWidget extends AbstractBadgeFieldWidget {
 					],
 				],
 				'condition' => [
-					'badge_show_icon'     => 'yes',
-					'badge_display_type!' => 'icon',
+					'badge_show_icon'         => 'yes',
+					'badge_display_type!'     => 'icon',
+					'badge_content_direction' => 'row',
 				],
 			]
 		);
@@ -178,6 +192,11 @@ class ListingCardBadgeCustomWidget extends AbstractBadgeFieldWidget {
 			'section_custom_badge_icon_style',
 			__( 'Icon', 'directorist-elementor' ),
 			'.directorist-elementor-listing-card-badge-custom__badge'
+		);
+		$this->register_badge_text_style_controls(
+			'section_custom_badge_text_style',
+			__( 'Text', 'directorist-elementor' ),
+			'.directorist-elementor-listing-card-badge__text'
 		);
 		$this->register_badge_tooltip_style_controls(
 			'section_custom_badge_tooltip_style',
@@ -220,6 +239,10 @@ class ListingCardBadgeCustomWidget extends AbstractBadgeFieldWidget {
 		if ( ! in_array( $display_type, [ 'text', 'icon' ], true ) ) {
 			$display_type = 'icon' === ( $definition['type'] ?? '' ) ? 'icon' : 'text';
 		}
+		$content_direction = sanitize_key( (string) ( $settings['badge_content_direction'] ?? 'row' ) );
+		if ( ! in_array( $content_direction, [ 'row', 'column' ], true ) ) {
+			$content_direction = 'row';
+		}
 
 		$definition_style = is_array( $definition['style'] ?? null ) ? (array) $definition['style'] : [];
 		$definition_hover = is_array( $definition['hover'] ?? null ) ? (array) $definition['hover'] : [];
@@ -250,9 +273,12 @@ class ListingCardBadgeCustomWidget extends AbstractBadgeFieldWidget {
 		$border_color     = sanitize_hex_color( (string) ( $definition_style['border'] ?? '' ) ) ?: $background_color;
 		$tooltip_bg       = sanitize_hex_color( (string) ( $definition_hover['bg'] ?? '' ) ) ?: $background_color;
 		$tooltip_color    = sanitize_hex_color( (string) ( $definition_hover['textColor'] ?? '' ) ) ?: $text_color;
-		$badge_classes    = [ 'directorist-elementor-listing-card-badge-custom__badge' ];
+		$badge_classes = [
+			'directorist-elementor-listing-card-badge-custom__badge',
+			'directorist-elementor-listing-card-badge-custom__badge--' . $content_direction,
+		];
 
-		if ( 'right' === ( $settings['badge_icon_position'] ?? 'left' ) && 'text' === $display_type ) {
+		if ( 'row' === $content_direction && 'right' === ( $settings['badge_icon_position'] ?? 'left' ) && 'text' === $display_type ) {
 			$badge_classes[] = 'directorist-elementor-listing-card-badge-custom__badge--icon-right';
 		}
 
@@ -265,15 +291,21 @@ class ListingCardBadgeCustomWidget extends AbstractBadgeFieldWidget {
 			$tooltip_color
 		);
 
-		printf(
-			'<div class="directorist-elementor-listing-card-badge directorist-elementor-listing-card-badge-custom"><span class="%1$s" style="%2$s" data-directorist-badge-key="%3$s">',
-			esc_attr( implode( ' ', $badge_classes ) ),
-			esc_attr( $style ),
-			esc_attr( $badge_key )
-		);
+		$badge_attributes = [
+			'class'                      => implode( ' ', $badge_classes ),
+			'style'                      => $style,
+			'data-directorist-badge-key' => $badge_key,
+		];
+		if ( 'icon' === $display_type && '' !== trim( $tooltip ) ) {
+			$badge_attributes['tabindex']   = '0';
+			$badge_attributes['role']       = 'img';
+			$badge_attributes['aria-label'] = $tooltip;
+		}
+
+		echo '<div class="directorist-elementor-listing-card-badge directorist-elementor-listing-card-badge-custom"><span ' . $this->format_html_attributes( $badge_attributes ) . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes are escaped by format_html_attributes().
 
 		if ( '' !== trim( $icon_markup ) ) {
-			echo '<span class="directorist-elementor-listing-card-badge__icon" aria-hidden="true">' . wp_kses_post( $icon_markup ) . '</span>';
+			echo '<span class="directorist-elementor-listing-card-badge__icon" aria-hidden="true">' . $icon_markup . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted markup from Elementor Icons_Manager or Directorist's badge icon renderer.
 		}
 
 		if ( 'text' === $display_type && '' !== trim( $label ) ) {
@@ -281,7 +313,7 @@ class ListingCardBadgeCustomWidget extends AbstractBadgeFieldWidget {
 		}
 
 		if ( 'icon' === $display_type && '' !== trim( $tooltip ) ) {
-			echo '<span class="directorist-elementor-listing-card-badge-custom__tooltip" role="tooltip">' . esc_html( $tooltip ) . '</span>';
+			echo '<span class="directorist-elementor-listing-card-badge-custom__tooltip" aria-hidden="true">' . esc_html( $tooltip ) . '</span>';
 		}
 
 		echo '</span></div>';

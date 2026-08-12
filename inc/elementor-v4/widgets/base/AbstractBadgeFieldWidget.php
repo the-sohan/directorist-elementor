@@ -174,6 +174,7 @@ abstract class AbstractBadgeFieldWidget extends AbstractPresetFieldWidget {
 			[
 				'name'     => 'badge_tooltip_background',
 				'selector' => '{{WRAPPER}} ' . $tooltip_selector,
+				'types'    => [ 'classic', 'gradient' ],
 			]
 		);
 
@@ -222,6 +223,149 @@ abstract class AbstractBadgeFieldWidget extends AbstractPresetFieldWidget {
 			[
 				'name'     => 'badge_tooltip_box_shadow',
 				'selector' => '{{WRAPPER}} ' . $tooltip_selector,
+			]
+		);
+
+		$this->end_controls_section();
+	}
+
+	/**
+	 * Register independent custom badge label styles.
+	 *
+	 * @param string $section_id Elementor section id.
+	 * @param string $label Section label.
+	 * @param string $text_selector Badge label selector.
+	 * @return void
+	 */
+	protected function register_badge_text_style_controls( string $section_id, string $label, string $text_selector ): void {
+		$this->start_controls_section(
+			$section_id,
+			[
+				'label' => $label,
+				'tab'   => Controls_Manager::TAB_STYLE,
+			]
+		);
+
+		$this->add_control(
+			'badge_label_color',
+			[
+				'label'     => __( 'Text Color', 'directorist-elementor' ),
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => [
+					'{{WRAPPER}} ' . $text_selector => 'color: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'badge_label_alignment',
+			[
+				'label'   => __( 'Alignment', 'directorist-elementor' ),
+				'type'    => Controls_Manager::CHOOSE,
+				'options' => [
+					'left'   => [
+						'title' => __( 'Left', 'directorist-elementor' ),
+						'icon'  => 'eicon-text-align-left',
+					],
+					'center' => [
+						'title' => __( 'Center', 'directorist-elementor' ),
+						'icon'  => 'eicon-text-align-center',
+					],
+					'right'  => [
+						'title' => __( 'Right', 'directorist-elementor' ),
+						'icon'  => 'eicon-text-align-right',
+					],
+				],
+				'selectors' => [
+					'{{WRAPPER}} ' . $text_selector => 'text-align: {{VALUE}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'badge_label_opacity',
+			[
+				'label'     => __( 'Opacity', 'directorist-elementor' ),
+				'type'      => Controls_Manager::SLIDER,
+				'range'     => [
+					'px' => [
+						'min'  => 0,
+						'max'  => 1,
+						'step' => 0.01,
+					],
+				],
+				'selectors' => [
+					'{{WRAPPER}} ' . $text_selector => 'opacity: {{SIZE}};',
+				],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Background::get_type(),
+			[
+				'name'     => 'badge_label_background',
+				'selector' => '{{WRAPPER}} ' . $text_selector,
+				'types'    => [ 'classic', 'gradient' ],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			[
+				'name'     => 'badge_label_typography',
+				'selector' => '{{WRAPPER}} ' . $text_selector,
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Border::get_type(),
+			[
+				'name'     => 'badge_label_border',
+				'selector' => '{{WRAPPER}} ' . $text_selector,
+			]
+		);
+
+		$this->add_responsive_control(
+			'badge_label_border_radius',
+			[
+				'label'      => __( 'Border Radius', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} ' . $text_selector => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'badge_label_padding',
+			[
+				'label'      => __( 'Padding', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', 'rem' ],
+				'selectors'  => [
+					'{{WRAPPER}} ' . $text_selector => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_responsive_control(
+			'badge_label_margin',
+			[
+				'label'      => __( 'Margin', 'directorist-elementor' ),
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => [ 'px', 'em', 'rem', '%' ],
+				'selectors'  => [
+					'{{WRAPPER}} ' . $text_selector => 'margin: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+				],
+			]
+		);
+
+		$this->add_group_control(
+			Group_Control_Box_Shadow::get_type(),
+			[
+				'name'     => 'badge_label_box_shadow',
+				'selector' => '{{WRAPPER}} ' . $text_selector,
 			]
 		);
 
