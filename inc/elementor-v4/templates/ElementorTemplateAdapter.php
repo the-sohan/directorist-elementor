@@ -121,6 +121,7 @@ class ElementorTemplateAdapter implements BuilderAdapterInterface {
 			$imported++;
 		}
 
+		$this->remap_imported_record_urls( $session );
 		$this->clear_caches( $session );
 
 		return [
@@ -340,11 +341,13 @@ class ElementorTemplateAdapter implements BuilderAdapterInterface {
 			$post_status = sanitize_key( (string) ( $record['post_status'] ?? 'draft' ) );
 		}
 
+		$post_name = sanitize_title( (string) ( $record['post_name'] ?? $record['slug'] ?? '' ) );
+		$post_name = $this->get_unique_import_post_slug( $post_name, $post_type, $post_id );
 		$post_data = [
 			'ID'           => $post_id,
 			'post_type'    => $post_type,
 			'post_title'   => sanitize_text_field( (string) ( $record['post_title'] ?? $record['title'] ?? __( 'Directorist Imported Template', 'directorist-elementor' ) ) ),
-			'post_name'    => sanitize_title( (string) ( $record['post_name'] ?? $record['slug'] ?? '' ) ),
+			'post_name'    => $post_name,
 			'post_status'  => $post_status,
 			'post_content' => $this->replace_dynamic_values( (string) ( $record['post_content'] ?? '' ), $session ),
 			'post_excerpt' => sanitize_textarea_field( (string) ( $record['post_excerpt'] ?? '' ) ),
@@ -373,6 +376,28 @@ class ElementorTemplateAdapter implements BuilderAdapterInterface {
 		$this->store_source_meta( $post_id, $uid, $session );
 		$this->store_elementor_meta( $post_id, $record, $session );
 
+		$source_url = esc_url_raw( (string) ( $record['source_url'] ?? $record['url'] ?? '' ) );
+		$target_url = get_permalink( $post_id );
+
+		if ( '' !== $source_url && is_string( $target_url ) && '' !== $target_url ) {
+			$session->map_url( $source_url, $target_url );
+			$session->map_url( untrailingslashit( $source_url ), untrailingslashit( $target_url ) );
+
+			$manifest_site  = $manifest['source_site_url'] ?? $manifest['site'] ?? '';
+			$source_site_url = is_array( $manifest_site )
+				? esc_url_raw( (string) ( $manifest_site['url'] ?? '' ) )
+				: esc_url_raw( (string) $manifest_site );
+			$source_site_url = untrailingslashit( $source_site_url );
+			$target_site_url = untrailingslashit( home_url( '/' ) );
+
+			if ( '' !== $source_site_url && str_starts_with( $source_url, $source_site_url ) ) {
+				$provisional_url = $target_site_url . substr( $source_url, strlen( $source_site_url ) );
+
+				$session->map_url( $provisional_url, $target_url );
+				$session->map_url( untrailingslashit( $provisional_url ), untrailingslashit( $target_url ) );
+			}
+		}
+
 		$session->log( 'info', __( 'Imported Elementor item.', 'directorist-elementor' ), [ 'post_id' => $post_id, 'uid' => $uid ] );
 
 		return [
@@ -381,6 +406,94 @@ class ElementorTemplateAdapter implements BuilderAdapterInterface {
 			'updated' => $existing_id > 0 && $post_id === $existing_id,
 			'created' => ! ( $existing_id > 0 && $post_id === $existing_id ),
 		];
+	}
+
+	/**
+	 * Reserve a unique slug even when the imported post remains a draft.
+	 *
+	 * WordPress does not enforce unique slugs for every non-published status, so
+	 * relying on wp_insert_post() alone can leave imported pages ambiguous.
+	 *
+	 * @param string $post_name Requested post slug.
+	 * @param string $post_type Post type.
+	 * @param int    $post_id Existing post ID during an update.
+	 * @return string
+	 */
+	protected function get_unique_import_post_slug( string $post_name, string $post_type, int $post_id = 0 ): string {
+		if ( '' === $post_name ) {
+			return '';
+		}
+
+		return wp_unique_post_slug( $post_name, $post_id, 'publish', $post_type, 0 );
+	}
+
+	/**
+	 * Remap record-to-record links after every imported URL is known.
+	 *
+	 * @param ImportSession $session Import session.
+	 * @return void
+	 */
+	protected function remap_imported_record_urls( ImportSession $session ): void {
+		if ( empty( $session->get_url_map() ) ) {
+			return;
+		}
+
+		$post_ids = [];
+
+		foreach ( [ $session->get_created(), $session->get_updated() ] as $group ) {
+			foreach ( [ 'elementor_library', 'page', 'post' ] as $post_type ) {
+				if ( empty( $group[ $post_type ] ) || ! is_array( $group[ $post_type ] ) ) {
+					continue;
+				}
+
+				$post_ids = array_merge( $post_ids, array_map( 'absint', $group[ $post_type ] ) );
+			}
+		}
+
+		foreach ( array_unique( array_filter( $post_ids ) ) as $post_id ) {
+			$post = get_post( $post_id );
+
+			if ( ! $post ) {
+				continue;
+			}
+
+			$post_content = $this->replace_dynamic_values( (string) $post->post_content, $session );
+			$post_excerpt = $this->replace_dynamic_values( (string) $post->post_excerpt, $session );
+
+			if ( $post_content !== $post->post_content || $post_excerpt !== $post->post_excerpt ) {
+				wp_update_post(
+					wp_slash(
+						[
+							'ID'           => $post_id,
+							'post_content' => $post_content,
+							'post_excerpt' => $post_excerpt,
+						]
+					)
+				);
+			}
+
+			$elementor_data = get_post_meta( $post_id, self::ELEMENTOR_DATA_META, true );
+
+			if ( is_string( $elementor_data ) && '' !== $elementor_data ) {
+				$decoded_data  = json_decode( $elementor_data, true );
+				$remapped_data = is_array( $decoded_data )
+					? wp_json_encode( $this->replace_dynamic_values( $decoded_data, $session ) )
+					: $this->replace_dynamic_values( $elementor_data, $session );
+
+				if ( $remapped_data !== $elementor_data ) {
+					update_post_meta( $post_id, self::ELEMENTOR_DATA_META, wp_slash( $remapped_data ) );
+				}
+			}
+
+			$page_settings     = get_post_meta( $post_id, '_elementor_page_settings', true );
+			$remapped_settings = $this->replace_dynamic_values( $page_settings, $session );
+
+			if ( $remapped_settings !== $page_settings ) {
+				update_post_meta( $post_id, '_elementor_page_settings', $remapped_settings );
+			}
+
+			delete_post_meta( $post_id, self::ELEMENTOR_CACHE_META );
+		}
 	}
 
 	/**

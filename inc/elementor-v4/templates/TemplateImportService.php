@@ -180,6 +180,9 @@ class TemplateImportService {
 		$package_version   = sanitize_text_field( (string) ( $manifest['package_version'] ?? $catalog_item['version'] ?? '1.0.0' ) );
 		$import_args       = $this->normalize_elementor_kit_import_args( $manifest, $args );
 		$homepage_snapshot = $this->capture_homepage_settings();
+		$session            = new ImportSession( $package_id, $package_version );
+		$term_slug_map      = [];
+		$existing_term_map  = [];
 
 		$native_manifest   = $this->prepare_elementor_native_import_manifest( $manifest );
 		$manifest_replaced = $this->replace_zip_manifest( $package_file, $native_manifest );
@@ -188,9 +191,35 @@ class TemplateImportService {
 			return $manifest_replaced;
 		}
 
-		$session            = new ImportSession( $package_id, $package_version );
+		$native_taxonomies_prepared = $this->prepare_elementor_native_taxonomy_files(
+			$package_file,
+			$native_manifest,
+			$session->get_package_id(),
+			$this->normalize_conflict_behavior( (string) ( $import_args['conflict_behavior'] ?? 'update' ) ),
+			$term_slug_map,
+			$existing_term_map
+		);
+
+		if ( is_wp_error( $native_taxonomies_prepared ) ) {
+			return $native_taxonomies_prepared;
+		}
+
 		$safe_remote_filter = $this->get_safe_remote_host_filter();
+		$native_term_filter = function ( array $terms ) use ( $session, $import_args, &$term_slug_map, &$existing_term_map ): array {
+			return $this->prepare_native_import_terms(
+				$terms,
+				$session->get_package_id(),
+				$this->normalize_conflict_behavior( (string) ( $import_args['conflict_behavior'] ?? 'update' ) ),
+				$term_slug_map,
+				$existing_term_map
+			);
+		};
+		$native_post_term_filter = function ( array $terms ) use ( &$term_slug_map ): array {
+			return $this->prepare_native_import_post_terms( $terms, $term_slug_map );
+		};
 		add_filter( 'http_request_host_is_external', $safe_remote_filter, 10, 3 );
+		add_filter( 'wp_import_terms', $native_term_filter );
+		add_filter( 'wp_import_post_terms', $native_post_term_filter );
 
 		try {
 			$include         = $this->get_elementor_kit_import_include( $manifest, $import_args );
@@ -216,7 +245,7 @@ class TemplateImportService {
 			$import->register_default_runners();
 			$elementor_session_id = method_exists( $import, 'get_session_id' ) ? (string) $import->get_session_id() : '';
 			$raw_result            = $import->run();
-			$result                = $this->finalize_elementor_kit_import( $session, $manifest, $raw_result, $package_file, $import_args, $elementor_session_id );
+			$result                = $this->finalize_elementor_kit_import( $session, $manifest, $raw_result, $package_file, $import_args, $elementor_session_id, $existing_term_map );
 		} catch ( \Throwable $error ) {
 			ImportSessionLogger::get_instance()->store( $session, 'failed', $error->getMessage() );
 
@@ -227,6 +256,8 @@ class TemplateImportService {
 			}
 
 			remove_filter( 'http_request_host_is_external', $safe_remote_filter, 10 );
+			remove_filter( 'wp_import_terms', $native_term_filter );
+			remove_filter( 'wp_import_post_terms', $native_post_term_filter );
 		}
 
 		$status = empty( $result['errors'] ) ? 'success' : 'partial';
@@ -503,9 +534,10 @@ class TemplateImportService {
 	 * @param string              $package_file Zip package file.
 	 * @param array<string,mixed> $args Import args.
 	 * @param string              $elementor_session_id Elementor native import session id.
+	 * @param array<string,array<int,int>> $existing_term_map Existing package-owned terms reused by this import.
 	 * @return array<string,mixed>
 	 */
-	protected function finalize_elementor_kit_import( ImportSession $session, array $manifest, array $raw_result, string $package_file, array $args = [], string $elementor_session_id = '' ): array {
+	protected function finalize_elementor_kit_import( ImportSession $session, array $manifest, array $raw_result, string $package_file, array $args = [], string $elementor_session_id = '', array $existing_term_map = [] ): array {
 		$imported_posts      = $this->collect_elementor_kit_imported_posts( $raw_result, $elementor_session_id );
 		$media_id_map        = $this->collect_elementor_kit_media_id_map( $raw_result );
 		$media_reconcile     = $this->record_elementor_kit_media( $session, $media_id_map );
@@ -521,7 +553,7 @@ class TemplateImportService {
 		$document_meta      = isset( $manifest['directorist']['documents'] ) && is_array( $manifest['directorist']['documents'] ) ? $manifest['directorist']['documents'] : [];
 		$activate_templates = ! empty( $args['activate_templates'] );
 		$conflict_behavior  = $this->normalize_conflict_behavior( (string) ( $args['conflict_behavior'] ?? 'update' ) );
-		$term_id_map        = $this->collect_elementor_kit_term_id_map( $raw_result );
+		$term_id_map        = $this->merge_elementor_term_id_maps( $this->collect_elementor_kit_term_id_map( $raw_result ), $existing_term_map );
 		$post_date_map      = $this->read_elementor_kit_post_dates( $package_file, $imported_posts );
 		$processed          = 0;
 		$skipped            = 0;
@@ -531,6 +563,7 @@ class TemplateImportService {
 		$component_import = ! empty( $args['include_content'] )
 			? $this->import_directorist_components( $session, $manifest, $package_file, $term_id_map, $conflict_behavior )
 			: $this->get_empty_component_import_result();
+		$this->record_elementor_kit_term_ownership( $session, $term_id_map, $conflict_behavior );
 		$failed           = array_merge( $failed, $component_import['errors'] );
 		$warnings         = array_merge( $warnings, $component_import['warnings'] );
 		$this->active_pricing_plan_id_map = $component_import['pricing_plan_id_map'];
@@ -560,6 +593,7 @@ class TemplateImportService {
 
 			if ( 'skipped' !== $action ) {
 				$this->restore_imported_post_slug( $post_id, $post_type, $source_id, $manifest );
+				$this->ensure_unique_imported_post_slug( $post_id );
 			}
 
 			if ( 'skipped' === $action ) {
@@ -577,6 +611,7 @@ class TemplateImportService {
 			if ( '' !== $source_id ) {
 				$this->map_imported_post_id( $session, $post_type, $source_id, $post_id );
 			}
+			$this->map_imported_post_url( $session, $manifest, $post_type, $source_id, $post_id );
 
 			$this->map_native_imported_post_id( $session, $post_type, $native_post_id, $post_id );
 			$session->map_id( 'post_uid', $source_uid, $post_id );
@@ -2099,6 +2134,10 @@ class TemplateImportService {
 				continue;
 			}
 
+			if ( 'skipped' !== $action ) {
+				$this->ensure_unique_imported_post_slug( $post_id );
+			}
+
 			$this->ensure_imported_template_data( $post_id, $source_id, $manifest, $package_file, $term_id_map, $session );
 
 			if ( $activate_templates && ! empty( $meta['conditions'] ) && is_array( $meta['conditions'] ) ) {
@@ -2600,6 +2639,295 @@ class TemplateImportService {
 	}
 
 	/**
+	 * Isolate Elementor's native taxonomy JSON from unrelated destination terms.
+	 *
+	 * Elementor's taxonomy runner resolves existing terms directly by slug and
+	 * does not pass them through the WXR term filters. Rewrite its temporary
+	 * package files so every non-shared source term gets a package-owned identity.
+	 *
+	 * @param string                              $package_file Temporary kit zip.
+	 * @param array<string,mixed>                 $manifest Native import manifest.
+	 * @param string                              $package_id Import package ID.
+	 * @param string                              $conflict_behavior Conflict behavior.
+	 * @param array<string,array<string,string>>  $slug_map Source-to-target slug map.
+	 * @param array<string,array<int,int>>        $existing_term_map Existing package-owned term IDs.
+	 * @return true|WP_Error
+	 */
+	protected function prepare_elementor_native_taxonomy_files( string $package_file, array $manifest, string $package_id, string $conflict_behavior, array &$slug_map, array &$existing_term_map = [] ) {
+		if ( empty( $manifest['taxonomies'] ) || ! is_array( $manifest['taxonomies'] ) ) {
+			return true;
+		}
+
+		if ( ! class_exists( ZipArchive::class ) ) {
+			return new WP_Error( 'directorist_elementor_zip_missing', __( 'The PHP ZipArchive extension is required to import Directorist Elementor website packages.', 'directorist-elementor' ) );
+		}
+
+		$taxonomy_names = [];
+
+		foreach ( $manifest['taxonomies'] as $taxonomies ) {
+			if ( ! is_array( $taxonomies ) ) {
+				continue;
+			}
+
+			foreach ( $taxonomies as $taxonomy ) {
+				$taxonomy = sanitize_key( (string) $taxonomy );
+
+				if ( '' !== $taxonomy ) {
+					$taxonomy_names[ $taxonomy ] = $taxonomy;
+				}
+			}
+		}
+
+		if ( empty( $taxonomy_names ) ) {
+			return true;
+		}
+
+		$zip = new ZipArchive();
+
+		if ( true !== $zip->open( $package_file ) ) {
+			return new WP_Error( 'directorist_elementor_zip_open_failed', __( 'Could not open the Directorist Elementor website package.', 'directorist-elementor' ) );
+		}
+
+		$reserved = [];
+
+		foreach ( $taxonomy_names as $manifest_taxonomy ) {
+			$relative_path = 'taxonomies/' . $manifest_taxonomy . '.json';
+			$json          = $zip->getFromName( $relative_path );
+
+			if ( ! is_string( $json ) ) {
+				$zip->close();
+
+				return new WP_Error( 'directorist_elementor_taxonomy_file_missing', sprintf( __( 'The taxonomy package file %s is missing.', 'directorist-elementor' ), $relative_path ) );
+			}
+
+			$terms = json_decode( $json, true );
+
+			if ( ! is_array( $terms ) ) {
+				$zip->close();
+
+				return new WP_Error( 'directorist_elementor_taxonomy_file_invalid', sprintf( __( 'The taxonomy package file %s is not valid JSON.', 'directorist-elementor' ), $relative_path ) );
+			}
+
+			foreach ( $terms as &$term ) {
+				if ( ! is_array( $term ) ) {
+					continue;
+				}
+
+				$taxonomy   = sanitize_key( (string) ( $term['taxonomy'] ?? $manifest_taxonomy ) );
+				$source_slug = sanitize_title( (string) ( $term['slug'] ?? '' ) );
+				$source_id   = absint( $term['term_id'] ?? 0 );
+
+				if ( '' === $taxonomy || '' === $source_slug || ! taxonomy_exists( $taxonomy ) ) {
+					continue;
+				}
+
+				$existing_id = $this->find_existing_imported_term_id( $taxonomy, $package_id, $source_id );
+
+				if ( isset( $slug_map[ $taxonomy ][ $source_slug ] ) ) {
+					$target_slug = $slug_map[ $taxonomy ][ $source_slug ];
+				} elseif ( $existing_id > 0 && 'duplicate' !== $conflict_behavior ) {
+					$existing    = get_term( $existing_id, $taxonomy );
+					$target_slug = $existing instanceof \WP_Term ? sanitize_title( $existing->slug ) : $source_slug;
+				} elseif ( $this->should_share_import_term_by_slug( $taxonomy ) ) {
+					$target_slug = $source_slug;
+				} else {
+					$target_slug = $this->get_unique_import_term_slug( $source_slug, $taxonomy, (array) ( $reserved[ $taxonomy ] ?? [] ) );
+				}
+
+				$slug_map[ $taxonomy ][ $source_slug ] = $target_slug;
+				$reserved[ $taxonomy ][]               = $target_slug;
+				$term['slug']                           = $target_slug;
+
+				if ( $existing_id > 0 && 'duplicate' !== $conflict_behavior && $source_id > 0 ) {
+					$existing_term_map[ $taxonomy ][ $source_id ] = $existing_id;
+				}
+			}
+			unset( $term );
+
+			$encoded = wp_json_encode( $terms );
+
+			if ( ! is_string( $encoded ) || false === $zip->addFromString( $relative_path, $encoded ) ) {
+				$zip->close();
+
+				return new WP_Error( 'directorist_elementor_taxonomy_file_write_failed', sprintf( __( 'The taxonomy package file %s could not be prepared for import.', 'directorist-elementor' ), $relative_path ) );
+			}
+		}
+
+		$zip->close();
+
+		return true;
+	}
+
+	/**
+	 * Isolate native WXR terms from unrelated destination terms with the same slug.
+	 *
+	 * @param array<int,mixed>               $terms Native importer terms.
+	 * @param string                         $package_id Import package ID.
+	 * @param string                         $conflict_behavior Conflict behavior.
+	 * @param array<string,array<string,string>> $slug_map Source slug to target slug map.
+	 * @param array<string,array<int,int>>   $existing_term_map Existing package-owned term IDs.
+	 * @return array<int,mixed>
+	 */
+	protected function prepare_native_import_terms( array $terms, string $package_id, string $conflict_behavior, array &$slug_map, array &$existing_term_map = [] ): array {
+		$reserved = [];
+
+		foreach ( $terms as $term ) {
+			if ( ! is_array( $term ) ) {
+				continue;
+			}
+
+			$taxonomy   = sanitize_key( (string) ( $term['term_taxonomy'] ?? '' ) );
+			$source_slug = sanitize_title( (string) ( $term['slug'] ?? '' ) );
+			$source_id   = absint( $term['term_id'] ?? 0 );
+
+			if ( '' === $taxonomy || '' === $source_slug || ! taxonomy_exists( $taxonomy ) ) {
+				continue;
+			}
+
+			$shared      = $this->should_share_import_term_by_slug( $taxonomy );
+			$existing_id = $this->find_existing_imported_term_id( $taxonomy, $package_id, $source_id );
+
+			if ( isset( $slug_map[ $taxonomy ][ $source_slug ] ) ) {
+				$target_slug = $slug_map[ $taxonomy ][ $source_slug ];
+				$current_term = get_term_by( 'slug', $target_slug, $taxonomy );
+
+				if ( $source_id > 0 && $current_term instanceof \WP_Term ) {
+					$existing_term_map[ $taxonomy ][ $source_id ] = absint( $current_term->term_id );
+				}
+			} elseif ( $existing_id > 0 && 'duplicate' !== $conflict_behavior ) {
+				$existing = get_term( $existing_id, $taxonomy );
+				$target_slug = $existing instanceof \WP_Term ? sanitize_title( $existing->slug ) : $source_slug;
+				$existing_term_map[ $taxonomy ][ $source_id ] = $existing_id;
+			} elseif ( $shared ) {
+				$target_slug = $source_slug;
+			} else {
+				$target_slug = $this->get_unique_import_term_slug( $source_slug, $taxonomy, (array) ( $reserved[ $taxonomy ] ?? [] ) );
+			}
+
+			$slug_map[ $taxonomy ][ $source_slug ] = $target_slug;
+			$reserved[ $taxonomy ][] = $target_slug;
+		}
+
+		foreach ( $terms as &$term ) {
+			if ( ! is_array( $term ) ) {
+				continue;
+			}
+
+			$taxonomy    = sanitize_key( (string) ( $term['term_taxonomy'] ?? '' ) );
+			$source_slug = sanitize_title( (string) ( $term['slug'] ?? '' ) );
+			$parent_slug = sanitize_title( (string) ( $term['term_parent'] ?? '' ) );
+
+			if ( isset( $slug_map[ $taxonomy ][ $source_slug ] ) ) {
+				$term['slug'] = $slug_map[ $taxonomy ][ $source_slug ];
+			}
+
+			if ( '' !== $parent_slug && isset( $slug_map[ $taxonomy ][ $parent_slug ] ) ) {
+				$term['term_parent'] = $slug_map[ $taxonomy ][ $parent_slug ];
+			}
+		}
+		unset( $term );
+
+		return $terms;
+	}
+
+	/**
+	 * Keep post-term assignments aligned with slugs rewritten before WXR term import.
+	 *
+	 * @param array<int,mixed>                    $terms Post term records.
+	 * @param array<string,array<string,string>>  $slug_map Source slug to target slug map.
+	 * @return array<int,mixed>
+	 */
+	protected function prepare_native_import_post_terms( array $terms, array $slug_map ): array {
+		foreach ( $terms as &$term ) {
+			if ( ! is_array( $term ) ) {
+				continue;
+			}
+
+			$taxonomy = sanitize_key( (string) ( $term['domain'] ?? '' ) );
+			$taxonomy = 'tag' === $taxonomy ? 'post_tag' : $taxonomy;
+			$slug     = sanitize_title( (string) ( $term['slug'] ?? '' ) );
+
+			if ( isset( $slug_map[ $taxonomy ][ $slug ] ) ) {
+				$term['slug'] = $slug_map[ $taxonomy ][ $slug ];
+			}
+		}
+		unset( $term );
+
+		return $terms;
+	}
+
+	/**
+	 * Find a term previously imported from the same package object.
+	 *
+	 * @param string $taxonomy Taxonomy.
+	 * @param string $package_id Package ID.
+	 * @param int    $source_id Source term ID.
+	 * @return int
+	 */
+	protected function find_existing_imported_term_id( string $taxonomy, string $package_id, int $source_id ): int {
+		if ( '' === $package_id || $source_id <= 0 ) {
+			return 0;
+		}
+
+		$matches = get_terms(
+			[
+				'taxonomy'   => $taxonomy,
+				'hide_empty' => false,
+				'number'     => 1,
+				'fields'     => 'ids',
+				'meta_query' => [
+					'relation' => 'AND',
+					[
+						'key'   => '_directorist_import_package_id',
+						'value' => $package_id,
+					],
+					[
+						'key'   => '_directorist_import_source_id',
+						'value' => (string) $source_id,
+					],
+				],
+			]
+		);
+
+		return ! is_wp_error( $matches ) && ! empty( $matches[0] ) ? absint( $matches[0] ) : 0;
+	}
+
+	/**
+	 * Allocate a WordPress-style unique term slug, including same-batch reservations.
+	 *
+	 * @param string            $slug Desired slug.
+	 * @param string            $taxonomy Taxonomy.
+	 * @param array<int,string> $reserved Slugs reserved by the current import batch.
+	 * @return string
+	 */
+	protected function get_unique_import_term_slug( string $slug, string $taxonomy, array $reserved = [] ): string {
+		$base = sanitize_title( $slug );
+
+		if ( ! term_exists( $base, $taxonomy ) && ! in_array( $base, $reserved, true ) ) {
+			return $base;
+		}
+
+		$suffix = 2;
+
+		do {
+			$candidate = $base . '-' . $suffix;
+			$suffix++;
+		} while ( term_exists( $candidate, $taxonomy ) || in_array( $candidate, $reserved, true ) );
+
+		return $candidate;
+	}
+
+	/**
+	 * Whether a taxonomy is a shared builder or WordPress semantic namespace.
+	 *
+	 * @param string $taxonomy Taxonomy.
+	 * @return bool
+	 */
+	protected function should_share_import_term_by_slug( string $taxonomy ): bool {
+		return in_array( $taxonomy, [ 'elementor_library_type', 'wp_template_part_area', 'wp_theme' ], true );
+	}
+
+	/**
 	 * Normalize conflict behavior values.
 	 *
 	 * @param string $behavior Requested behavior.
@@ -2901,6 +3229,35 @@ class TemplateImportService {
 	}
 
 	/**
+	 * Merge native term mappings with package-owned terms selected before import.
+	 *
+	 * The existing map takes precedence because Elementor deliberately creates a
+	 * duplicate nav-menu term when it sees an existing slug during kit import.
+	 *
+	 * @param array<string,array<int,int>> $native_map Native importer mappings.
+	 * @param array<string,array<int,int>> $existing_map Existing package-owned mappings.
+	 * @return array<string,array<int,int>>
+	 */
+	protected function merge_elementor_term_id_maps( array $native_map, array $existing_map ): array {
+		foreach ( $existing_map as $taxonomy => $terms ) {
+			if ( ! is_array( $terms ) ) {
+				continue;
+			}
+
+			foreach ( $terms as $source_id => $target_id ) {
+				$source_id = absint( $source_id );
+				$target_id = absint( $target_id );
+
+				if ( $source_id > 0 && $target_id > 0 ) {
+					$native_map[ sanitize_key( (string) $taxonomy ) ][ $source_id ] = $target_id;
+				}
+			}
+		}
+
+		return $native_map;
+	}
+
+	/**
 	 * Persist taxonomy mappings in the import session for validation and repair.
 	 *
 	 * @param ImportSession                    $session Import session.
@@ -2920,6 +3277,40 @@ class TemplateImportService {
 				if ( $source_id > 0 && $target_id > 0 ) {
 					$session->map_id( 'term_source_id:' . sanitize_key( (string) $taxonomy ), (string) $source_id, $target_id );
 				}
+			}
+		}
+	}
+
+	/**
+	 * Persist source ownership after component import has classified new terms.
+	 *
+	 * @param ImportSession                    $session Import session.
+	 * @param array<string,array<int,int>>     $term_id_map Term ID map by taxonomy.
+	 * @param string                           $conflict_behavior Conflict behavior.
+	 * @return void
+	 */
+	protected function record_elementor_kit_term_ownership( ImportSession $session, array $term_id_map, string $conflict_behavior ): void {
+		if ( 'duplicate' === $conflict_behavior ) {
+			return;
+		}
+
+		foreach ( $term_id_map as $taxonomy => $terms ) {
+			$taxonomy = sanitize_key( (string) $taxonomy );
+
+			if ( $this->should_share_import_term_by_slug( $taxonomy ) || ! is_array( $terms ) ) {
+				continue;
+			}
+
+			foreach ( $terms as $source_id => $target_id ) {
+				$source_id = absint( $source_id );
+				$target_id = absint( $target_id );
+
+				if ( $source_id <= 0 || $target_id <= 0 || ! get_term( $target_id, $taxonomy ) ) {
+					continue;
+				}
+
+				update_term_meta( $target_id, '_directorist_import_package_id', $session->get_package_id() );
+				update_term_meta( $target_id, '_directorist_import_source_id', (string) $source_id );
 			}
 		}
 	}
@@ -3044,7 +3435,7 @@ class TemplateImportService {
 				continue;
 			}
 
-			$target_menu_id = $this->resolve_imported_nav_menu_term_id( $item, $terms_by_slug, $term_id_map );
+			$target_menu_id = $this->resolve_imported_nav_menu_term_id( $session, $item, $terms_by_slug, $term_id_map );
 			$post_id        = $this->resolve_imported_nav_menu_item_post_id( $session, $manifest, $item, $elementor_session_id );
 
 			if ( $target_menu_id <= 0 || $post_id <= 0 ) {
@@ -3068,7 +3459,7 @@ class TemplateImportService {
 				continue;
 			}
 
-			$target_menu_id = $this->resolve_imported_nav_menu_term_id( $item, $terms_by_slug, $term_id_map );
+			$target_menu_id = $this->resolve_imported_nav_menu_term_id( $session, $item, $terms_by_slug, $term_id_map );
 			$meta           = isset( $item['meta'] ) && is_array( $item['meta'] ) ? $item['meta'] : [];
 			$parent_source  = absint( $meta['_menu_item_menu_item_parent'] ?? 0 );
 			$parent_target  = $parent_source > 0 ? absint( $source_to_target[ $parent_source ] ?? 0 ) : 0;
@@ -3110,7 +3501,7 @@ class TemplateImportService {
 			$session->map_id( 'post_uid', $source_uid, $post_id );
 
 			if ( isset( $meta['_menu_item_url'] ) ) {
-				update_post_meta( $post_id, '_menu_item_url', esc_url_raw( $this->replace_source_site_url( (string) $meta['_menu_item_url'], $source_site_url ) ) );
+				update_post_meta( $post_id, '_menu_item_url', esc_url_raw( $this->replace_imported_source_url( (string) $meta['_menu_item_url'], $session, $source_site_url ) ) );
 			}
 
 			if ( $target_menu_id > 0 ) {
@@ -3127,6 +3518,7 @@ class TemplateImportService {
 	/**
 	 * Preserve source and temporary menu aliases before duplicate cleanup.
 	 *
+	 * @param ImportSession                         $session Import session.
 	 * @param ImportSession                         $session Import session.
 	 * @param array<string,mixed>                   $item Source menu item.
 	 * @param array<string,array<string,mixed>>     $terms_by_slug Source terms by slug.
@@ -3315,21 +3707,26 @@ class TemplateImportService {
 	 * @param array<string,array<int,int>> $term_id_map Term ID map by taxonomy.
 	 * @return int
 	 */
-	protected function resolve_imported_nav_menu_term_id( array $item, array $terms_by_slug, array $term_id_map ): int {
+	protected function resolve_imported_nav_menu_term_id( ImportSession $session, array $item, array $terms_by_slug, array $term_id_map ): int {
 		$menu_slugs = isset( $item['menu_slugs'] ) && is_array( $item['menu_slugs'] ) ? $item['menu_slugs'] : [];
 		$nav_map    = isset( $term_id_map['nav_menu'] ) && is_array( $term_id_map['nav_menu'] ) ? $term_id_map['nav_menu'] : [];
 
 		foreach ( $menu_slugs as $menu_slug ) {
 			$menu_slug      = sanitize_title( (string) $menu_slug );
 			$source_term_id = absint( $terms_by_slug[ $menu_slug ]['term_id'] ?? 0 );
-			$term           = get_term_by( 'slug', $menu_slug, 'nav_menu' );
-
-			if ( $term instanceof \WP_Term ) {
-				return absint( $term->term_id );
-			}
 
 			if ( $source_term_id > 0 && ! empty( $nav_map[ $source_term_id ] ) ) {
 				return absint( $nav_map[ $source_term_id ] );
+			}
+
+			$term = get_term_by( 'slug', $menu_slug, 'nav_menu' );
+
+			if ( $term instanceof \WP_Term ) {
+				$owner = (string) get_term_meta( $term->term_id, '_directorist_import_package_id', true );
+
+				if ( $session->get_package_id() === $owner ) {
+					return absint( $term->term_id );
+				}
 			}
 		}
 
@@ -3565,6 +3962,30 @@ class TemplateImportService {
 	}
 
 	/**
+	 * Replace an exact imported permalink before applying the site-level URL fallback.
+	 *
+	 * @param string        $value Source value.
+	 * @param ImportSession $session Import session.
+	 * @param string        $source_site_url Source site URL.
+	 * @return string
+	 */
+	protected function replace_imported_source_url( string $value, ImportSession $session, string $source_site_url ): string {
+		$url_map = $session->get_url_map();
+
+		if ( ! empty( $url_map ) ) {
+			uksort(
+				$url_map,
+				static function ( string $first, string $second ): int {
+					return strlen( $second ) <=> strlen( $first );
+				}
+			);
+			$value = str_replace( array_keys( $url_map ), array_values( $url_map ), $value );
+		}
+
+		return $this->replace_source_site_url( $value, $source_site_url );
+	}
+
+	/**
 	 * Recursively replace source-site URLs in portable component values.
 	 *
 	 * @param mixed  $value Portable value.
@@ -3639,16 +4060,7 @@ class TemplateImportService {
 		$document_meta = isset( $manifest['directorist']['documents'] ) && is_array( $manifest['directorist']['documents'] ) ? $manifest['directorist']['documents'] : [];
 		$templates     = isset( $manifest['templates'] ) && is_array( $manifest['templates'] ) ? $manifest['templates'] : [];
 		$source_url    = (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' );
-		$post_ids      = get_posts(
-			[
-				'post_type'      => [ 'page', 'post', 'elementor_library' ],
-				'post_status'    => 'any',
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-				'meta_key'       => '_directorist_import_package_id',
-				'meta_value'     => $session->get_package_id(),
-			]
-		);
+		$post_ids      = $this->get_imported_package_post_ids( $session );
 
 		foreach ( $post_ids as $post_id ) {
 			$post_id        = absint( $post_id );
@@ -3960,16 +4372,7 @@ class TemplateImportService {
 			return;
 		}
 
-		$elementor_posts = get_posts(
-			[
-				'post_type'      => [ 'page', 'post', 'elementor_library' ],
-				'post_status'    => 'any',
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-				'meta_key'       => '_directorist_import_package_id',
-				'meta_value'     => $session->get_package_id(),
-			]
-		);
+		$elementor_posts = $this->get_imported_package_post_ids( $session );
 
 		foreach ( $elementor_posts as $post_id ) {
 			$post_id = absint( $post_id );
@@ -4000,10 +4403,10 @@ class TemplateImportService {
 	protected function remap_imported_source_site_urls( ImportSession $session, array $manifest ): void {
 		$source_site_url = untrailingslashit( (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ) );
 		$target_site_url = untrailingslashit( home_url( '/' ) );
-		$url_map         = [];
+		$url_map         = $session->get_url_map();
 
 		if ( '' !== $source_site_url && '' !== $target_site_url && $source_site_url !== $target_site_url ) {
-			$url_map = [
+			$url_map += [
 				$source_site_url . '/' => $target_site_url . '/',
 				$source_site_url       => $target_site_url,
 			];
@@ -4011,7 +4414,7 @@ class TemplateImportService {
 
 		$posts = get_posts(
 			[
-				'post_type'      => [ 'page', 'post', 'nav_menu_item', 'elementor_library' ],
+				'post_type'      => $this->get_import_lookup_post_types(),
 				'post_status'    => 'any',
 				'posts_per_page' => -1,
 				'fields'         => 'ids',
@@ -4088,16 +4491,7 @@ class TemplateImportService {
 			return;
 		}
 
-		$elementor_posts = get_posts(
-			[
-				'post_type'      => [ 'page', 'post', 'elementor_library' ],
-				'post_status'    => 'any',
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-				'meta_key'       => '_directorist_import_package_id',
-				'meta_value'     => $session->get_package_id(),
-			]
-		);
+		$elementor_posts = $this->get_imported_package_post_ids( $session );
 
 		foreach ( $elementor_posts as $post_id ) {
 			$post_id = absint( $post_id );
@@ -4624,6 +5018,30 @@ class TemplateImportService {
 	}
 
 	/**
+	 * Query every post imported by the current Directorist package.
+	 *
+	 * Elementor data can live on registered custom post types as well as pages,
+	 * posts, and library documents. Late reference passes must cover all of them.
+	 *
+	 * @param ImportSession $session Import session.
+	 * @return array<int,int>
+	 */
+	protected function get_imported_package_post_ids( ImportSession $session ): array {
+		$posts = get_posts(
+			[
+				'post_type'      => $this->get_import_lookup_post_types(),
+				'post_status'    => 'any',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'meta_key'       => '_directorist_import_package_id',
+				'meta_value'     => $session->get_package_id(),
+			]
+		);
+
+		return array_values( array_map( 'absint', $posts ) );
+	}
+
+	/**
 	 * Get post types that can contain imported package content.
 	 *
 	 * WordPress `any` excludes some internal-but-editable post types such as
@@ -4773,6 +5191,65 @@ class TemplateImportService {
 				'post_name' => $slug,
 			]
 		);
+	}
+
+	/**
+	 * Enforce destination slug uniqueness for draft imports as well as published posts.
+	 *
+	 * @param int $post_id Imported post ID.
+	 * @return void
+	 */
+	protected function ensure_unique_imported_post_slug( int $post_id ): void {
+		$post = get_post( $post_id );
+
+		if ( ! $post instanceof \WP_Post || 'attachment' === $post->post_type || '' === $post->post_name ) {
+			return;
+		}
+
+		$slug = wp_unique_post_slug( $post->post_name, $post_id, 'publish', $post->post_type, (int) $post->post_parent );
+
+		if ( $slug !== $post->post_name ) {
+			wp_update_post(
+				[
+					'ID'        => $post_id,
+					'post_name' => $slug,
+				]
+			);
+		}
+	}
+
+	/**
+	 * Store the exact source permalink mapping after the final slug is known.
+	 *
+	 * @param ImportSession       $session Import session.
+	 * @param array<string,mixed> $manifest Elementor kit manifest.
+	 * @param string              $post_type Post type.
+	 * @param string              $source_id Source post ID.
+	 * @param int                 $post_id Imported post ID.
+	 * @return void
+	 */
+	protected function map_imported_post_url( ImportSession $session, array $manifest, string $post_type, string $source_id, int $post_id ): void {
+		$record = isset( $manifest['content'][ $post_type ][ $source_id ] ) && is_array( $manifest['content'][ $post_type ][ $source_id ] )
+			? $manifest['content'][ $post_type ][ $source_id ]
+			: [];
+		$source_url = esc_url_raw( (string) ( $record['url'] ?? $record['source_url'] ?? '' ) );
+		$target_url = $post_id > 0 ? get_permalink( $post_id ) : '';
+
+		if ( '' !== $source_url && is_string( $target_url ) && '' !== $target_url ) {
+			$session->map_url( $source_url, $target_url );
+			$session->map_url( untrailingslashit( $source_url ), untrailingslashit( $target_url ) );
+
+			$source_site     = $manifest['directorist']['source_site_url'] ?? $manifest['source_site_url'] ?? $manifest['site'] ?? '';
+			$source_site_url = is_string( $source_site ) ? untrailingslashit( $source_site ) : '';
+			$target_site_url = untrailingslashit( home_url( '/' ) );
+
+			if ( '' !== $source_site_url && str_starts_with( $source_url, $source_site_url ) ) {
+				$provisional_url = $target_site_url . substr( $source_url, strlen( $source_site_url ) );
+
+				$session->map_url( $provisional_url, $target_url );
+				$session->map_url( untrailingslashit( $provisional_url ), untrailingslashit( $target_url ) );
+			}
+		}
 	}
 
 	/**
@@ -4973,6 +5450,17 @@ class TemplateImportService {
 					$value['url'] = $attachment_url;
 				}
 			}
+		}
+
+		if ( null !== $session && is_string( $value ) && ! empty( $session->get_url_map() ) ) {
+			$url_map = $session->get_url_map();
+			uksort(
+				$url_map,
+				static function ( string $first, string $second ): int {
+					return strlen( $second ) <=> strlen( $first );
+				}
+			);
+			$value = str_replace( array_keys( $url_map ), array_values( $url_map ), $value );
 		}
 
 		if ( is_string( $value ) && '' !== $source_site_url ) {
