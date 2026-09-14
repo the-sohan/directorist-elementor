@@ -59,6 +59,10 @@ class PackageDownloader {
 			return new WP_Error( 'directorist_elementor_package_checksum_missing', __( 'The package checksum is missing, so the package cannot be verified.', 'directorist-elementor' ) );
 		}
 
+		if ( '' !== $expected_hash ) {
+			$url = add_query_arg( 'checksum', $expected_hash, $url );
+		}
+
 		$expected_size = absint( $package['size'] ?? $item['package_size'] ?? 0 );
 		$max_size      = (int) apply_filters( 'directorist_elementor/template_import/max_package_size', 100 * MB_IN_BYTES, $item );
 

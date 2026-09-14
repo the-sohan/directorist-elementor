@@ -31,7 +31,7 @@ class TemplateImportBootstrap {
 	protected function __construct() {
 		add_action( 'elementor/editor-one/menu/register', [ $this, 'register_editor_one_menu_item' ] );
 		add_action( 'admin_menu', [ $this, 'register_editor_one_menu_item_early' ], 9 );
-		add_action( 'admin_menu', [ $this, 'register_hidden_admin_page' ], 30 );
+		add_action( 'admin_menu', [ $this, 'register_admin_page' ], 30 );
 		add_action( 'admin_init', [ $this, 'maybe_render_standalone_app' ], 0 );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin_assets' ] );
 		add_action( 'rest_api_init', [ TemplateImportRestController::get_instance(), 'register_routes' ] );
@@ -57,15 +57,15 @@ class TemplateImportBootstrap {
 	}
 
 	/**
-	 * Register a valid but hidden admin page for the app-style URL.
+	 * Register the import app under the Directorist menu.
 	 *
 	 * @return void
 	 */
-	public function register_hidden_admin_page(): void {
+	public function register_admin_page(): void {
 		add_submenu_page(
-			null,
+			'edit.php?post_type=at_biz_dir',
 			__( 'Directorist Templates', 'directorist-elementor' ),
-			__( 'Directorist Templates', 'directorist-elementor' ),
+			__( 'Elementor Templates', 'directorist-elementor' ),
 			'manage_options',
 			self::PAGE_SLUG,
 			[ $this, 'render_hidden_admin_page' ]
