@@ -23,6 +23,29 @@ class TemplateImportRestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
+		register_rest_route( self::REST_NAMESPACE, '/template-import/jobs/(?P<id>[a-f0-9-]{36})', [
+			'methods' => 'GET',
+			'callback' => function ( WP_REST_Request $request ) {
+				$job = ImportJob::load( (string) $request->get_param( 'id' ) );
+				if ( is_wp_error( $job ) ) {
+					return $job;
+				}
+				$busy = $job->is_busy();
+				$response = $job->response();
+				if ( isset( $response['job'] ) ) {
+					$response['job']['busy'] = $busy;
+				}
+				return $response;
+			},
+			'permission_callback' => [ $this, 'permissions_check' ],
+		] );
+		register_rest_route( self::REST_NAMESPACE, '/template-import/jobs/(?P<id>[a-f0-9-]{36})/step', [
+			'methods' => 'POST',
+			'callback' => function ( WP_REST_Request $request ) {
+				return TemplateImportService::get_instance()->step_import_job( (string) $request->get_param( 'id' ) );
+			},
+			'permission_callback' => [ $this, 'permissions_check' ],
+		] );
 		register_rest_route(
 			self::REST_NAMESPACE,
 			'/template-import/catalog',
@@ -255,7 +278,7 @@ class TemplateImportRestController {
 			return $requirements;
 		}
 
-		$result = TemplateImportService::get_instance()->import_item(
+		$result = TemplateImportService::get_instance()->begin_import_job(
 			$item,
 			$this->get_import_options_from_request( $request )
 		);
@@ -312,7 +335,7 @@ class TemplateImportRestController {
 		$args                  = $this->get_import_options_from_request( $request );
 		$args['uploaded_file'] = sanitize_file_name( (string) $file['name'] );
 
-		$result = TemplateImportService::get_instance()->import_downloaded_package( (string) $uploaded['file'], $args );
+		$result = TemplateImportService::get_instance()->begin_import_job( [], $args, (string) $uploaded['file'] );
 
 		if ( is_wp_error( $result ) ) {
 			return $result;

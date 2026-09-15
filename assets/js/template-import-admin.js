@@ -674,6 +674,87 @@
 		document.body.classList.toggle( 'directorist-template-import-is-busy', busy );
 	}
 
+	function pendingImport( value ) {
+		try {
+			const key = 'directorist-import:' + endpoint( '' );
+			if ( undefined === value ) {
+				return JSON.parse( window.sessionStorage.getItem( key ) || 'null' );
+			}
+			if ( null === value ) {
+				window.sessionStorage.removeItem( key );
+			} else {
+				window.sessionStorage.setItem( key, JSON.stringify( value ) );
+			}
+		} catch ( error ) {
+			return null;
+		}
+		return value;
+	}
+
+	function completeImport( response, dialog ) {
+		const result = response && response.result ? response.result : {};
+		const errors = Array.isArray( result.errors ) ? result.errors.filter( Boolean ) : [];
+		state.importing = '';
+		state.notice = '';
+		state.error = '';
+		if ( ( response && ( 'partial' === response.status || 'failed' === response.status ) ) || errors.length ) {
+			state.error = [ response && response.message ? response.message : labels.failed || 'Import failed.' ].concat( errors ).join( ' ' );
+		} else if ( ! [ result.imported, result.updated, result.skipped, result.replaced ].some( function ( count ) { return Number( count || 0 ) > 0; } ) ) {
+			state.error = labels.failed || 'Import failed.';
+		} else {
+			state.notice = buildImportResultMessage( response, result );
+		}
+		if ( dialog ) {
+			setUploadDialogBusy( dialog, false );
+		}
+		if ( state.error ) {
+			failProgress( state.error );
+		} else {
+			finishProgress( response );
+		}
+		render();
+		syncPreviewStatus();
+	}
+
+	function resumeImport() {
+		const saved = pendingImport();
+		if ( ! saved || ! saved.id ) {
+			return;
+		}
+		state.importing = '__resume__';
+		startProgress( saved.title || labels.progressProcessing, saved.mode || 'catalog', saved.options || {} );
+		render();
+		request( '/jobs/' + encodeURIComponent( saved.id ) ).then( continueImport ).then( function ( response ) {
+			completeImport( response );
+		} ).catch( function ( error ) {
+			if ( error && [ 'import_job_missing', 'import_job_expired' ].includes( error.code ) ) {
+				pendingImport( null );
+			}
+			state.importing = '';
+			state.error = error && error.message ? error.message : labels.failed;
+			failProgress( state.error );
+			render();
+		} );
+	}
+
+	function continueImport( response ) {
+		if ( ! response || 'running' !== response.status || ! response.job || ! response.job.id ) {
+			pendingImport( null );
+			return response;
+		}
+		pendingImport( { id: response.job.id, title: state.progress && state.progress.title, mode: state.progress && state.progress.mode, options: state.progress && state.progress.options } );
+		if ( state.progress ) {
+			state.progress.message = response.message || labels.progressProcessing || 'Processing the website package';
+			render();
+		}
+		if ( response.job.busy ) {
+			return new Promise( function ( resolve ) { window.setTimeout( resolve, 500 ); } ).then( function () {
+				return request( '/jobs/' + encodeURIComponent( response.job.id ) );
+			} ).then( continueImport );
+		}
+		return request( '/jobs/' + encodeURIComponent( response.job.id ) + '/step', { method: 'POST' } ).then( continueImport );
+	}
+
 	function startProgress( title, mode, options ) {
 		state.progress = {
 			active: true,
@@ -1274,30 +1355,9 @@
 					return data;
 				} );
 			} )
+			.then( continueImport )
 			.then( function ( response ) {
-				const result = response && response.result ? response.result : {};
-				const errors = Array.isArray( result.errors ) ? result.errors.filter( Boolean ) : [];
-
-				state.importing = '';
-				state.notice = '';
-				state.error = '';
-
-				if ( ( response && 'partial' === response.status ) || errors.length ) {
-					state.error = [ response && response.message ? response.message : labels.failed || 'Import failed.' ].concat( errors ).join( ' ' );
-				} else if ( ! Number( result.imported || 0 ) && ! Number( result.skipped || 0 ) ) {
-					state.error = labels.failed || 'Import failed.';
-				} else {
-					state.notice = buildImportResultMessage( response, result );
-				}
-
-				setUploadDialogBusy( dialog, false );
-				if ( state.error ) {
-					failProgress( state.error );
-				} else {
-					finishProgress( response );
-				}
-				render();
-				syncPreviewStatus();
+				completeImport( response, dialog );
 			} )
 			.catch( function ( error ) {
 				state.importing = '';
@@ -1327,29 +1387,9 @@
 			method: 'POST',
 			data: Object.assign( { item_id: itemId }, importOptions ),
 		} )
+			.then( continueImport )
 			.then( function ( response ) {
-				const result = response && response.result ? response.result : {};
-				const errors = Array.isArray( result.errors ) ? result.errors.filter( Boolean ) : [];
-
-				state.importing = '';
-				state.notice = '';
-				state.error = '';
-
-				if ( ( response && 'partial' === response.status ) || errors.length ) {
-					state.error = [ response && response.message ? response.message : labels.failed || 'Import failed.' ].concat( errors ).join( ' ' );
-				} else if ( ! Number( result.imported || 0 ) && ! Number( result.skipped || 0 ) ) {
-					state.error = labels.failed || 'Import failed.';
-				} else {
-					state.notice = buildImportResultMessage( response, result );
-				}
-
-				if ( state.error ) {
-					failProgress( state.error );
-				} else {
-					finishProgress( response );
-				}
-				render();
-				syncPreviewStatus();
+				completeImport( response );
 			} )
 			.catch( function ( error ) {
 				state.importing = '';
@@ -1572,4 +1612,5 @@
 	} );
 
 	loadCatalog( true );
+	resumeImport();
 } )( window, document );

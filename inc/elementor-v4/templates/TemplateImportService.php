@@ -37,6 +37,59 @@ class TemplateImportService {
 	 * @var array<int,bool>
 	 */
 	protected array $active_normalized_elementor_post_ids = [];
+	protected ?ImportJob $import_job = null;
+
+	protected function __construct() {
+		ImportJob::register_hooks();
+	}
+
+	public function begin_import_job( array $item, array $args, string $file = '' ): array {
+		return ImportJob::create( [ 'item' => $item, 'options' => $args, 'file' => $file ] )->response();
+	}
+
+	public function step_import_job( string $id ) {
+		$job = ImportJob::load( $id );
+		if ( is_wp_error( $job ) ) {
+			return $job;
+		}
+		$this->prepare_import_execution();
+		$this->import_job = $job;
+		try {
+			return $job->execute( function () use ( $job ) {
+				$payload = $job->payload();
+				return '' !== $payload['file']
+					? $this->import_downloaded_package( $payload['file'], $payload['options'] )
+					: $this->import_item( $payload['item'], $payload['options'] );
+			} );
+		} finally {
+			$this->import_job = null;
+		}
+	}
+
+	protected function import_phase( string $name, callable $callback, ?ImportSession $session = null, bool $isolated = false ) {
+		if ( ! $this->import_job ) {
+			return $callback();
+		}
+		$cached = $this->import_job->has_phase( $name );
+		$phase = $this->import_job->phase( $name, function () use ( $callback, $session ) {
+			$before = $session ? $session->to_array() : [];
+			$result = $callback();
+			return is_wp_error( $result ) ? $result : [
+				'value' => $result,
+				'session' => $session ? $session->delta_since( $before ) : null,
+				'plans' => $this->active_pricing_plan_id_map,
+				'actions' => $this->active_import_actions,
+				'normalized' => $this->active_normalized_elementor_post_ids,
+			];
+		}, $isolated );
+		if ( $cached && $session && is_array( $phase['session'] ) ) {
+			$session->apply_delta( $phase['session'] );
+		}
+		$this->active_pricing_plan_id_map = $phase['plans'];
+		$this->active_import_actions = $phase['actions'];
+		$this->active_normalized_elementor_post_ids = $phase['normalized'];
+		return $phase['value'];
+	}
 
 	/**
 	 * Import a selected catalog item.
@@ -46,7 +99,8 @@ class TemplateImportService {
 	 * @return array<string,mixed>|WP_Error
 	 */
 	public function import_item( array $item, array $args = [] ) {
-		$downloaded_file = PackageDownloader::get_instance()->download( $item );
+		$this->prepare_import_execution();
+		$downloaded_file = $this->import_phase( 'download', fn() => PackageDownloader::get_instance()->download( $item ) );
 
 		if ( is_wp_error( $downloaded_file ) ) {
 			return $downloaded_file;
@@ -65,6 +119,7 @@ class TemplateImportService {
 	 * @return array<string,mixed>|WP_Error
 	 */
 	public function import_downloaded_package( string $package_file, array $args = [] ) {
+		$this->prepare_import_execution();
 		$package_dir = '';
 
 		try {
@@ -74,10 +129,15 @@ class TemplateImportService {
 				return $verification;
 			}
 
-			$zip_manifest = $this->read_zip_manifest( $package_file );
+			$zip_manifest = $this->import_phase( 'manifest', fn() => $this->read_zip_manifest( $package_file ) );
 
 			if ( is_wp_error( $zip_manifest ) ) {
 				return $zip_manifest;
+			}
+
+			$compatibility = PackageVerifier::get_instance()->verify_elementor_compatibility( $zip_manifest );
+			if ( is_wp_error( $compatibility ) ) {
+				return $compatibility;
 			}
 
 			if ( $this->is_elementor_kit_manifest( $zip_manifest, $args ) ) {
@@ -147,11 +207,97 @@ class TemplateImportService {
 				'report'  => $this->build_import_report( $session, $result, $args ),
 			];
 		} finally {
-			$this->cleanup_file( $package_file );
+			if ( ! $this->import_job || ! $this->import_job->did_yield() ) {
+				$this->cleanup_file( $package_file );
 
-			if ( '' !== $package_dir ) {
-				$this->cleanup_directory( $package_dir );
+				if ( '' !== $package_dir ) {
+					$this->cleanup_directory( $package_dir );
+				}
 			}
+		}
+	}
+
+	protected function finalize_native_import_post( array $imported_post, ImportSession $session, array $manifest, string $package_file, array $media_id_map, array $term_id_map, array $post_date_map, array $template_meta, array $document_meta, bool $activate_templates, string $conflict_behavior ): array {
+		$stats = [ 'processed' => 0, 'skipped' => 0, 'replaced' => 0 ];
+		$post_id   = absint( $imported_post['post_id'] ?? 0 );
+		$post_type = sanitize_key( (string) ( $imported_post['post_type'] ?? get_post_type( $post_id ) ) );
+		$source_id = sanitize_text_field( (string) ( $imported_post['source_id'] ?? '' ) );
+
+		if ( $post_id <= 0 || '' === $post_type || ! get_post( $post_id ) ) {
+			return $stats;
+		}
+
+		$meta           = $this->resolve_directorist_document_meta( $document_meta, $template_meta, $post_type, $source_id );
+		$source_uid     = sanitize_text_field( (string) ( $meta['source_uid'] ?? $session->get_package_id() . ':' . $post_type . ':' . $source_id ) );
+		$native_post_id = $post_id;
+		$this->restore_imported_post_date( $post_id, $post_type, $source_id, $post_date_map );
+		$this->remap_imported_post_media_meta( $post_id, $media_id_map );
+		$conflict       = $this->resolve_imported_post_conflict( $post_id, $source_uid, $post_type, $source_id, $conflict_behavior );
+		$post_id        = absint( $conflict['post_id'] ?? $post_id );
+		$action         = sanitize_key( (string) ( $conflict['action'] ?? 'created' ) );
+		$this->active_import_actions[ $post_type ][ $source_id ] = $action;
+
+		if ( $post_id <= 0 ) {
+			return $stats;
+		}
+
+		if ( 'skipped' !== $action ) {
+			$this->restore_imported_post_slug( $post_id, $post_type, $source_id, $manifest );
+			$this->ensure_unique_imported_post_slug( $post_id );
+		}
+
+		if ( 'skipped' === $action ) {
+			$stats['skipped'] = 1;
+		} elseif ( 'updated' === $action ) {
+			$session->record_updated( $post_type, $post_id );
+		} else {
+			$session->record_created( $post_type, $post_id );
+
+			if ( 'replaced' === $action ) {
+				$stats['replaced'] = 1;
+			}
+		}
+
+		if ( '' !== $source_id ) {
+			$this->map_imported_post_id( $session, $post_type, $source_id, $post_id );
+		}
+		$this->map_imported_post_url( $session, $manifest, $post_type, $source_id, $post_id );
+
+		$this->map_native_imported_post_id( $session, $post_type, $native_post_id, $post_id );
+		$session->map_id( 'post_uid', $source_uid, $post_id );
+
+		update_post_meta( $post_id, '_directorist_import_source_uid', $source_uid );
+		update_post_meta( $post_id, '_directorist_import_package_id', $session->get_package_id() );
+		update_post_meta( $post_id, '_directorist_import_package_version', $session->get_package_version() );
+		update_post_meta( $post_id, '_directorist_import_last_imported_at', current_time( 'mysql' ) );
+
+		if ( 'at_biz_dir' === $post_type ) {
+			$this->remap_directorist_listing_directory_type( $post_id, $term_id_map );
+		}
+
+		if ( 'elementor_library' === $post_type ) {
+			if ( $activate_templates && ! empty( $meta['conditions'] ) && is_array( $meta['conditions'] ) ) {
+				update_post_meta( $post_id, '_elementor_conditions', $this->remap_elementor_template_conditions( $meta['conditions'], $session, $term_id_map ) );
+			}
+
+			$this->ensure_imported_template_data( $post_id, $source_id, $manifest, $package_file, $term_id_map, $session );
+		} else {
+			$this->ensure_imported_content_data( $post_id, $post_type, $source_id, $manifest, $package_file, $term_id_map, $session );
+		}
+
+		$this->clear_elementor_cache_for_post( $post_id );
+		$session->log( 'info', __( 'Imported Elementor kit item.', 'directorist-elementor' ), [ 'post_id' => $post_id, 'post_type' => $post_type, 'source_id' => $source_id, 'action' => $action ] );
+		$stats['processed'] = 1;
+		return $stats;
+	}
+
+	protected function prepare_import_execution(): void {
+		wp_raise_memory_limit( 'admin' );
+		if ( $this->import_job && function_exists( 'ignore_user_abort' ) ) {
+			ignore_user_abort( true );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			set_time_limit( 0 );
 		}
 	}
 
@@ -179,26 +325,34 @@ class TemplateImportService {
 		$package_id        = sanitize_text_field( (string) ( $directorist['package_id'] ?? $manifest['name'] ?? $catalog_item['id'] ?? '' ) );
 		$package_version   = sanitize_text_field( (string) ( $manifest['package_version'] ?? $catalog_item['version'] ?? '1.0.0' ) );
 		$import_args       = $this->normalize_elementor_kit_import_args( $manifest, $args );
-		$homepage_snapshot = $this->capture_homepage_settings();
+		$homepage_snapshot = $this->import_phase( 'homepage-snapshot', fn() => $this->capture_homepage_settings() );
 		$session            = new ImportSession( $package_id, $package_version );
 		$term_slug_map      = [];
 		$existing_term_map  = [];
 
 		$native_manifest   = $this->prepare_elementor_native_import_manifest( $manifest );
-		$manifest_replaced = $this->replace_zip_manifest( $package_file, $native_manifest );
+		$manifest_replaced = $this->import_phase( 'native-manifest', fn() => $this->replace_zip_manifest( $package_file, $native_manifest ) );
 
 		if ( is_wp_error( $manifest_replaced ) ) {
 			return $manifest_replaced;
 		}
 
-		$native_taxonomies_prepared = $this->prepare_elementor_native_taxonomy_files(
-			$package_file,
-			$native_manifest,
-			$session->get_package_id(),
-			$this->normalize_conflict_behavior( (string) ( $import_args['conflict_behavior'] ?? 'update' ) ),
-			$term_slug_map,
-			$existing_term_map
-		);
+		$taxonomy_phase = $this->import_phase( 'native-taxonomy-files', function () use ( $package_file, $native_manifest, $session, $import_args, &$term_slug_map, &$existing_term_map ) {
+			$result = $this->prepare_elementor_native_taxonomy_files(
+				$package_file,
+				$native_manifest,
+				$session->get_package_id(),
+				$this->normalize_conflict_behavior( (string) ( $import_args['conflict_behavior'] ?? 'update' ) ),
+				$term_slug_map,
+				$existing_term_map
+			);
+			return is_wp_error( $result ) ? $result : [ 'result' => $result, 'slugs' => $term_slug_map, 'existing' => $existing_term_map ];
+		} );
+		$native_taxonomies_prepared = is_wp_error( $taxonomy_phase ) ? $taxonomy_phase : $taxonomy_phase['result'];
+		if ( ! is_wp_error( $taxonomy_phase ) ) {
+			$term_slug_map = $taxonomy_phase['slugs'];
+			$existing_term_map = $taxonomy_phase['existing'];
+		}
 
 		if ( is_wp_error( $native_taxonomies_prepared ) ) {
 			return $native_taxonomies_prepared;
@@ -238,15 +392,34 @@ class TemplateImportService {
 				$import_settings['plugins'] = $manifest['plugins'];
 			}
 
-			$import = new \Elementor\App\Modules\ImportExport\Processes\Import(
-				$package_file,
-				$import_settings
-			);
-
-			$import->register_default_runners();
-			$elementor_session_id = method_exists( $import, 'get_session_id' ) ? (string) $import->get_session_id() : '';
-			$raw_result            = $import->run();
+			if ( $this->import_job ) {
+				$native = $this->import_phase( 'native-session', function () use ( $package_file, $import_settings ) {
+					$import = new \Elementor\App\Modules\ImportExport\Processes\Import( $package_file, $import_settings );
+					$import->register_default_runners();
+					$import->init_import_session( true );
+					return [ 'id' => $import->get_session_id(), 'runners' => $import->get_runners_name(), 'directory' => $import->get_extracted_directory_path() ];
+				} );
+				$elementor_session_id = $native['id'];
+				$raw_result = [];
+				foreach ( $native['runners'] as $runner ) {
+					$raw_result = $this->import_phase( 'native-' . $runner, function () use ( $elementor_session_id, $runner ) {
+						$import = \Elementor\App\Modules\ImportExport\Processes\Import::from_session( $elementor_session_id );
+						$import->run_runner( $runner );
+						return $import->get_imported_data();
+					}, null, true );
+				}
+			} else {
+				$import = new \Elementor\App\Modules\ImportExport\Processes\Import( $package_file, $import_settings );
+				$import->register_default_runners();
+				$elementor_session_id = $import->get_session_id();
+				$raw_result = $import->run();
+			}
 			$result                = $this->finalize_elementor_kit_import( $session, $manifest, $raw_result, $package_file, $import_args, $elementor_session_id, $existing_term_map );
+			if ( ! empty( $native['directory'] ) ) {
+				$this->cleanup_directory( $native['directory'] );
+			}
+		} catch ( ImportJobYield $yield ) {
+			throw $yield;
 		} catch ( \Throwable $error ) {
 			ImportSessionLogger::get_instance()->store( $session, 'failed', $error->getMessage() );
 
@@ -570,10 +743,10 @@ class TemplateImportService {
 	 * @return array<string,mixed>
 	 */
 	protected function finalize_elementor_kit_import( ImportSession $session, array $manifest, array $raw_result, string $package_file, array $args = [], string $elementor_session_id = '', array $existing_term_map = [] ): array {
-		$imported_posts      = $this->collect_elementor_kit_imported_posts( $raw_result, $elementor_session_id );
+		$imported_posts      = $this->import_phase( 'native-post-map', fn() => $this->collect_elementor_kit_imported_posts( $raw_result, $elementor_session_id ), $session );
 		$package_media_urls  = $this->read_elementor_kit_attachment_urls( $package_file );
 		$media_id_map        = $this->collect_elementor_kit_media_id_map( $raw_result );
-		$media_reconcile     = $this->record_elementor_kit_media( $session, $media_id_map );
+		$media_reconcile     = $this->import_phase( 'native-media', fn() => $this->record_elementor_kit_media( $session, $media_id_map ), $session );
 		$media_id_map        = $media_reconcile['media_id_map'];
 		$duplicate_media_ids = $media_reconcile['duplicate_ids'];
 		$this->record_elementor_kit_media_source_urls( $media_id_map, $package_media_urls );
@@ -599,92 +772,34 @@ class TemplateImportService {
 		$skipped            = 0;
 		$replaced           = 0;
 
-		$this->record_elementor_kit_term_id_map( $session, $term_id_map );
-		$component_import = ! empty( $args['include_content'] )
-			? $this->import_directorist_components( $session, $manifest, $package_file, $term_id_map, $conflict_behavior )
-			: $this->get_empty_component_import_result();
-		$this->record_elementor_kit_term_ownership( $session, $term_id_map, $conflict_behavior );
+		$component_import = $this->import_phase( 'components', function () use ( $session, $term_id_map, $args, $manifest, $package_file, $conflict_behavior ) {
+			$this->record_elementor_kit_term_id_map( $session, $term_id_map );
+			$result = ! empty( $args['include_content'] )
+				? $this->import_directorist_components( $session, $manifest, $package_file, $term_id_map, $conflict_behavior )
+				: $this->get_empty_component_import_result();
+			$this->record_elementor_kit_term_ownership( $session, $term_id_map, $conflict_behavior );
+			return $result;
+		}, $session );
 		$failed           = array_merge( $failed, $component_import['errors'] );
 		$warnings         = array_merge( $warnings, $component_import['warnings'] );
 		$this->active_pricing_plan_id_map = $component_import['pricing_plan_id_map'];
 
 		foreach ( $imported_posts as $imported_post ) {
-			$post_id   = absint( $imported_post['post_id'] ?? 0 );
-			$post_type = sanitize_key( (string) ( $imported_post['post_type'] ?? get_post_type( $post_id ) ) );
-			$source_id = sanitize_text_field( (string) ( $imported_post['source_id'] ?? '' ) );
-
-			if ( $post_id <= 0 || '' === $post_type || ! get_post( $post_id ) ) {
-				continue;
-			}
-
-			$meta           = $this->resolve_directorist_document_meta( $document_meta, $template_meta, $post_type, $source_id );
-			$source_uid     = sanitize_text_field( (string) ( $meta['source_uid'] ?? $session->get_package_id() . ':' . $post_type . ':' . $source_id ) );
-			$native_post_id = $post_id;
-			$this->restore_imported_post_date( $post_id, $post_type, $source_id, $post_date_map );
-			$this->remap_imported_post_media_meta( $post_id, $media_id_map );
-			$conflict       = $this->resolve_imported_post_conflict( $post_id, $source_uid, $post_type, $source_id, $conflict_behavior );
-			$post_id        = absint( $conflict['post_id'] ?? $post_id );
-			$action         = sanitize_key( (string) ( $conflict['action'] ?? 'created' ) );
-			$this->active_import_actions[ $post_type ][ $source_id ] = $action;
-
-			if ( $post_id <= 0 ) {
-				continue;
-			}
-
-			if ( 'skipped' !== $action ) {
-				$this->restore_imported_post_slug( $post_id, $post_type, $source_id, $manifest );
-				$this->ensure_unique_imported_post_slug( $post_id );
-			}
-
-			if ( 'skipped' === $action ) {
-				$skipped++;
-			} elseif ( 'updated' === $action ) {
-				$session->record_updated( $post_type, $post_id );
-			} else {
-				$session->record_created( $post_type, $post_id );
-
-				if ( 'replaced' === $action ) {
-					$replaced++;
-				}
-			}
-
-			if ( '' !== $source_id ) {
-				$this->map_imported_post_id( $session, $post_type, $source_id, $post_id );
-			}
-			$this->map_imported_post_url( $session, $manifest, $post_type, $source_id, $post_id );
-
-			$this->map_native_imported_post_id( $session, $post_type, $native_post_id, $post_id );
-			$session->map_id( 'post_uid', $source_uid, $post_id );
-
-			update_post_meta( $post_id, '_directorist_import_source_uid', $source_uid );
-			update_post_meta( $post_id, '_directorist_import_package_id', $session->get_package_id() );
-			update_post_meta( $post_id, '_directorist_import_package_version', $session->get_package_version() );
-			update_post_meta( $post_id, '_directorist_import_last_imported_at', current_time( 'mysql' ) );
-
-			if ( 'at_biz_dir' === $post_type ) {
-				$this->remap_directorist_listing_directory_type( $post_id, $term_id_map );
-			}
-
-			if ( 'elementor_library' === $post_type ) {
-				if ( $activate_templates && ! empty( $meta['conditions'] ) && is_array( $meta['conditions'] ) ) {
-					update_post_meta( $post_id, '_elementor_conditions', $this->remap_elementor_template_conditions( $meta['conditions'], $session, $term_id_map ) );
-				}
-
-				$this->ensure_imported_template_data( $post_id, $source_id, $manifest, $package_file, $term_id_map, $session );
-			} else {
-				$this->ensure_imported_content_data( $post_id, $post_type, $source_id, $manifest, $package_file, $term_id_map, $session );
-			}
-
-			$this->clear_elementor_cache_for_post( $post_id );
-			$session->log( 'info', __( 'Imported Elementor kit item.', 'directorist-elementor' ), [ 'post_id' => $post_id, 'post_type' => $post_type, 'source_id' => $source_id, 'action' => $action ] );
-			$processed++;
+			$stats = $this->import_phase(
+				'kit-post-' . absint( $imported_post['post_id'] ?? 0 ),
+				fn() => $this->finalize_native_import_post( $imported_post, $session, $manifest, $package_file, $media_id_map, $term_id_map, $post_date_map, $template_meta, $document_meta, $activate_templates, $conflict_behavior ),
+				$session
+			);
+			$processed += $stats['processed'];
+			$skipped += $stats['skipped'];
+			$replaced += $stats['replaced'];
 		}
 
-		$formgent_restore = $this->restore_imported_formgent_forms( $session, $package_file );
+		$formgent_restore = $this->import_phase( 'forms', fn() => $this->restore_imported_formgent_forms( $session, $package_file ), $session );
 		$failed           = array_merge( $failed, $formgent_restore['errors'] );
 
 		if ( ! empty( $args['include_content'] ) && ! empty( $component_import['payload'] ) ) {
-			$content_components = $this->import_directorist_content_components(
+			$content_components = $this->import_phase( 'directory-data', fn() => $this->import_directorist_content_components(
 				$session,
 				(array) $component_import['payload'],
 				$term_id_map,
@@ -692,7 +807,7 @@ class TemplateImportService {
 				$conflict_behavior,
 				(string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ),
 				! empty( $args['apply_site_settings'] )
-			);
+			), $session );
 			$media_id_map = $content_components['media_id_map'];
 			$component_import['results'] = array_merge( $component_import['results'], $content_components['results'] );
 			$component_import['errors'] = array_merge( $component_import['errors'], $content_components['errors'] );
@@ -702,21 +817,21 @@ class TemplateImportService {
 		}
 
 		if ( ! empty( $args['include_templates'] ) ) {
-			$fallback_templates = $this->import_missing_elementor_kit_templates( $session, $manifest, $package_file, $term_id_map, $activate_templates, $conflict_behavior );
+			$fallback_templates = $this->import_phase( 'missing-templates', fn() => $this->import_missing_elementor_kit_templates( $session, $manifest, $package_file, $term_id_map, $activate_templates, $conflict_behavior ), $session );
 			$processed         += absint( $fallback_templates['imported'] ?? 0 );
 			$skipped           += absint( $fallback_templates['skipped'] ?? 0 );
 			$replaced          += absint( $fallback_templates['replaced'] ?? 0 );
 			$failed             = array_merge( $failed, (array) ( $fallback_templates['errors'] ?? [] ) );
 		}
 
-		$kit_shell = $this->finalize_elementor_kit_shell( $session, $manifest, $conflict_behavior );
-		$site_settings = $this->finalize_elementor_kit_site_settings(
+		$kit_shell = $this->import_phase( 'kit-shell', fn() => $this->finalize_elementor_kit_shell( $session, $manifest, $conflict_behavior ), $session );
+		$site_settings = $this->import_phase( 'site-settings', fn() => $this->finalize_elementor_kit_site_settings(
 			$session,
 			$manifest,
 			$package_file,
 			$kit_shell,
 			! empty( $args['apply_site_settings'] )
-		);
+		), $session );
 
 		if ( ! empty( $site_settings['error'] ) ) {
 			$failed[] = (string) $site_settings['error'];
@@ -738,29 +853,43 @@ class TemplateImportService {
 			$processed++;
 		}
 
-		if ( class_exists( '\Elementor\Plugin' ) && isset( \Elementor\Plugin::$instance->files_manager ) && is_object( \Elementor\Plugin::$instance->files_manager ) && method_exists( \Elementor\Plugin::$instance->files_manager, 'clear_cache' ) ) {
-			\Elementor\Plugin::$instance->files_manager->clear_cache();
+		$processed += $this->import_phase( 'menus', fn() => $this->repair_imported_nav_menus( $session, $manifest, $package_file, $term_id_map, $elementor_session_id ), $session );
+		$this->import_phase( 'theme-builder-documents', function () {
+			\DirectoristElementor\ElementorV4\ThemeBuilder\ThemeBuilderSupport::get_instance()->refresh_directory_single_documents();
+			return true;
+		} );
+		$post_ids = $this->import_phase( 'mapped-documents', fn() => $this->get_imported_package_post_ids( $session ), $session );
+		foreach ( $post_ids as $post_id ) {
+			$failed = array_merge( $failed, $this->import_phase(
+				'document-' . $post_id,
+				fn() => $this->finalize_imported_elementor_documents( $session, $manifest, $term_id_map, $activate_templates, [ $post_id ] ),
+				$session
+			) );
 		}
-
-		$processed += $this->repair_imported_nav_menus( $session, $manifest, $package_file, $term_id_map, $elementor_session_id );
-		\DirectoristElementor\ElementorV4\ThemeBuilder\ThemeBuilderSupport::get_instance()->refresh_directory_single_documents();
-		$failed = array_merge(
-			$failed,
-			$this->finalize_imported_elementor_documents( $session, $manifest, $term_id_map, $activate_templates )
-		);
-		$warnings = array_merge( $warnings, $this->collect_imported_elementor_css_warnings( $session ) );
-		$this->clear_unmapped_elementor_media_ids( $session, $unmapped_media_ids );
+		$warnings = array_merge( $warnings, $this->import_phase( 'css-audit', fn() => $this->collect_imported_elementor_css_warnings( $session ), $session ) );
 
 		if ( $activate_templates && ! class_exists( '\ElementorPro\Modules\ThemeBuilder\Module' ) ) {
 			$warnings[] = __( 'Template conditions were imported but remain inactive because Elementor Pro Theme Builder is unavailable.', 'directorist-elementor' );
 		}
 
-		$this->refresh_elementor_theme_builder_conditions_cache();
-		update_option( self::DEFERRED_THEME_BUILDER_REFRESH_OPTION, time(), false );
-		$this->remap_imported_listing_permalink_strings( $session );
-		$this->remap_imported_source_site_urls( $session, $manifest );
-		$this->remap_imported_menu_item_css_selectors( $session );
-		$this->delete_reconciled_media_duplicates( $duplicate_media_ids );
+		foreach ( $post_ids as $post_id ) {
+			$this->import_phase( 'references-' . $post_id, function () use ( $session, $manifest, $post_id, $unmapped_media_ids ) {
+				$this->clear_unmapped_elementor_media_ids( $session, $unmapped_media_ids, [ $post_id ] );
+				$this->remap_imported_listing_permalink_strings( $session, [ $post_id ] );
+				$this->remap_imported_source_site_urls( $session, $manifest, [ $post_id ] );
+				$this->remap_imported_menu_item_css_selectors( $session, [ $post_id ] );
+				return true;
+			}, $session );
+		}
+		$this->import_phase( 'final-caches', function () use ( $duplicate_media_ids ) {
+			if ( class_exists( '\Elementor\Plugin' ) && isset( \Elementor\Plugin::$instance->files_manager ) && is_object( \Elementor\Plugin::$instance->files_manager ) && method_exists( \Elementor\Plugin::$instance->files_manager, 'clear_cache' ) ) {
+				\Elementor\Plugin::$instance->files_manager->clear_cache();
+			}
+			$this->refresh_elementor_theme_builder_conditions_cache();
+			update_option( self::DEFERRED_THEME_BUILDER_REFRESH_OPTION, time(), false );
+			$this->delete_reconciled_media_duplicates( $duplicate_media_ids );
+			return true;
+		}, $session );
 
 		if ( ! empty( $args['set_homepage'] ) ) {
 			$this->apply_imported_homepage( $session, $manifest );
@@ -1420,7 +1549,7 @@ class TemplateImportService {
 			$local_id = absint( $media_id_map[ $source_id ] ?? 0 );
 
 			if ( $local_id <= 0 || 'attachment' !== get_post_type( $local_id ) ) {
-				$local_id = $this->import_remote_media_attachment( $session, $source_id, $source_url );
+				$local_id = $this->import_phase( 'component-media-' . $source_id . '-' . md5( $source_url ), fn() => $this->import_remote_media_attachment( $session, $source_id, $source_url ), $session );
 			}
 
 			if ( $local_id <= 0 ) {
@@ -3194,7 +3323,7 @@ class TemplateImportService {
 			$include[] = 'templates';
 		}
 
-		if ( ! empty( $manifest['plugins'] ) && is_array( $manifest['plugins'] ) ) {
+		if ( ! empty( $manifest['plugins'] ) && is_array( $manifest['plugins'] ) && current_user_can( 'install_plugins' ) && current_user_can( 'activate_plugins' ) ) {
 			$include[] = 'plugins';
 		}
 
@@ -4205,13 +4334,13 @@ class TemplateImportService {
 	 * @param bool                             $activate_templates Whether to restore template conditions.
 	 * @return array<int,string>
 	 */
-	protected function finalize_imported_elementor_documents( ImportSession $session, array $manifest, array $term_id_map, bool $activate_templates ): array {
+	protected function finalize_imported_elementor_documents( ImportSession $session, array $manifest, array $term_id_map, bool $activate_templates, ?array $selected_post_ids = null ): array {
 		$errors        = [];
 		$template_meta = isset( $manifest['directorist']['templates'] ) && is_array( $manifest['directorist']['templates'] ) ? $manifest['directorist']['templates'] : [];
 		$document_meta = isset( $manifest['directorist']['documents'] ) && is_array( $manifest['directorist']['documents'] ) ? $manifest['directorist']['documents'] : [];
 		$templates     = isset( $manifest['templates'] ) && is_array( $manifest['templates'] ) ? $manifest['templates'] : [];
 		$source_url    = (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' );
-		$post_ids      = $this->get_imported_package_post_ids( $session );
+		$post_ids      = $selected_post_ids ?? $this->get_imported_package_post_ids( $session );
 
 		foreach ( $post_ids as $post_id ) {
 			$post_id        = absint( $post_id );
@@ -4487,7 +4616,7 @@ class TemplateImportService {
 	 * @param ImportSession $session Import session.
 	 * @return void
 	 */
-	protected function remap_imported_listing_permalink_strings( ImportSession $session ): void {
+	protected function remap_imported_listing_permalink_strings( ImportSession $session, ?array $selected_post_ids = null ): void {
 		$url_map = [];
 		$listings = get_posts(
 			[
@@ -4522,7 +4651,7 @@ class TemplateImportService {
 			return;
 		}
 
-		$elementor_posts = $this->get_imported_package_post_ids( $session );
+		$elementor_posts = $selected_post_ids ?? $this->get_imported_package_post_ids( $session );
 
 		foreach ( $elementor_posts as $post_id ) {
 			$post_id = absint( $post_id );
@@ -4550,7 +4679,7 @@ class TemplateImportService {
 	 * @param array<string,mixed> $manifest Elementor kit manifest.
 	 * @return void
 	 */
-	protected function remap_imported_source_site_urls( ImportSession $session, array $manifest ): void {
+	protected function remap_imported_source_site_urls( ImportSession $session, array $manifest, ?array $selected_post_ids = null ): void {
 		$source_site_url = untrailingslashit( (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ) );
 		$target_site_url = untrailingslashit( home_url( '/' ) );
 		$url_map         = $this->without_site_root_url_mappings( $session->get_url_map(), $source_site_url );
@@ -4562,7 +4691,7 @@ class TemplateImportService {
 			] + $url_map;
 		}
 
-		$posts = get_posts(
+		$posts = $selected_post_ids ?? get_posts(
 			[
 				'post_type'      => $this->get_import_lookup_post_types(),
 				'post_status'    => 'any',
@@ -4613,7 +4742,7 @@ class TemplateImportService {
 	 * @param ImportSession $session Import session.
 	 * @return void
 	 */
-	protected function remap_imported_menu_item_css_selectors( ImportSession $session ): void {
+	protected function remap_imported_menu_item_css_selectors( ImportSession $session, ?array $selected_post_ids = null ): void {
 		$url_map = [];
 		$items   = get_posts(
 			[
@@ -4641,7 +4770,7 @@ class TemplateImportService {
 			return;
 		}
 
-		$elementor_posts = $this->get_imported_package_post_ids( $session );
+		$elementor_posts = $selected_post_ids ?? $this->get_imported_package_post_ids( $session );
 
 		foreach ( $elementor_posts as $post_id ) {
 			$post_id = absint( $post_id );
@@ -5365,14 +5494,14 @@ class TemplateImportService {
 	 * @param array<int,int> $unmapped_media_ids Source attachment IDs that failed import.
 	 * @return void
 	 */
-	protected function clear_unmapped_elementor_media_ids( ImportSession $session, array $unmapped_media_ids ): void {
+	protected function clear_unmapped_elementor_media_ids( ImportSession $session, array $unmapped_media_ids, ?array $selected_post_ids = null ): void {
 		$unmapped = array_fill_keys( array_filter( array_map( 'absint', $unmapped_media_ids ) ), true );
 
 		if ( empty( $unmapped ) ) {
 			return;
 		}
 
-		foreach ( $this->get_imported_package_post_ids( $session ) as $post_id ) {
+		foreach ( $selected_post_ids ?? $this->get_imported_package_post_ids( $session ) as $post_id ) {
 			$post_id = absint( $post_id );
 			$data = json_decode( (string) get_post_meta( $post_id, '_elementor_data', true ), true );
 
@@ -5407,6 +5536,7 @@ class TemplateImportService {
 			array_key_exists( 'id', $value )
 			&& array_key_exists( 'url', $value )
 			&& isset( $unmapped[ absint( $value['id'] ) ] )
+			&& ! ( 'attachment' === get_post_type( absint( $value['id'] ) ) && $this->attachment_matches_source_media_url( absint( $value['id'] ), (string) $value['url'] ) )
 		) {
 			$value['id'] = '';
 		}
@@ -6558,7 +6688,7 @@ class TemplateImportService {
 		$directory = trim( (string) dirname( $path ), '/' );
 		$extension = strtolower( (string) pathinfo( $path, PATHINFO_EXTENSION ) );
 		$filename  = (string) pathinfo( $path, PATHINFO_FILENAME );
-		$filename  = preg_replace( '/(?:-scaled|-\d+x\d+)$/', '', $filename ) ?: $filename;
+		$filename  = preg_replace( '/(?:-scaled|-\d+x\d+)+$/', '', $filename ) ?: $filename;
 
 		return strtolower( ( '' !== $directory && '.' !== $directory ? $directory . '/' : '' ) . $filename . ( '' !== $extension ? '.' . $extension : '' ) );
 	}

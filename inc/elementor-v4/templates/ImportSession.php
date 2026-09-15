@@ -235,4 +235,33 @@ class ImportSession {
 			'created_at'      => current_time( 'mysql' ),
 		];
 	}
+
+	public function apply_delta( array $data ): void {
+		$this->id = (string) $data['id'];
+		foreach ( [ 'created', 'updated' ] as $group ) {
+			foreach ( (array) $data[ $group ] as $type => $ids ) {
+				$this->{$group}[ $type ] = array_values( array_unique( array_merge( $this->{$group}[ $type ] ?? [], $ids ) ) );
+			}
+		}
+		foreach ( (array) $data['id_map'] as $type => $map ) {
+			$this->id_map[ $type ] = array_replace( $this->id_map[ $type ] ?? [], $map );
+		}
+		$this->url_map = array_replace( $this->url_map, (array) $data['url_map'] );
+		$this->log = array_merge( $this->log, (array) $data['log'] );
+	}
+
+	public function delta_since( array $before ): array {
+		$data = $this->to_array();
+		foreach ( [ 'created', 'updated' ] as $group ) {
+			foreach ( $data[ $group ] as $type => $ids ) {
+				$data[ $group ][ $type ] = array_values( array_diff( $ids, $before[ $group ][ $type ] ?? [] ) );
+			}
+		}
+		foreach ( $data['id_map'] as $type => $map ) {
+			$data['id_map'][ $type ] = array_diff_assoc( $map, $before['id_map'][ $type ] ?? [] );
+		}
+		$data['url_map'] = array_diff_assoc( $data['url_map'], $before['url_map'] ?? [] );
+		$data['log'] = array_slice( $data['log'], count( $before['log'] ?? [] ) );
+		return $data;
+	}
 }
