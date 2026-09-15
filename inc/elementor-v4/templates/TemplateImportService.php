@@ -326,6 +326,7 @@ class TemplateImportService {
 		$package_version   = sanitize_text_field( (string) ( $manifest['package_version'] ?? $catalog_item['version'] ?? '1.0.0' ) );
 		$import_args       = $this->normalize_elementor_kit_import_args( $manifest, $args );
 		$homepage_snapshot = $this->import_phase( 'homepage-snapshot', fn() => $this->capture_homepage_settings() );
+		$import_args['directory_default_id'] = $this->import_phase( 'directory-default-snapshot', fn() => function_exists( 'directorist_get_default_directory' ) ? absint( directorist_get_default_directory() ) : 0 );
 		$session            = new ImportSession( $package_id, $package_version );
 		$term_slug_map      = [];
 		$existing_term_map  = [];
@@ -808,6 +809,9 @@ class TemplateImportService {
 				(string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ),
 				! empty( $args['apply_site_settings'] )
 			), $session );
+			if ( empty( $args['apply_site_settings'] ) ) {
+				$this->restore_default_directory( absint( $args['directory_default_id'] ?? 0 ) );
+			}
 			$media_id_map = $content_components['media_id_map'];
 			$component_import['results'] = array_merge( $component_import['results'], $content_components['results'] );
 			$component_import['errors'] = array_merge( $component_import['errors'], $content_components['errors'] );
@@ -853,7 +857,9 @@ class TemplateImportService {
 			$processed++;
 		}
 
-		$processed += $this->import_phase( 'menus', fn() => $this->repair_imported_nav_menus( $session, $manifest, $package_file, $term_id_map, $elementor_session_id ), $session );
+		if ( ! empty( $args['include_content'] ) ) {
+			$processed += $this->import_phase( 'menus', fn() => $this->repair_imported_nav_menus( $session, $manifest, $package_file, $term_id_map, $elementor_session_id ), $session );
+		}
 		$this->import_phase( 'theme-builder-documents', function () {
 			\DirectoristElementor\ElementorV4\ThemeBuilder\ThemeBuilderSupport::get_instance()->refresh_directory_single_documents();
 			return true;
@@ -992,12 +998,16 @@ class TemplateImportService {
 
 		$pricing_class = '\DirectoristPricingPlan\App\TemplateData\PortablePlanData';
 
-		if ( ! class_exists( $pricing_class ) || ! is_callable( [ $pricing_class, 'import' ] ) ) {
+		if ( ! class_exists( \DirectoristPricingPlan\App\Models\Plan::class ) ) {
 			$result['warnings'][] = __( 'Pricing plans were not imported because Directorist Pricing Plans is unavailable.', 'directorist-elementor' );
 			return $result;
 		}
 
-		$pricing_result = $pricing_class::import(
+		require_once __DIR__ . '/PricingPlanTableImporter.php';
+		$pricing_importer = is_callable( [ $pricing_class, 'import' ] )
+			? [ $pricing_class, 'import' ]
+			: [ new PricingPlanTableImporter(), 'import' ];
+		$pricing_result = $pricing_importer(
 			$pricing,
 			[
 				'package_id'       => $session->get_package_id(),
@@ -1052,7 +1062,8 @@ class TemplateImportService {
 				$term_id_map,
 				$result['media_id_map'],
 				$conflict_behavior,
-				$source_site_url
+				$source_site_url,
+				$apply_site_settings
 			);
 			$result['media_id_map'] = $directory_result['media_id_map'];
 			$result['errors'] = array_merge( $result['errors'], $directory_result['errors'] );
@@ -1226,6 +1237,33 @@ class TemplateImportService {
 	}
 
 	/**
+	 * Directorist queries one _default term; imported settings must not leave two.
+	 */
+	protected function restore_default_directory( int $directory_id ): void {
+		$directory = $directory_id > 0 ? get_term( $directory_id, 'atbdp_listing_types' ) : null;
+		if ( ! $directory instanceof \WP_Term ) {
+			return;
+		}
+
+		$defaults = get_terms( [
+			'taxonomy' => 'atbdp_listing_types',
+			'hide_empty' => false,
+			'meta_key' => '_default',
+			'meta_value' => '1',
+			'fields' => 'ids',
+		] );
+		if ( is_wp_error( $defaults ) ) {
+			return;
+		}
+		foreach ( $defaults as $term_id ) {
+			if ( (int) $term_id !== $directory_id ) {
+				update_term_meta( (int) $term_id, '_default', '0' );
+			}
+		}
+		update_term_meta( $directory_id, '_default', '1' );
+	}
+
+	/**
 	 * Restore complete directory-builder settings from the package.
 	 *
 	 * @param ImportSession                    $session Import session.
@@ -1236,7 +1274,7 @@ class TemplateImportService {
 	 * @param string                           $source_site_url Source site URL.
 	 * @return array<string,mixed>
 	 */
-	protected function import_directory_types_component( ImportSession $session, array $component, array $term_id_map, array $media_id_map, string $conflict_behavior, string $source_site_url ): array {
+	protected function import_directory_types_component( ImportSession $session, array $component, array $term_id_map, array $media_id_map, string $conflict_behavior, string $source_site_url, bool $apply_site_settings = true ): array {
 		$output = [
 			'result'       => [
 				'imported' => 0,
@@ -1262,6 +1300,7 @@ class TemplateImportService {
 			$output['warnings']
 		);
 
+		$default_directory_id = 0;
 		foreach ( (array) ( $component['directories'] ?? [] ) as $directory ) {
 			if ( ! is_array( $directory ) ) {
 				continue;
@@ -1289,7 +1328,7 @@ class TemplateImportService {
 			foreach ( (array) ( $directory['meta'] ?? [] ) as $meta_key => $value ) {
 				$meta_key = sanitize_key( (string) $meta_key );
 
-				if ( '' === $meta_key || $this->is_import_bookkeeping_meta_key( $meta_key ) ) {
+				if ( '' === $meta_key || $this->is_import_bookkeeping_meta_key( $meta_key ) || ( '_default' === $meta_key && ! $apply_site_settings ) ) {
 					continue;
 				}
 
@@ -1309,6 +1348,10 @@ class TemplateImportService {
 			update_term_meta( $target_id, '_directorist_import_source_id', (string) $source_id );
 			$session->map_id( 'term_source_id:atbdp_listing_types', (string) $source_id, $target_id );
 
+			if ( $apply_site_settings && '1' === (string) get_term_meta( $target_id, '_default', true ) ) {
+				$default_directory_id = $target_id;
+			}
+
 			if ( $session->get_package_id() === $owner ) {
 				$output['result']['updated']++;
 			} else {
@@ -1316,6 +1359,7 @@ class TemplateImportService {
 			}
 		}
 
+		$this->restore_default_directory( $default_directory_id );
 		foreach ( (array) ( $component['taxonomy_terms'] ?? [] ) as $taxonomy => $terms ) {
 			$taxonomy = sanitize_key( (string) $taxonomy );
 
@@ -3134,6 +3178,7 @@ class TemplateImportService {
 		}
 
 		if ( 'skip' === $behavior ) {
+			$this->reassign_native_import_menu_items( $post_id, $existing_id );
 			wp_delete_post( $post_id, true );
 
 			return [
@@ -3154,6 +3199,7 @@ class TemplateImportService {
 		$updated = $this->copy_imported_post_to_existing( $post_id, $existing_id );
 
 		if ( $updated ) {
+			$this->reassign_native_import_menu_items( $post_id, $existing_id );
 			$this->detach_imported_listing_media_before_delete( $post_id );
 			wp_delete_post( $post_id, true );
 
@@ -3186,6 +3232,22 @@ class TemplateImportService {
 
 		delete_post_meta( $post_id, '_listing_prv_img' );
 		delete_post_meta( $post_id, '_listing_img' );
+	}
+
+	/**
+	 * WordPress deletes associated menu items when a temporary page is deleted.
+	 * Move only this native import's references onto its persistent replacement.
+	 */
+	protected function reassign_native_import_menu_items( int $temporary_id, int $persistent_id ): void {
+		$native_session = (string) get_post_meta( $temporary_id, '_elementor_import_session_id', true );
+		if ( '' === $native_session ) {
+			return;
+		}
+		foreach ( wp_get_associated_nav_menu_items( $temporary_id, 'post_type' ) as $item_id ) {
+			if ( $native_session === (string) get_post_meta( $item_id, '_elementor_import_session_id', true ) ) {
+				update_post_meta( $item_id, '_menu_item_object_id', (string) $persistent_id );
+			}
+		}
 	}
 
 	/**
@@ -4008,9 +4070,18 @@ class TemplateImportService {
 			return 0;
 		}
 
-		$mapped = $session->get_mapped_id( 'post_source_id', (string) $source_object_id );
-
-		return $mapped ? absint( $mapped ) : $source_object_id;
+		$type   = sanitize_key( (string) ( $meta['_menu_item_type'] ?? '' ) );
+		$object = sanitize_key( (string) ( $meta['_menu_item_object'] ?? '' ) );
+		if ( 'taxonomy' === $type ) {
+			$mapped = $session->get_mapped_id( 'term_source_id:' . $object, (string) $source_object_id );
+			$term = $mapped ? get_term( $mapped, $object ) : null;
+			return $term instanceof \WP_Term ? (int) $term->term_id : 0;
+		}
+		if ( 'post_type' !== $type ) {
+			return 0;
+		}
+		$mapped = $this->get_mapped_post_id( $session, $object, (string) $source_object_id );
+		return $mapped && $object === get_post_type( $mapped ) ? absint( $mapped ) : 0;
 	}
 
 	/**
