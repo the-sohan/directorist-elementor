@@ -260,7 +260,7 @@ class PricingPlanTableImporter {
 		global $wpdb;
 
 		foreach ( (array) ( $plan['features'] ?? [] ) as $feature ) {
-			if ( ! is_array( $feature ) || '' === sanitize_key( (string) ( $feature['feature_key'] ?? '' ) ) ) {
+			if ( ! is_array( $feature ) || ! is_string( $feature['feature_key'] ?? null ) || '' === trim( $feature['feature_key'] ) ) {
 				continue;
 			}
 
@@ -271,7 +271,7 @@ class PricingPlanTableImporter {
 				$tables['features'],
 				[
 					'plan_id'                  => $plan_id,
-					'feature_key'              => sanitize_key( (string) $feature['feature_key'] ),
+					'feature_key'              => sanitize_text_field( $feature['feature_key'] ),
 					'is_enabled'               => (int) ( $feature['is_enabled'] ?? 0 ),
 					'is_show_in_pricing_table' => (int) ( $feature['is_show_in_pricing_table'] ?? 0 ),
 					'data'                     => $data,
@@ -301,6 +301,157 @@ class PricingPlanTableImporter {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Restore source access or provision non-recurring access for imported demos.
+	 *
+	 * @return array{status:string,listing_id:int,plan_id:int,package_id:int}|WP_Error
+	 */
+	public function ensure_listing_package( int $listing_id, array $listing, array $plan_id_map, string $package_id ) {
+		global $wpdb;
+		$user_id = (int) get_post_field( 'post_author', $listing_id );
+		$directory_id = absint( get_post_meta( $listing_id, '_directory_type', true ) );
+		if ( 'at_biz_dir' !== get_post_type( $listing_id ) || ! $user_id || ! $directory_id || '' === $package_id ) {
+			return new WP_Error( 'directorist_import_package_mapping', __( 'The imported listing has no valid owner or directory for plan assignment.', 'directorist-elementor' ) );
+		}
+		if ( ! function_exists( 'directorist_user_package_repository' ) ) {
+			return new WP_Error( 'directorist_import_demo_plan_unavailable', __( 'Activate Pricing Plans to assign access to the imported demo listings.', 'directorist-elementor' ) );
+		}
+		$result = [ 'status' => 'preserved', 'listing_id' => $listing_id, 'plan_id' => 0, 'package_id' => 0 ];
+		$local_plan_id = absint( get_post_meta( $listing_id, directorist_plan_key(), true ) );
+		if ( $local_plan_id ) {
+			$existing = $wpdb->get_row( $wpdb->prepare(
+				"SELECT p.id, p.plan_id, p.status, p.last_order_id, p.is_recurring, p.subscription_id FROM {$wpdb->prefix}directorist_user_packages p INNER JOIN {$wpdb->prefix}directorist_plans plan ON plan.id = p.plan_id AND plan.directory_type_id = p.directory_type_id WHERE p.user_id = %d AND p.directory_type_id = %d AND p.plan_id = %d ORDER BY (p.status IN ('active', 'canceled_at_period_end')) DESC, p.id DESC LIMIT 1",
+				$user_id, $directory_id, $local_plan_id
+			) );
+			if ( $existing && in_array( $existing->status, [ 'active', 'canceled_at_period_end' ], true ) ) {
+				return array_merge( $result, [ 'plan_id' => $local_plan_id, 'package_id' => (int) $existing->id ] );
+			}
+			if ( $existing && ( ! empty( $existing->last_order_id ) || ! empty( $existing->subscription_id ) || ! empty( $existing->is_recurring ) ) ) {
+				return new WP_Error( 'directorist_import_demo_plan_unavailable', __( 'The existing purchased listing package is inactive and was preserved. Demo import did not reactivate it.', 'directorist-elementor' ) );
+			}
+		}
+		$assignment = $listing['pricing_package'] ?? null;
+		if ( null !== $assignment && ! is_array( $assignment ) ) {
+			return new WP_Error( 'directorist_import_package_mapping', __( 'The source listing pricing assignment is malformed.', 'directorist-elementor' ) );
+		}
+		if ( is_array( $assignment ) ) {
+			$restored = $this->restore_listing_package( $listing_id, $assignment, $plan_id_map, $package_id );
+			return is_wp_error( $restored ) ? $restored : array_merge( $result, [
+				'status' => 'restored', 'plan_id' => absint( $plan_id_map[ absint( $assignment['plan_source_id'] ?? 0 ) ] ?? 0 ), 'package_id' => $restored,
+			] );
+		}
+		if ( $user_id !== get_current_user_id() ) {
+			return new WP_Error( 'directorist_import_demo_plan_unavailable', __( 'Automatic demo access was skipped because the imported listing is not owned by the importing user.', 'directorist-elementor' ) );
+		}
+		$ids = array_values( array_unique( array_filter( array_map( 'absint', $plan_id_map ) ) ) );
+		if ( empty( $ids ) ) {
+			return new WP_Error( 'directorist_import_demo_plan_unavailable', __( 'No imported pricing plan is available for the demo listings.', 'directorist-elementor' ) );
+		}
+		$plans = $wpdb->get_results( $wpdb->prepare(
+			"SELECT id, title, type, allowed_listings, is_allowed_unlimited_listings, allowed_featured_listings, is_allowed_unlimited_featured_listings, listing_display_priority FROM {$wpdb->prefix}directorist_plans WHERE directory_type_id = %d AND is_published = 1 AND id IN (" . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ") AND (type = 'pay_per_listing' OR allowed_listings > 0 OR is_allowed_unlimited_listings = 1 OR allowed_featured_listings > 0 OR is_allowed_unlimited_featured_listings = 1)",
+			array_merge( [ $directory_id ], $ids )
+		), ARRAY_A );
+		if ( empty( $plans ) ) {
+			return new WP_Error( 'directorist_import_demo_plan_unavailable', __( 'No eligible published plan from the imported directory can be assigned to the demo listings.', 'directorist-elementor' ) );
+		}
+		$source_by_target = array_flip( $plan_id_map );
+		$source_plan_values = (array) ( $listing['meta']['_plan_id'] ?? [] );
+		$preferred = absint( $plan_id_map[ absint( reset( $source_plan_values ) ) ] ?? 0 );
+		$score = static fn( $plan ) => [
+			(int) ( (int) $plan['id'] === $preferred ),
+			(int) ( 'package' === $plan['type'] ),
+			(int) $plan['is_allowed_unlimited_listings'], (int) $plan['allowed_listings'],
+			(int) $plan['is_allowed_unlimited_featured_listings'], (int) $plan['allowed_featured_listings'],
+			-absint( $source_by_target[ $plan['id'] ] ),
+		];
+		usort( $plans, static fn( $a, $b ) => $score( $b ) <=> $score( $a ) );
+		$plan = $plans[0];
+		$source_plan_id = absint( $source_by_target[ $plan['id'] ] );
+		$assigned = $this->restore_listing_package( $listing_id, [
+			'origin' => 'demo', 'source_id' => $source_plan_id, 'plan_source_id' => $source_plan_id,
+			'status' => 'active', 'listing_display_priority' => (int) $plan['listing_display_priority'],
+		], $plan_id_map, $package_id );
+		return is_wp_error( $assigned ) ? $assigned : array_merge( $result, [ 'status' => 'assigned', 'plan_id' => (int) $plan['id'], 'package_id' => $assigned ] );
+	}
+
+	/**
+	 * Restore an exported access assignment without importing billing history.
+	 *
+	 * @return int|WP_Error
+	 */
+	public function restore_listing_package( int $listing_id, array $assignment, array $plan_id_map, string $package_id ) {
+		global $wpdb;
+		$plan_id = absint( $plan_id_map[ absint( $assignment['plan_source_id'] ?? 0 ) ] ?? 0 );
+		$user_id = (int) get_post_field( 'post_author', $listing_id );
+		$directory_id = absint( get_post_meta( $listing_id, '_directory_type', true ) );
+		$source_id = absint( $assignment['source_id'] ?? 0 );
+		if ( ! $plan_id || ! $user_id || ! $directory_id || ! $source_id || '' === $package_id || 'at_biz_dir' !== get_post_type( $listing_id ) || ! in_array( $assignment['status'] ?? '', [ 'active', 'canceled_at_period_end' ], true ) ) {
+			return new WP_Error( 'directorist_import_package_mapping', __( 'A listing pricing-package assignment could not be mapped.', 'directorist-elementor' ) );
+		}
+		if ( ! function_exists( 'directorist_user_package_repository' ) || ! class_exists( \DirectoristPricingPlan\App\DTO\UserPackage\DTO::class ) ) {
+			return new WP_Error( 'directorist_import_package_api', __( 'Pricing Plans does not provide the package API required to restore listing access.', 'directorist-elementor' ) );
+		}
+		$plan_directory = (int) $wpdb->get_var( $wpdb->prepare( "SELECT directory_type_id FROM {$wpdb->prefix}directorist_plans WHERE id = %d", $plan_id ) );
+		if ( $directory_id !== $plan_directory ) {
+			return new WP_Error( 'directorist_import_package_directory', __( 'The imported pricing plan belongs to a different listing directory.', 'directorist-elementor' ) );
+		}
+		$option = 'directorist_template_listing_packages';
+		$maps = get_option( $option, [] );
+		$maps = is_array( $maps ) ? $maps : [];
+		$key = $source_id . ':' . $user_id . ':' . $plan_id;
+		if ( 'demo' === ( $assignment['origin'] ?? '' ) ) {
+			$key = 'demo:' . $key;
+		}
+		$target_id = absint( $maps[ $package_id ][ $key ] ?? 0 );
+		$repository = directorist_user_package_repository();
+		$existing = $target_id ? $repository->get_by_id( $target_id ) : null;
+		if ( ! $existing || (int) $existing->user_id !== $user_id || (int) $existing->plan_id !== $plan_id || (int) $existing->directory_type_id !== $directory_id ) {
+			$target_id = 0;
+		}
+		if ( $target_id && ( ! empty( $existing->last_order_id ) || ! empty( $existing->subscription_id ) || ! empty( $existing->is_recurring ) ) ) {
+			// Once used for a real purchase, its billing and access state are local.
+			update_post_meta( $listing_id, directorist_plan_key(), $plan_id );
+			clean_post_cache( $listing_id );
+			return $target_id;
+		}
+		try {
+			$dto = ( new \DirectoristPricingPlan\App\DTO\UserPackage\DTO() )
+				->set_user_id( $user_id )
+				->set_directory_type_id( $directory_id )
+				->set_plan_id( $plan_id )
+				->set_listing_display_priority( (int) ( $assignment['listing_display_priority'] ?? 0 ) )
+				->set_last_order_id( 0 )
+				->set_is_recurring( false )
+				->set_is_trial( ! empty( $assignment['is_trial'] ) )
+				->set_is_legacy( true )
+				->set_status( $assignment['status'] )
+				->set_subscription_id( null )
+				->set_subscription_method( null )
+				->set_subscription_currency( null )
+				->set_subscription_amount( null )
+				->set_started_at( ! empty( $assignment['started_at'] ) ? new \Directorist\Helpers\DateTime( $assignment['started_at'] ) : directorist_now() )
+				->set_current_period_end( ! empty( $assignment['current_period_end'] ) ? new \Directorist\Helpers\DateTime( $assignment['current_period_end'] ) : null )
+				->set_cancelled_at( null );
+			if ( $target_id ) {
+				$dto->set_id( $target_id );
+				$saved = $repository->update( $dto );
+			} else {
+				$saved = $repository->create( $dto );
+				$target_id = absint( $saved );
+			}
+			if ( false === $saved || ! $target_id ) {
+				throw new \RuntimeException( 'Listing package could not be saved.' );
+			}
+			$maps[ $package_id ][ $key ] = $target_id;
+			update_option( $option, $maps, false );
+			update_post_meta( $listing_id, directorist_plan_key(), $plan_id );
+			clean_post_cache( $listing_id );
+			return $target_id;
+		} catch ( \Throwable $error ) {
+			return new WP_Error( 'directorist_import_package_restore', $error->getMessage() );
+		}
 	}
 
 	private function delete_pricing_plan_children( int $plan_id, array $tables ): bool {

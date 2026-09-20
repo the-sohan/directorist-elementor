@@ -21,7 +21,7 @@ $args = [ 'package_id' => $package, 'conflict_behavior' => 'update', 'term_id_ma
 $plan = [
     'source_id' => 200010, 'directory_type_id' => 200001, 'title' => $package,
     'price' => '12.50', 'fee_type' => 'paid', 'type' => 'pay_per_listing', 'is_published' => 1,
-    'features' => [ [ 'feature_key' => 'listing_img', 'is_enabled' => 1, 'is_show_in_pricing_table' => 1, 'data' => [ 'limit' => 3, 'is_unlimited' => false ] ] ],
+    'features' => [ [ 'feature_key' => 'tax_input[at_biz_dir-tags][]', 'is_enabled' => 1, 'is_show_in_pricing_table' => 1, 'data' => [ 'limit' => 3, 'is_unlimited' => false ] ] ],
     'app_configurations' => [ [ 'type' => 'stripe', 'product_id' => 'qa-product', 'product_price' => 'qa-price' ] ],
 ];
 $payload = [ 'schema_version' => 'directorist-pricing-plans-v1', 'plans' => [ $plan, array_merge( $plan, [ 'source_id' => 200011, 'fallback_source_plan_id' => 200010 ] ) ] ];
@@ -31,6 +31,7 @@ try {
     $assert( ! is_wp_error( $result ) && 2 === $result['imported'], 'Plans were not created: ' . ( is_wp_error( $result ) ? $result->get_error_message() : wp_json_encode( $result ) ) );
     $id = $result['plan_id_map'][200010];
     $fallback_id = $result['plan_id_map'][200011];
+    $assert( 'tax_input[at_biz_dir-tags][]' === $wpdb->get_var( $wpdb->prepare( "SELECT feature_key FROM {$tables['features']} WHERE plan_id = %d", $id ) ), 'A bracketed submission-field identifier was damaged.' );
     $assert( $directory_id === (int) $wpdb->get_var( $wpdb->prepare( "SELECT directory_type_id FROM {$tables['plans']} WHERE id = %d", $id ) ), 'Directory ID was not remapped.' );
     $assert( $id === (int) $wpdb->get_var( $wpdb->prepare( "SELECT fallback_plan_id FROM {$tables['plans']} WHERE id = %d", $fallback_id ) ), 'Fallback relationship was not remapped.' );
     $assert( [ 'limit' => 3, 'is_unlimited' => false ] === json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT data FROM {$tables['features']} WHERE plan_id = %d", $id ) ), true ), 'Feature data changed.' );

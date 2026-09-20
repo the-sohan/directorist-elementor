@@ -96,6 +96,7 @@ abstract class AbstractTaxonomyCompositionWidget extends AbstractDirectoristNest
 	 * @return void
 	 */
 	protected function register_slider_controls_inline(): void {
+		$this->add_control( 'imported_term_order', [ 'type' => Controls_Manager::HIDDEN, 'default' => '' ] );
 		$this->add_control(
 			'display_mode',
 			[
@@ -1086,6 +1087,7 @@ abstract class AbstractTaxonomyCompositionWidget extends AbstractDirectoristNest
 		$has_template        = is_array( $template_raw ) && $this->has_raw_composition_content( $template_raw );
 		$attributes          = array_merge( $attributes, $this->resolve_taxonomy_layout_attributes( $settings ) );
 		$attributes['_elementor_widget_id'] = (string) $this->get_id();
+		$attributes['imported_term_order'] = (string) ( $settings['imported_term_order'] ?? '' );
 
 		if ( ! empty( $slider_settings ) && 'slider' === ( $slider_settings['display_mode'] ?? '' ) ) {
 			$attributes['view'] = 'grid';
