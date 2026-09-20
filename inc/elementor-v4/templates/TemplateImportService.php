@@ -233,7 +233,14 @@ class TemplateImportService {
 		$native_post_id = $post_id;
 		$this->restore_imported_post_date( $post_id, $post_type, $source_id, $post_date_map );
 		$this->remap_imported_post_media_meta( $post_id, $media_id_map );
-		$conflict       = $this->resolve_imported_post_conflict( $post_id, $source_uid, $post_type, $source_id, $conflict_behavior );
+		$source_slug    = $this->get_imported_post_slug( $post_type, $source_id, $manifest );
+		$preferred_id   = in_array( $post_type, [ 'page', 'post' ], true ) && 'duplicate' !== $conflict_behavior ? $this->find_pristine_destination_post( $post_type, $source_slug ) : 0;
+		if ( $preferred_id <= 0 && in_array( $post_type, [ 'page', 'post' ], true ) && 'duplicate' !== $conflict_behavior && '' === $source_slug ) {
+			$native_slug  = sanitize_title( (string) get_post_field( 'post_name', $post_id ) );
+			$base_slug    = preg_replace( '/-[0-9]+$/', '', $native_slug );
+			$preferred_id = is_string( $base_slug ) ? $this->find_pristine_destination_post( $post_type, $base_slug ) : 0;
+		}
+		$conflict       = $this->resolve_imported_post_conflict( $post_id, $source_uid, $post_type, $source_id, $conflict_behavior, $preferred_id );
 		$post_id        = absint( $conflict['post_id'] ?? $post_id );
 		$action         = sanitize_key( (string) ( $conflict['action'] ?? 'created' ) );
 		$this->active_import_actions[ $post_type ][ $source_id ] = $action;
@@ -748,7 +755,7 @@ class TemplateImportService {
 					'id'       => $post_id,
 					'title'    => get_the_title( $post_id ) ?: __( '(Untitled)', 'directorist-elementor' ),
 					'edit_url' => get_edit_post_link( $post_id, 'raw' ) ?: '',
-					'view_url' => 'publish' === $post->post_status ? get_permalink( $post_id ) : '',
+					'view_url' => 'publish' === $post->post_status ? $this->get_import_report_view_url( $post ) : '',
 				];
 			}
 
@@ -774,6 +781,26 @@ class TemplateImportService {
 		);
 
 		return $groups;
+	}
+
+	/** Build listing report links from uncached imported permalink settings. */
+	protected function get_import_report_view_url( \WP_Post $post ): string {
+		if ( 'at_biz_dir' !== $post->post_type ) {
+			return (string) get_permalink( $post );
+		}
+		global $wpdb;
+		$raw_settings = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", 'atbdp_option' ) );
+		$settings     = is_string( $raw_settings ) ? (array) maybe_unserialize( $raw_settings ) : [];
+		if ( empty( $settings['single_listing_slug_with_directory_type'] ) ) {
+			return (string) get_permalink( $post );
+		}
+		$directory_id = absint( get_post_meta( $post->ID, '_directory_type', true ) );
+		$directory    = $directory_id > 0 ? get_term( $directory_id, 'atbdp_listing_types' ) : null;
+		if ( ! $directory instanceof \WP_Term || '' === $directory->slug ) {
+			return (string) get_permalink( $post );
+		}
+		$base = sanitize_title( (string) ( $settings['atbdp_listing_slug'] ?? 'directory' ) );
+		return home_url( user_trailingslashit( $base . '/' . $directory->slug . '/' . $post->post_name ) );
 	}
 
 	/**
@@ -940,6 +967,7 @@ class TemplateImportService {
 			$this->refresh_elementor_theme_builder_conditions_cache();
 			update_option( self::DEFERRED_THEME_BUILDER_REFRESH_OPTION, time(), false );
 			$this->delete_reconciled_media_duplicates( $duplicate_media_ids );
+			flush_rewrite_rules( false );
 			return true;
 		}, $session );
 
@@ -3257,7 +3285,7 @@ class TemplateImportService {
 	 * @param string $behavior Conflict behavior.
 	 * @return array{post_id:int,action:string}
 	 */
-	protected function resolve_imported_post_conflict( int $post_id, string $source_uid, string $post_type, string $source_id, string $behavior ): array {
+	protected function resolve_imported_post_conflict( int $post_id, string $source_uid, string $post_type, string $source_id, string $behavior, int $preferred_existing_id = 0 ): array {
 		if ( 'duplicate' === $behavior || '' === $source_uid ) {
 			return [
 				'post_id' => $post_id,
@@ -3265,7 +3293,7 @@ class TemplateImportService {
 			];
 		}
 
-		$existing_id = $this->find_existing_imported_post_id( $source_uid, $post_id );
+		$existing_id = $preferred_existing_id > 0 ? $preferred_existing_id : $this->find_existing_imported_post_id( $source_uid, $post_id );
 
 		if ( $existing_id <= 0 ) {
 			return [
@@ -4284,13 +4312,13 @@ class TemplateImportService {
 			return $value;
 		}
 
-		return strtr(
-			$value,
-			[
-				$source_site_url . '/' => $target_site_url . '/',
-				$source_site_url       => $target_site_url,
-			]
-		);
+		$map = [];
+		foreach ( array_unique( [ $source_site_url, set_url_scheme( $source_site_url, 'http' ), set_url_scheme( $source_site_url, 'https' ) ] ) as $source_variant ) {
+			$source_variant = untrailingslashit( $source_variant );
+			$map[ $source_variant . '/' ] = $target_site_url . '/';
+			$map[ $source_variant ]       = $target_site_url;
+		}
+		return strtr( $value, $map );
 	}
 
 	/**
@@ -5751,24 +5779,13 @@ class TemplateImportService {
 	 * @return void
 	 */
 	protected function restore_imported_post_slug( int $post_id, string $post_type, string $source_id, array $manifest ): void {
-		if ( ! in_array( $post_type, [ 'page', 'post', 'at_biz_dir' ], true ) || '' === $source_id ) {
+		$slug = $this->get_imported_post_slug( $post_type, $source_id, $manifest );
+
+		if ( '' === $slug ) {
 			return;
 		}
 
-		$content = isset( $manifest['content'][ $post_type ][ $source_id ] ) && is_array( $manifest['content'][ $post_type ][ $source_id ] )
-			? $manifest['content'][ $post_type ][ $source_id ]
-			: [];
-		$url     = esc_url_raw( (string) ( $content['url'] ?? '' ) );
-		$source  = esc_url_raw( (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['source_site_url'] ?? $manifest['site'] ?? '' ) );
-
-		if ( '' === $url || ( '' !== $source && untrailingslashit( $url ) === untrailingslashit( $source ) ) ) {
-			return;
-		}
-
-		$path = trim( (string) wp_parse_url( $url, PHP_URL_PATH ), '/' );
-		$slug = sanitize_title( rawurldecode( (string) basename( $path ) ) );
-
-		if ( '' === $slug || $slug === (string) get_post_field( 'post_name', $post_id ) ) {
+		if ( $slug === (string) get_post_field( 'post_name', $post_id ) ) {
 			return;
 		}
 
@@ -5778,6 +5795,65 @@ class TemplateImportService {
 				'post_name' => $slug,
 			]
 		);
+	}
+
+	/** Resolve the source slug recorded for a native Elementor content post. */
+	protected function get_imported_post_slug( string $post_type, string $source_id, array $manifest ): string {
+		if ( ! in_array( $post_type, [ 'page', 'post', 'at_biz_dir' ], true ) || '' === $source_id ) {
+			return '';
+		}
+		$content = isset( $manifest['content'][ $post_type ][ $source_id ] ) && is_array( $manifest['content'][ $post_type ][ $source_id ] ) ? $manifest['content'][ $post_type ][ $source_id ] : [];
+		$url     = esc_url_raw( (string) ( $content['url'] ?? '' ) );
+		$source  = esc_url_raw( (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['source_site_url'] ?? $manifest['site'] ?? '' ) );
+		if ( '' === $url || ( '' !== $source && untrailingslashit( $url ) === untrailingslashit( $source ) ) ) {
+			return '';
+		}
+		$path = trim( (string) wp_parse_url( $url, PHP_URL_PATH ), '/' );
+		return sanitize_title( rawurldecode( (string) basename( $path ) ) );
+	}
+
+	/** Reuse only untouched pages created by Directorist's installer. */
+	protected function find_pristine_destination_post( string $post_type, string $slug ): int {
+		$defaults = [
+			'search-home'     => [ 'Search Home', '[directorist_search_listing]' ],
+			'search-result'   => [ 'Search Result', '[directorist_search_result]' ],
+			'add-listing'     => [ 'Add Listing', '[directorist_add_listing]' ],
+			'all-listings'    => [ 'All Listings', '[directorist_all_listing]' ],
+			'single-category' => [ 'Single Category', '[directorist_category]' ],
+			'single-location' => [ 'Single Location', '[directorist_location]' ],
+			'single-tag'      => [ 'Single Tag', '[directorist_tag]' ],
+			'author-profile'  => [ 'Author Profile', '[directorist_author_profile]' ],
+			'dashboard'       => [ 'Dashboard', '[directorist_user_dashboard]' ],
+			'sign-in'         => [ 'Sign In', '[directorist_signin_signup]' ],
+			'booking-confirmation'     => [ 'Booking Confirmation', '[directorist_booking_confirmation]' ],
+			'universal-search-results' => [ 'Universal Search Results', '[directorist_universal_search_result button_text="Search" placeholder="Search listings..."]' ],
+			'universal-search-form'    => [ 'Universal Search Form', '[directorist_universal_search_form button_text="Search" placeholder="Search listings..."]' ],
+		];
+		$slug = sanitize_title( $slug );
+		$post = get_page_by_path( $slug, OBJECT, $post_type );
+		if ( ! $post instanceof \WP_Post ) {
+			return 0;
+		}
+		$matches = isset( $defaults[ $slug ] ) && 'page' === $post_type
+			? $defaults[ $slug ][0] === $post->post_title && $defaults[ $slug ][1] === trim( $post->post_content )
+			: false;
+		if ( 'post' === $post_type && 'hello-world' === $slug && 'Hello world!' === $post->post_title ) {
+			$matches = false !== strpos( wp_strip_all_tags( $post->post_content ), 'Welcome to' ) && false !== strpos( wp_strip_all_tags( $post->post_content ), 'This is your first post.' );
+		} elseif ( 'page' === $post_type && 'sample-page' === $slug && 'Sample Page' === $post->post_title ) {
+			$matches = false !== strpos( wp_strip_all_tags( $post->post_content ), 'This is an example page.' );
+		} elseif ( 'page' === $post_type && 'privacy-policy' === $slug && 'Privacy Policy' === $post->post_title ) {
+			$matches = (int) get_option( 'wp_page_for_privacy_policy' ) === (int) $post->ID && false !== strpos( $post->post_content, 'privacy-policy-tutorial' );
+		}
+		if (
+			! $matches
+			|| $post->post_date !== $post->post_modified
+			|| '' !== (string) get_post_meta( $post->ID, '_edit_last', true )
+			|| has_post_thumbnail( $post )
+			|| '' !== (string) get_post_meta( $post->ID, '_directorist_import_package_id', true )
+		) {
+			return 0;
+		}
+		return (int) $post->ID;
 	}
 
 	/**
