@@ -234,11 +234,12 @@ class TemplateImportService {
 		$this->restore_imported_post_date( $post_id, $post_type, $source_id, $post_date_map );
 		$this->remap_imported_post_media_meta( $post_id, $media_id_map );
 		$source_slug    = $this->get_imported_post_slug( $post_type, $source_id, $manifest );
-		$preferred_id   = in_array( $post_type, [ 'page', 'post' ], true ) && 'duplicate' !== $conflict_behavior ? $this->find_pristine_destination_post( $post_type, $source_slug ) : 0;
+		$source_content = (string) get_post_field( 'post_content', $post_id );
+		$preferred_id   = in_array( $post_type, [ 'page', 'post' ], true ) && 'duplicate' !== $conflict_behavior ? $this->find_pristine_destination_post( $post_type, $source_slug, $source_content ) : 0;
 		if ( $preferred_id <= 0 && in_array( $post_type, [ 'page', 'post' ], true ) && 'duplicate' !== $conflict_behavior && '' === $source_slug ) {
 			$native_slug  = sanitize_title( (string) get_post_field( 'post_name', $post_id ) );
 			$base_slug    = preg_replace( '/-[0-9]+$/', '', $native_slug );
-			$preferred_id = is_string( $base_slug ) ? $this->find_pristine_destination_post( $post_type, $base_slug ) : 0;
+			$preferred_id = is_string( $base_slug ) ? $this->find_pristine_destination_post( $post_type, $base_slug, $source_content ) : 0;
 		}
 		$conflict       = $this->resolve_imported_post_conflict( $post_id, $source_uid, $post_type, $source_id, $conflict_behavior, $preferred_id );
 		$post_id        = absint( $conflict['post_id'] ?? $post_id );
@@ -470,42 +471,11 @@ class TemplateImportService {
 	 * @return void
 	 */
 	protected function remove_pristine_wordpress_sample_content(): void {
-		$candidates = [
-			[ 'post', 'hello-world', 'Hello world!', 'Welcome to WordPress. This is your first post.' ],
-			[ 'page', 'sample-page', 'Sample Page', 'This is an example page.' ],
-		];
-
-		foreach ( $candidates as [ $post_type, $slug, $title, $content_marker ] ) {
-			$post = get_page_by_path( $slug, OBJECT, $post_type );
-
-			$matches_content = false;
-			if ( $post instanceof \WP_Post ) {
-				$matches_content = false !== strpos( $post->post_content, $content_marker );
-				if ( 'post' === $post_type ) {
-					$defaults = [ __( 'Welcome to WordPress. This is your first post. Edit or delete it, then start writing!' ) ];
-					if ( is_multisite() ) {
-						/* translators: %s: network name. This matches the WordPress installer welcome post. */
-						$defaults[] = sprintf( __( 'Welcome to %s. This is your first post. Edit or delete it, then start writing!' ), get_network()->site_name );
-					}
-					$normalize = static fn( $text ) => trim( preg_replace( '/\\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES, 'UTF-8' ) ) );
-					$matches_content = in_array( $normalize( $post->post_content ), array_map( $normalize, $defaults ), true )
-						&& $post->post_date === $post->post_modified
-						&& '' === (string) get_post_meta( $post->ID, '_edit_last', true )
-						&& ! has_post_thumbnail( $post );
-				}
+		foreach ( [ [ 'post', 'hello-world' ], [ 'page', 'sample-page' ] ] as [ $post_type, $slug ] ) {
+			$post_id = $this->find_pristine_destination_post( $post_type, $slug );
+			if ( $post_id > 0 ) {
+				wp_delete_post( $post_id, true );
 			}
-
-
-			if (
-				! $post instanceof \WP_Post
-				|| $title !== $post->post_title
-				|| ! $matches_content
-				|| '' !== (string) get_post_meta( $post->ID, '_directorist_import_package_id', true )
-			) {
-				continue;
-			}
-
-			wp_delete_post( $post->ID, true );
 		}
 	}
 
@@ -5812,36 +5782,82 @@ class TemplateImportService {
 		return sanitize_title( rawurldecode( (string) basename( $path ) ) );
 	}
 
-	/** Reuse only untouched pages created by Directorist's installer. */
-	protected function find_pristine_destination_post( string $post_type, string $slug ): int {
+	/** Reuse only untouched WordPress or Directorist installer content. */
+	protected function find_pristine_destination_post( string $post_type, string $slug, string $source_content = '' ): int {
 		$defaults = [
-			'search-home'     => [ 'Search Home', '[directorist_search_listing]' ],
-			'search-result'   => [ 'Search Result', '[directorist_search_result]' ],
-			'add-listing'     => [ 'Add Listing', '[directorist_add_listing]' ],
-			'all-listings'    => [ 'All Listings', '[directorist_all_listing]' ],
-			'single-category' => [ 'Single Category', '[directorist_category]' ],
-			'single-location' => [ 'Single Location', '[directorist_location]' ],
-			'single-tag'      => [ 'Single Tag', '[directorist_tag]' ],
-			'author-profile'  => [ 'Author Profile', '[directorist_author_profile]' ],
-			'dashboard'       => [ 'Dashboard', '[directorist_user_dashboard]' ],
-			'sign-in'         => [ 'Sign In', '[directorist_signin_signup]' ],
-			'booking-confirmation'     => [ 'Booking Confirmation', '[directorist_booking_confirmation]' ],
-			'universal-search-results' => [ 'Universal Search Results', '[directorist_universal_search_result button_text="Search" placeholder="Search listings..."]' ],
-			'universal-search-form'    => [ 'Universal Search Form', '[directorist_universal_search_form button_text="Search" placeholder="Search listings..."]' ],
+			'search-home'     => [ 'content' => '[directorist_search_listing]', 'option' => 'search_listing' ],
+			'search-result'   => [ 'content' => '[directorist_search_result]', 'option' => 'search_result_page' ],
+			'add-listing'     => [ 'content' => '[directorist_add_listing]', 'option' => 'add_listing_page' ],
+			'all-listings'    => [ 'content' => '[directorist_all_listing]', 'option' => 'all_listing_page' ],
+			'single-category' => [ 'content' => '[directorist_category]', 'option' => 'single_category_page' ],
+			'single-location' => [ 'content' => '[directorist_location]', 'option' => 'single_location_page' ],
+			'single-tag'      => [ 'content' => '[directorist_tag]', 'option' => 'single_tag_page' ],
+			'author-profile'  => [ 'content' => '[directorist_author_profile]', 'option' => 'author_profile_page' ],
+			'dashboard'       => [ 'content' => '[directorist_user_dashboard]', 'option' => 'user_dashboard' ],
+			'sign-in'         => [ 'content' => '[directorist_signin_signup]', 'option' => 'signin_signup_page' ],
+			'booking-confirmation'     => [ 'content' => '[directorist_booking_confirmation]', 'option' => 'booking_confirmation' ],
+			'universal-search-results' => [ 'content' => '[directorist_universal_search_result button_text="Search" placeholder="Search listings..."]', 'option' => 'universal_search_result_page' ],
+			'universal-search-form'    => [ 'content' => '[directorist_universal_search_form button_text="Search" placeholder="Search listings..."]', 'option' => '' ],
 		];
-		$slug = sanitize_title( $slug );
+		$slug       = sanitize_title( $slug );
+		$definition = $defaults[ $slug ] ?? null;
+		if ( 'page' === $post_type && '' !== trim( $source_content ) ) {
+			foreach ( $defaults as $candidate ) {
+				if ( $candidate['content'] === trim( $source_content ) ) {
+					$definition = $candidate;
+					break;
+				}
+			}
+		}
+
 		$post = get_page_by_path( $slug, OBJECT, $post_type );
+		if ( ! $post instanceof \WP_Post && is_array( $definition ) && '' !== $definition['option'] ) {
+			$options = (array) get_option( 'atbdp_option', [] );
+			$post    = get_post( absint( $options[ $definition['option'] ] ?? 0 ) );
+			if ( ! $post instanceof \WP_Post || 'page' !== $post->post_type ) {
+				$post = null;
+			}
+		}
+
+		$is_hello = 'post' === $post_type && in_array(
+			$slug,
+			[
+				'hello-world',
+				sanitize_title( translate_with_gettext_context( 'hello-world', 'Default post slug', 'default' ) ),
+			],
+			true
+		);
+		$is_sample = 'page' === $post_type && in_array(
+			$slug,
+			[
+				'sample-page',
+				sanitize_title( translate( 'sample-page', 'default' ) ),
+			],
+			true
+		);
+		$is_privacy = 'page' === $post_type && ( 'privacy-policy' === $slug || false !== strpos( $source_content, 'privacy-policy-tutorial' ) );
+
+		if ( ! $post instanceof \WP_Post && $is_hello ) {
+			$post = get_page_by_path( sanitize_title( translate_with_gettext_context( 'hello-world', 'Default post slug', 'default' ) ), OBJECT, 'post' );
+		} elseif ( ! $post instanceof \WP_Post && $is_sample ) {
+			$post = get_page_by_path( sanitize_title( translate( 'sample-page', 'default' ) ), OBJECT, 'page' );
+		} elseif ( ! $post instanceof \WP_Post && $is_privacy ) {
+			$post = get_post( absint( get_option( 'wp_page_for_privacy_policy' ) ) );
+		}
 		if ( ! $post instanceof \WP_Post ) {
 			return 0;
 		}
-		$matches = isset( $defaults[ $slug ] ) && 'page' === $post_type
-			? $defaults[ $slug ][0] === $post->post_title && $defaults[ $slug ][1] === trim( $post->post_content )
-			: false;
-		if ( 'post' === $post_type && 'hello-world' === $slug && 'Hello world!' === $post->post_title ) {
-			$matches = false !== strpos( wp_strip_all_tags( $post->post_content ), 'Welcome to' ) && false !== strpos( wp_strip_all_tags( $post->post_content ), 'This is your first post.' );
-		} elseif ( 'page' === $post_type && 'sample-page' === $slug && 'Sample Page' === $post->post_title ) {
-			$matches = false !== strpos( wp_strip_all_tags( $post->post_content ), 'This is an example page.' );
-		} elseif ( 'page' === $post_type && 'privacy-policy' === $slug && 'Privacy Policy' === $post->post_title ) {
+		$matches   = is_array( $definition ) && 'page' === $post_type && $definition['content'] === trim( $post->post_content );
+		$normalize = static fn( $text ) => trim( preg_replace( '/\\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES, 'UTF-8' ) ) );
+		if ( $is_hello && translate( 'Hello world!', 'default' ) === $post->post_title ) {
+			$expected = [ translate( 'Welcome to WordPress. This is your first post. Edit or delete it, then start writing!', 'default' ) ];
+			if ( is_multisite() ) {
+				$expected[] = sprintf( translate( 'Welcome to %s. This is your first post. Edit or delete it, then start writing!', 'default' ), get_network()->site_name );
+			}
+			$matches = in_array( $normalize( $post->post_content ), array_map( $normalize, $expected ), true );
+		} elseif ( $is_sample && translate( 'Sample Page', 'default' ) === $post->post_title ) {
+			$matches = true;
+		} elseif ( $is_privacy && translate( 'Privacy Policy', 'default' ) === $post->post_title ) {
 			$matches = (int) get_option( 'wp_page_for_privacy_policy' ) === (int) $post->ID && false !== strpos( $post->post_content, 'privacy-policy-tutorial' );
 		}
 		if (

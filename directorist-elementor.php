@@ -10,7 +10,10 @@
  * Version:         1.0.0
  * Requires PHP:    8.0
  * Requires at least: 6.5
+ * Tested up to:    6.9
  * Requires Plugins: directorist, elementor
+ * License:         GPL v2 or later
+ * License URI:     https://www.gnu.org/licenses/gpl-2.0.html
  *
  * @package DirectoristElementor
  */
@@ -18,6 +21,26 @@
 namespace DirectoristElementor;
 
 defined( 'ABSPATH' ) || exit;
+
+if ( ! defined( 'DIRECTORIST_ELEMENTOR_FILE' ) ) {
+	define( 'DIRECTORIST_ELEMENTOR_FILE', __FILE__ );
+}
+
+if ( ! defined( 'DIRECTORIST_ELEMENTOR_VERSION' ) ) {
+	define( 'DIRECTORIST_ELEMENTOR_VERSION', '1.0.0' );
+}
+
+if ( ! defined( 'DIRECTORIST_ELEMENTOR_PATH' ) ) {
+	define( 'DIRECTORIST_ELEMENTOR_PATH', trailingslashit( plugin_dir_path( DIRECTORIST_ELEMENTOR_FILE ) ) );
+}
+
+if ( ! defined( 'DIRECTORIST_ELEMENTOR_URL' ) ) {
+	define( 'DIRECTORIST_ELEMENTOR_URL', trailingslashit( plugin_dir_url( DIRECTORIST_ELEMENTOR_FILE ) ) );
+}
+
+if ( ! defined( 'DIRECTORIST_ELEMENTOR_BASENAME' ) ) {
+	define( 'DIRECTORIST_ELEMENTOR_BASENAME', plugin_basename( DIRECTORIST_ELEMENTOR_FILE ) );
+}
 
 $autoload_file = __DIR__ . '/vendor/autoload.php';
 

@@ -34,7 +34,7 @@ final class Plugin {
 	 *
 	 * @var string
 	 */
-	public static string $version = '0.1.0';
+	public static string $version = '1.0.0';
 
 	/**
 	 * Constructor.
@@ -54,8 +54,12 @@ final class Plugin {
 	 * @return void
 	 */
 	protected function define_constants(): void {
-		self::$plugin_path = trailingslashit( dirname( __DIR__, 2 ) );
-		self::$plugin_url  = plugin_dir_url( self::$plugin_path . 'directorist-elementor.php' );
+		self::$plugin_path = \defined( 'DIRECTORIST_ELEMENTOR_PATH' )
+			? DIRECTORIST_ELEMENTOR_PATH
+			: trailingslashit( dirname( __DIR__, 2 ) );
+		self::$plugin_url  = \defined( 'DIRECTORIST_ELEMENTOR_URL' )
+			? DIRECTORIST_ELEMENTOR_URL
+			: plugin_dir_url( self::$plugin_path . 'directorist-elementor.php' );
 	}
 
 	/**
@@ -114,7 +118,11 @@ final class Plugin {
 		load_plugin_textdomain(
 			'directorist-elementor',
 			false,
-			dirname( plugin_basename( self::$plugin_path . 'directorist-elementor.php' ) ) . '/languages'
+			dirname(
+				\defined( 'DIRECTORIST_ELEMENTOR_BASENAME' )
+					? DIRECTORIST_ELEMENTOR_BASENAME
+					: plugin_basename( self::$plugin_path . 'directorist-elementor.php' )
+			) . '/languages'
 		);
 	}
 
