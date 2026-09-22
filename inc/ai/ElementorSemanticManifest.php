@@ -87,7 +87,7 @@ final class ElementorSemanticManifest {
 			$map['declared_context'][]   = 'ancestor:directorist_listings_loop';
 			$map['semantic_rule_refs'][] = 'rule:card-template-active-loop-descendant';
 			$map['semantic_rule_refs'][] = 'rule:scoped-child-identities-disjoint-by-directory-view';
-			$map['slots']                = array( 'elements', 'settings.scoped_templates', 'settings.directory_templates', 'settings.view_designs', 'settings.directory_view_designs' );
+			$map['slots']                = array( 'elements', 'scoped_templates[directory_id][view]' );
 			$map['resolver_refs'][]      = 'resolver:listing-card-variant';
 		} elseif ( in_array( $identity, array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination' ), true ) ) {
 			$map['declared_context'][]   = 'ancestor:directorist_listings_loop';
@@ -139,8 +139,11 @@ final class ElementorSemanticManifest {
 		if ( 'container' === $identity ) {
 			return self::identities();
 		}
-		if ( in_array( $identity, array( 'directorist_listings_loop', 'directorist_homepage_search_loop' ), true ) ) {
+		if ( 'directorist_listings_loop' === $identity ) {
 			return array( 'container', 'directorist_listing_card_template', 'directorist_listings_header', 'directorist_listings_search', 'directorist_listings_filters', 'directorist_listings_pagination' );
+		}
+		if ( 'directorist_homepage_search_loop' === $identity ) {
+			return array( 'container', 'directorist_search_directory_types', 'directorist_homepage_search', 'directorist_listings_header', 'directorist_listing_card_template', 'directorist_listings_pagination' );
 		}
 		if ( 'directorist_listing_card_template' === $identity ) {
 			return array_values( array_filter( self::identities(), static fn( string $candidate ): bool => 'container' === $candidate || ( 'directorist_listing_card_template' !== $candidate && 0 === strpos( $candidate, 'directorist_listing_card_' ) ) ) );
@@ -170,7 +173,8 @@ final class ElementorSemanticManifest {
 	private static function custom_fields( ?object $directory, string $field_type ): array {
 		$result = array();
 		foreach ( null !== $directory && isset( $directory->fields ) && is_array( $directory->fields ) ? $directory->fields : array() as $field ) {
-			if ( ! $field instanceof \stdClass || ! isset( $field->field_id, $field->widget ) || $field->widget !== $field_type ) {
+			$accepted = 'color' === $field_type ? array( 'color', 'color_picker' ) : array( $field_type );
+			if ( ! $field instanceof \stdClass || ! isset( $field->field_id, $field->widget ) || ! in_array( $field->widget, $accepted, true ) ) {
 				continue;
 			}
 			$result[] = (object) array(

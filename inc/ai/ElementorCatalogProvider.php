@@ -77,7 +77,7 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 			}
 			$native = $this->server_definition( $identity, $document_kind, $directory );
 			if ( isset( $editor_elements[ $identity ] ) ) {
-				$native = $this->editor_definition( $editor_elements[ $identity ], $document_kind, $directory );
+				$native = $this->editor_definition( $editor_elements[ $identity ], $native, $document_kind, $directory );
 			}
 			if ( null === $native ) {
 				$diagnostics[] = array(
@@ -129,11 +129,12 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 				$server[ $identity ] = $definition;
 			}
 		}
-		$lane         = $this->provider_lane( $editor );
-		$lane_version = $this->provider_lane_version( $lane );
-		$native       = $this->hash( array( $this->elementor_version(), $lane, $lane_version, $server, null === $editor ? null : $this->editor_payload( $editor ) ) );
-		$integration  = $this->hash( array( $this->integration_version(), $this->directorist_version(), $this->build_fingerprint(), $this->extension_state(), $lane, $lane_version ) );
-		$rules        = $this->hash( array( ElementorSemanticManifest::fingerprint(), ElementorControlNormalizer::REVISION, $document_kind, $directory ) );
+		$lane          = $this->provider_lane( $editor );
+		$lane_version  = $this->provider_lane_version( $lane );
+		$theme_builder = $this->theme_builder_fingerprint();
+		$native        = $this->hash( array( $this->elementor_version(), $lane, $lane_version, $server, $theme_builder, null === $editor ? null : $this->editor_payload( $editor ) ) );
+		$integration   = $this->hash( array( $this->integration_version(), $this->directorist_version(), $this->build_fingerprint(), $this->extension_state(), $theme_builder, $lane, $lane_version ) );
+		$rules         = $this->hash( array( ElementorSemanticManifest::fingerprint(), ElementorControlNormalizer::REVISION, $document_kind, $directory ) );
 		return new ProviderCacheFingerprint( $native, $integration, $rules, $this->design_fingerprint( $editor ) );
 	}
 
@@ -163,19 +164,26 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 		);
 	}
 
-	private function editor_definition( object $element, string $document_kind, ?object $directory ): array {
+	private function editor_definition( object $element, ?array $server, string $document_kind, ?object $directory ): array {
+		if ( null === $server || ! isset( $server['id'], $server['kind'], $server['controls'], $server['child_types'] ) || (string) $element->id !== $server['id'] || (string) $element->kind !== $server['kind'] ) {
+			throw new ContractException( 'evidence_stale', 'Elementor editor element differs from the live server registration.' );
+		}
+		$editor_controls = $this->controls( $this->native_array( $element->controls ?? array() ) );
+		foreach ( $editor_controls as $id => $control ) {
+			if ( ! isset( $server['controls'][ $id ] ) || $this->canonical( $control ) !== $this->canonical( array_intersect_key( $server['controls'][ $id ], $control ) ) ) {
+				throw new ContractException( 'evidence_stale', 'Elementor editor controls differ from the live server registration.' );
+			}
+		}
 		$children = array_filter(
 			$this->token_list( $this->native_array( $element->child_types ?? array() ) ),
-			fn( string $identity ): bool => in_array( $identity, ElementorSemanticManifest::identities(), true ) && $this->identity_allowed( $identity, $document_kind, $directory )
+			fn( string $identity ): bool => in_array( $identity, $server['child_types'], true ) && $this->identity_allowed( $identity, $document_kind, $directory )
 		);
-		return array(
-			'id'           => (string) $element->id,
-			'kind'         => (string) $element->kind,
-			'controls'     => $this->controls( $this->native_array( $element->controls ?? array() ) ),
-			'child_types'  => array_values( $children ),
-			'availability' => 'editor_only',
-			'source_ref'   => 'elementor:editor-manager',
-		);
+		if ( count( $children ) !== count( $this->token_list( $this->native_array( $element->child_types ?? array() ) ) ) ) {
+			throw new ContractException( 'evidence_stale', 'Elementor editor child relationships differ from the server contract.' );
+		}
+		$server['availability'] = 'editor_only';
+		$server['source_ref']   = 'elementor:live-manager-bound-editor';
+		return $server;
 	}
 
 	/** Retain exact selected live control facts while removing executable/non-JSON values. */
@@ -186,12 +194,13 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 				continue;
 			}
 			$item = array();
-			foreach ( array( 'type', 'label', 'default', 'condition', 'responsive', 'options', 'selectors' ) as $key ) {
+			foreach ( array( 'type', 'label', 'default', 'condition', 'conditions', 'responsive', 'options', 'selectors' ) as $key ) {
 				if ( array_key_exists( $key, $control ) ) {
 					$value = $this->json_safe( $control[ $key ] );
-					if ( null !== $value || null === $control[ $key ] ) {
-						$item[ $key ] = $value;
+					if ( null === $value && null !== $control[ $key ] ) {
+						throw new ContractException( 'unsupported_contract', 'Elementor control metadata is not bounded JSON.' );
 					}
+					$item[ $key ] = $value;
 				}
 			}
 			$result[ $id ] = $item;
@@ -247,8 +256,12 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 		if ( in_array( $identity, array( 'container', 'heading', 'text-editor', 'image' ), true ) ) {
 			return true;
 		}
+		if ( 0 === strpos( $identity, 'directorist_listing_card_custom_' ) ) {
+			$type = substr( $identity, strlen( 'directorist_listing_card_custom_' ) );
+			return in_array( $type, $this->directory_custom_widgets( $directory ), true );
+		}
 		if ( 'template:single_listing' === $kind ) {
-			return 0 === strpos( $identity, 'directorist_listing_card_' ) || 0 === strpos( $identity, 'directorist_single_listing_' );
+			return 'directorist_listing_card_template' !== $identity && ( 0 === strpos( $identity, 'directorist_listing_card_' ) || 0 === strpos( $identity, 'directorist_single_listing_' ) );
 		}
 		if ( 0 === strpos( $identity, 'directorist_single_listing_' ) ) {
 			return false;
@@ -259,10 +272,6 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 		if ( 'template:home_search' === $kind && 'directorist_listings_loop' === $identity ) {
 			return false;
 		}
-		if ( 0 === strpos( $identity, 'directorist_listing_card_custom_' ) ) {
-			$type = substr( $identity, strlen( 'directorist_listing_card_custom_' ) );
-			return in_array( $type, $this->directory_custom_widgets( $directory ), true );
-		}
 		return true;
 	}
 
@@ -271,9 +280,12 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 			return true;
 		}
 		if ( null === $editor ) {
-			return 'template:archive_listing' === $kind;
+			return 'template:archive_listing' === $kind || ( 0 === strpos( $kind, 'template:' ) && 'free' === $this->provider_lane( null ) );
 		}
-		$payload  = $this->editor_payload( $editor );
+		$payload = $this->editor_payload( $editor );
+		if ( isset( $payload->scope_status ) && 'incomplete' === $payload->scope_status ) {
+			return true;
+		}
 		$expected = ElementorSemanticManifest::document_types( $kind, $directory );
 		if ( ! isset( $payload->document_type ) || ! is_string( $payload->document_type ) || ! in_array( $payload->document_type, $expected, true ) ) {
 			return true;
@@ -298,13 +310,19 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 			throw new ContractException( 'evidence_stale', 'Editor snapshot document scope differs from the catalog request.' );
 		}
 		$payload = $this->editor_payload( $editor );
-		foreach ( array( 'document_ref', 'document_type', 'provider_lane', 'elements', 'breakpoints', 'epoch', 'revision', 'base_native_revision' ) as $property ) {
+		foreach ( array( 'document_ref', 'document_type', 'provider_lane', 'elements', 'breakpoints', 'epoch', 'revision', 'base_native_revision', 'contract_revision', 'scope_revision', 'scope_status' ) as $property ) {
 			if ( ! property_exists( $payload, $property ) ) {
 				throw new ContractException( 'evidence_stale', 'Elementor editor evidence is incomplete.' );
 			}
 		}
 		if ( ! in_array( $payload->provider_lane, array( 'free', 'elementor-pro', 'pro-elements' ), true ) ) {
 			throw new ContractException( 'evidence_stale', 'Elementor provider lane is invalid.' );
+		}
+		if ( ! defined( 'DirectoristAIPro\\Builder\\ElementorEditorSnapshotBinding::CONTRACT_REVISION' ) || \DirectoristAIPro\Builder\ElementorEditorSnapshotBinding::CONTRACT_REVISION !== $payload->contract_revision ) {
+			throw new ContractException( 'evidence_stale', 'Elementor editor contract revision is unsupported.' );
+		}
+		if ( ! in_array( $payload->scope_status, array( 'complete', 'incomplete', 'not_present' ), true ) || ! is_string( $payload->scope_revision ) || ! preg_match( '/^[a-f0-9]{64}$/D', $payload->scope_revision ) ) {
+			throw new ContractException( 'evidence_stale', 'Elementor scope evidence is invalid.' );
 		}
 	}
 
@@ -333,15 +351,9 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 	}
 
 	private function design_fingerprint( ?CatalogEditorSnapshot $editor ): string {
-		$plugin = $this->elementor();
-		$kit    = null;
-		if ( null !== $plugin && isset( $plugin->kits_manager ) && method_exists( $plugin->kits_manager, 'get_active_kit_for_frontend' ) ) {
-			$active = $plugin->kits_manager->get_active_kit_for_frontend();
-			if ( is_object( $active ) && method_exists( $active, 'get_settings' ) ) {
-				$kit = $this->json_safe( $active->get_settings() );
-			}
-		}
-		return $this->hash( array( get_option( 'elementor_active_kit', 0 ), $kit, $this->breakpoints( $editor ), get_option( 'stylesheet', '' ), get_option( 'template', '' ) ) );
+		$kit_id = absint( get_option( 'elementor_active_kit', 0 ) );
+		$kit    = $kit_id > 0 ? $this->json_safe( get_post_meta( $kit_id, '_elementor_page_settings', true ) ) : null;
+		return $this->hash( array( $kit_id, get_post_field( 'post_modified_gmt', $kit_id ), $kit, $this->breakpoints( $editor ), get_option( 'stylesheet', '' ), get_option( 'template', '' ) ) );
 	}
 
 	private function provider_lane( ?CatalogEditorSnapshot $editor ): string {
@@ -362,11 +374,11 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 	}
 
 	private function directory_custom_widgets( ?object $directory ): array {
-		$allowed = array( 'text', 'textarea', 'number', 'select', 'radio', 'checkbox', 'date', 'time', 'url', 'color' );
+		$allowed = array( 'text', 'textarea', 'number', 'select', 'radio', 'checkbox', 'date', 'time', 'url', 'color', 'color_picker' );
 		$result  = array();
 		foreach ( null !== $directory && isset( $directory->fields ) && is_array( $directory->fields ) ? $directory->fields : array() as $field ) {
 			if ( is_object( $field ) && isset( $field->widget ) && is_string( $field->widget ) && in_array( $field->widget, $allowed, true ) ) {
-				$result[] = $field->widget;
+				$result[] = 'color_picker' === $field->widget ? 'color' : $field->widget;
 			}
 		}
 		return array_values( array_unique( $result ) );
@@ -376,8 +388,40 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 		return array( 'map' => function_exists( 'directorist_get_map_provider' ) || defined( 'DIRECTORIST_MAPS_VERSION' ) );
 	}
 
+	private function theme_builder_fingerprint(): array {
+		$types      = array();
+		$conditions = array();
+		$plugin     = $this->elementor();
+		if ( null !== $plugin && isset( $plugin->documents ) && method_exists( $plugin->documents, 'get_document_types' ) ) {
+			foreach ( array( 'directorist-listing-category-archive', 'directorist-listing-location-archive', 'directorist-listing-tag-archive', 'directorist-listing-author-archive', 'directorist-home-search-result' ) as $type ) {
+				$registered     = $plugin->documents->get_document_type( $type, '' );
+				$types[ $type ] = is_string( $registered ) ? $registered : ( is_object( $registered ) ? get_class( $registered ) : null );
+			}
+			foreach ( array_keys( $plugin->documents->get_document_types() ) as $type ) {
+				if ( 0 === strpos( (string) $type, 'directorist-single-listing-directory-' ) ) {
+					$types[ (string) $type ] = true;
+				}
+			}
+		}
+		if ( class_exists( '\\ElementorPro\\Modules\\ThemeBuilder\\Module' ) ) {
+			$manager = \ElementorPro\Modules\ThemeBuilder\Module::instance()->get_conditions_manager();
+			if ( is_object( $manager ) && method_exists( $manager, 'get_condition' ) ) {
+				foreach ( array( 'directorist_listing', 'directorist_listing_category_archives', 'directorist_listing_location_archives', 'directorist_listing_tag_archives', 'directorist_listing_author_archive', 'directorist_home_search_result' ) as $name ) {
+					$condition           = $manager->get_condition( $name );
+					$conditions[ $name ] = is_object( $condition ) ? get_class( $condition ) : null;
+				}
+			}
+		}
+		ksort( $types, SORT_STRING );
+		ksort( $conditions, SORT_STRING );
+		return array(
+			'types'      => $types,
+			'conditions' => $conditions,
+		);
+	}
+
 	private function build_fingerprint(): string {
-		$files = array( __FILE__, __DIR__ . '/ElementorSemanticManifest.php', dirname( __DIR__ ) . '/elementor-v4/WidgetRegistrar.php', dirname( __DIR__ ) . '/elementor-v4/ElementRegistrar.php' );
+		$files = array( __FILE__, __DIR__ . '/ElementorSemanticManifest.php', dirname( __DIR__ ) . '/elementor-v4/WidgetRegistrar.php', dirname( __DIR__ ) . '/elementor-v4/ElementRegistrar.php', dirname( __DIR__ ) . '/elementor-v4/themebuilder/ThemeBuilderSupport.php', dirname( __DIR__ ) . '/elementor-v4/elements/loop/ListingCardTemplateElement.php', dirname( __DIR__ ) . '/elementor-v4/composition/StructureDefaults.php', dirname( __DIR__ ) . '/elementor-v4/context/RenderContext.php' );
 		return $this->hash( array_map( static fn( string $file ): string => is_readable( $file ) ? hash_file( 'sha256', $file ) : 'missing', $files ) );
 	}
 
