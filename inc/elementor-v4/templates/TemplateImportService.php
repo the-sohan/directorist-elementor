@@ -31,6 +31,7 @@ class TemplateImportService {
 	 * @var array<string,array<string,string>>
 	 */
 	protected array $active_import_actions = [];
+	protected string $active_component_package_file = '';
 
 	/**
 	 * Elementor posts restored and remapped directly from package JSON.
@@ -786,6 +787,7 @@ class TemplateImportService {
 	 * @return array<string,mixed>
 	 */
 	protected function finalize_elementor_kit_import( ImportSession $session, array $manifest, array $raw_result, string $package_file, array $args = [], string $elementor_session_id = '', array $existing_term_map = [] ): array {
+		$this->active_component_package_file = $package_file;
 		$this->active_term_slug_map = (array) ( $args['term_slug_map'] ?? [] );
 		$imported_posts      = $this->import_phase( 'native-post-map', fn() => $this->collect_elementor_kit_imported_posts( $raw_result, $elementor_session_id ), $session );
 		$package_media_urls  = $this->read_elementor_kit_attachment_urls( $package_file );
@@ -970,6 +972,7 @@ class TemplateImportService {
 		$this->active_pricing_plan_id_map = [];
 		$this->active_import_actions = [];
 		$this->active_normalized_elementor_post_ids = [];
+		$this->active_component_package_file = '';
 
 		return $result;
 	}
@@ -1103,7 +1106,8 @@ class TemplateImportService {
 				$result['media_id_map'],
 				$conflict_behavior,
 				$source_site_url,
-				$apply_site_settings
+				$apply_site_settings,
+				(string) ( $this->active_component_package_file ?? '' )
 			);
 			$result['media_id_map'] = $directory_result['media_id_map'];
 			$result['errors'] = array_merge( $result['errors'], $directory_result['errors'] );
@@ -1118,7 +1122,8 @@ class TemplateImportService {
 				$term_id_map,
 				$result['media_id_map'],
 				$conflict_behavior,
-				$source_site_url
+				$source_site_url,
+				(string) ( $this->active_component_package_file ?? '' )
 			);
 			$result['media_id_map'] = $listings_result['media_id_map'];
 			$result['errors'] = array_merge( $result['errors'], $listings_result['errors'] );
@@ -1314,7 +1319,7 @@ class TemplateImportService {
 	 * @param string                           $source_site_url Source site URL.
 	 * @return array<string,mixed>
 	 */
-	protected function import_directory_types_component( ImportSession $session, array $component, array $term_id_map, array $media_id_map, string $conflict_behavior, string $source_site_url, bool $apply_site_settings = true ): array {
+	protected function import_directory_types_component( ImportSession $session, array $component, array $term_id_map, array $media_id_map, string $conflict_behavior, string $source_site_url, bool $apply_site_settings = true, string $package_file = '' ): array {
 		$output = [
 			'result'       => [
 				'imported' => 0,
@@ -1337,7 +1342,8 @@ class TemplateImportService {
 			$session,
 			(array) ( $component['media'] ?? [] ),
 			$output['media_id_map'],
-			$output['warnings']
+			$output['warnings'],
+			$package_file
 		);
 
 		$default_directory_id = 0;
@@ -1507,7 +1513,7 @@ class TemplateImportService {
 	 * @param string                           $source_site_url Source site URL.
 	 * @return array<string,mixed>
 	 */
-	protected function import_listings_component( ImportSession $session, array $component, array $term_id_map, array $media_id_map, string $conflict_behavior, string $source_site_url ): array {
+	protected function import_listings_component( ImportSession $session, array $component, array $term_id_map, array $media_id_map, string $conflict_behavior, string $source_site_url, string $package_file = '' ): array {
 		$output = [
 			'result'       => [
 				'imported' => 0,
@@ -1529,7 +1535,8 @@ class TemplateImportService {
 			$session,
 			(array) ( $component['media'] ?? [] ),
 			$output['media_id_map'],
-			$output['warnings']
+			$output['warnings'],
+			$package_file
 		);
 
 		foreach ( (array) ( $component['listings'] ?? [] ) as $listing ) {
@@ -1630,7 +1637,7 @@ class TemplateImportService {
 	 * @param array<int,string>              $warnings Import warnings.
 	 * @return array<int,int>
 	 */
-	protected function import_component_media( ImportSession $session, array $items, array $media_id_map, array &$warnings ): array {
+	protected function import_component_media( ImportSession $session, array $items, array $media_id_map, array &$warnings, string $package_file = '' ): array {
 		foreach ( $items as $key => $item ) {
 			if ( ! is_array( $item ) ) {
 				continue;
@@ -1644,6 +1651,14 @@ class TemplateImportService {
 			}
 
 			$local_id = absint( $media_id_map[ $source_id ] ?? 0 );
+
+			if ( $local_id <= 0 || 'attachment' !== get_post_type( $local_id ) ) {
+				$local_id = $this->import_phase(
+					'component-packaged-media-' . $source_id . '-' . md5( (string) ( $item['package_path'] ?? '' ) ),
+					fn() => $this->import_packaged_media_attachment( $session, $source_id, $source_url, $item, $package_file ),
+					$session
+				);
+			}
 
 			if ( $local_id <= 0 || 'attachment' !== get_post_type( $local_id ) ) {
 				$local_id = $this->import_phase( 'component-media-' . $source_id . '-' . md5( $source_url ), fn() => $this->import_remote_media_attachment( $session, $source_id, $source_url ), $session );
@@ -5125,26 +5140,32 @@ class TemplateImportService {
 				if ( $tracked_source_id > 0 && $tracked_source_id !== $source_id ) {
 					unset( $media_id_map[ $source_id ] );
 					$media_id_map[ $tracked_source_id ] = $local_id;
-					$this->track_imported_media( $session, $tracked_source_id, $local_id, 'updated' );
 					$session->map_id( 'attachment_imported_id', (string) $source_id, $local_id );
-					continue;
+					$source_id = $tracked_source_id;
 				}
 			}
 
 			$source_uid = $session->get_package_id() . ':attachment:' . $source_id;
 
-			if ( $current_uid === $source_uid ) {
-				$this->track_imported_media( $session, $source_id, $local_id, 'updated' );
-				continue;
+			$existing_ids = $this->find_existing_imported_attachment_ids( $source_uid, $local_id );
+			$existing_id  = 0;
+			foreach ( $existing_ids as $candidate_id ) {
+				if ( $this->attachment_file_exists( $candidate_id ) ) {
+					$existing_id = $candidate_id;
+					break;
+				}
 			}
-
-			$existing_id = $this->find_existing_imported_post_id( $source_uid, $local_id );
+			if ( $existing_id <= 0 && ! empty( $existing_ids ) ) {
+				$existing_id = reset( $existing_ids );
+			}
 
 			if ( $existing_id > 0 && 'attachment' === get_post_type( $existing_id ) ) {
 				if ( ! $this->attachment_file_exists( $existing_id ) ) {
 					$media_id_map[ $source_id ]    = $local_id;
 					$media_id_map[ $existing_id ]  = $local_id;
-					$duplicate_ids[ $existing_id ] = $local_id;
+					foreach ( $existing_ids as $duplicate_id ) {
+						$duplicate_ids[ $duplicate_id ] = $local_id;
+					}
 					$this->track_imported_media( $session, $source_id, $local_id, 'updated' );
 					$session->map_id( 'attachment_imported_id', (string) $existing_id, $local_id );
 					continue;
@@ -5153,6 +5174,11 @@ class TemplateImportService {
 				$media_id_map[ $source_id ] = $existing_id;
 				$media_id_map[ $local_id ]  = $existing_id;
 				$duplicate_ids[ $local_id ] = $existing_id;
+				foreach ( $existing_ids as $duplicate_id ) {
+					if ( $duplicate_id !== $existing_id ) {
+						$duplicate_ids[ $duplicate_id ] = $existing_id;
+					}
+				}
 				$this->track_imported_media( $session, $source_id, $existing_id, 'updated' );
 				$session->map_id( 'attachment_imported_id', (string) $local_id, $existing_id );
 				continue;
@@ -5165,6 +5191,28 @@ class TemplateImportService {
 			'media_id_map'  => $media_id_map,
 			'duplicate_ids' => $duplicate_ids,
 		];
+	}
+
+	/** Find every prior package-owned attachment for deterministic deduplication. */
+	protected function find_existing_imported_attachment_ids( string $source_uid, int $exclude_id = 0 ): array {
+		return array_values(
+			array_map(
+				'absint',
+				get_posts(
+					[
+						'post_type'      => 'attachment',
+						'post_status'    => [ 'inherit', 'private', 'publish', 'trash' ],
+						'posts_per_page' => -1,
+						'fields'         => 'ids',
+						'orderby'        => 'ID',
+						'order'          => 'ASC',
+						'post__not_in'   => $exclude_id > 0 ? [ $exclude_id ] : [],
+						'meta_key'       => '_directorist_import_source_uid',
+						'meta_value'     => $source_uid,
+					]
+				)
+			)
+		);
 	}
 
 	/**
@@ -5260,6 +5308,117 @@ class TemplateImportService {
 		update_post_meta( $local_id, '_directorist_import_package_id', $session->get_package_id() );
 		update_post_meta( $local_id, '_directorist_import_package_version', $session->get_package_version() );
 		update_post_meta( $local_id, '_directorist_import_last_imported_at', current_time( 'mysql' ) );
+	}
+
+	/**
+	 * Import component media embedded in the package before trying its remote URL.
+	 *
+	 * @param ImportSession       $session Import session.
+	 * @param int                 $source_id Source attachment ID.
+	 * @param string              $source_url Original source URL.
+	 * @param array<string,mixed> $item Component media descriptor.
+	 * @param string              $package_file Package archive.
+	 * @return int
+	 */
+	protected function import_packaged_media_attachment( ImportSession $session, int $source_id, string $source_url, array $item, string $package_file ): int {
+		$package_path = ltrim( (string) ( $item['package_path'] ?? '' ), '/' );
+		$filename     = basename( $package_path );
+
+		if ( $source_id <= 0
+			|| '' === $package_file
+			|| ! is_readable( $package_file )
+			|| ! preg_match( '#^directorist/media/' . preg_quote( (string) $source_id, '#' ) . '/[A-Za-z0-9][A-Za-z0-9._-]*$#D', $package_path )
+			|| sanitize_file_name( $filename ) !== $filename ) {
+			return 0;
+		}
+
+		$source_uid  = $session->get_package_id() . ':attachment:' . $source_id;
+		$existing_ids = $this->find_existing_imported_attachment_ids( $source_uid );
+		$mapped_id    = absint( $session->get_mapped_id( 'attachment', (string) $source_id ) );
+		if ( $mapped_id > 0 && 'attachment' === get_post_type( $mapped_id ) ) {
+			$existing_ids[] = $mapped_id;
+		}
+		$existing_ids = array_values( array_unique( array_filter( array_map( 'absint', $existing_ids ) ) ) );
+		sort( $existing_ids, SORT_NUMERIC );
+		$retained_id = 0;
+		foreach ( $existing_ids as $candidate_id ) {
+			if ( $this->attachment_file_exists( $candidate_id ) ) {
+				$retained_id = $candidate_id;
+				break;
+			}
+		}
+		if ( $retained_id > 0 ) {
+			$duplicates = [];
+			foreach ( $existing_ids as $duplicate_id ) {
+				if ( $duplicate_id !== $retained_id ) {
+					$duplicates[ $duplicate_id ] = $retained_id;
+				}
+			}
+			$this->delete_reconciled_media_duplicates( $duplicates );
+			$this->track_imported_media( $session, $source_id, $retained_id, 'updated' );
+
+			return $retained_id;
+		}
+
+		$zip = new ZipArchive();
+		if ( true !== $zip->open( $package_file ) ) {
+			return 0;
+		}
+
+		$index = $zip->locateName( $package_path, ZipArchive::FL_NOCASE );
+		$stat  = false !== $index ? $zip->statIndex( $index ) : false;
+		$bytes = absint( $item['bytes'] ?? 0 );
+		$hash  = strtolower( (string) ( $item['sha256'] ?? '' ) );
+		if ( false === $index || ! is_array( $stat ) || $bytes <= 0 || $bytes !== (int) $stat['size'] || ! preg_match( '/^[a-f0-9]{64}$/', $hash ) ) {
+			$zip->close();
+			return 0;
+		}
+
+		$stream = $zip->getStream( (string) $stat['name'] );
+		$temp   = wp_tempnam( $filename );
+		$output = $stream && $temp ? fopen( $temp, 'wb' ) : false;
+		$copied = $stream && $output ? stream_copy_to_stream( $stream, $output ) : false;
+		if ( is_resource( $stream ) ) {
+			fclose( $stream );
+		}
+		if ( is_resource( $output ) ) {
+			fclose( $output );
+		}
+		$zip->close();
+
+		if ( false === $copied || ! is_file( $temp ) || $bytes !== (int) filesize( $temp ) || ! hash_equals( $hash, strtolower( (string) hash_file( 'sha256', $temp ) ) ) ) {
+			if ( $temp && is_file( $temp ) ) {
+				wp_delete_file( $temp );
+			}
+			return 0;
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		$local_id = media_handle_sideload(
+			[
+				'name'     => $filename,
+				'tmp_name' => $temp,
+				'error'    => 0,
+				'size'     => $bytes,
+			],
+			0,
+			sanitize_text_field( (string) ( $item['title'] ?? '' ) )
+		);
+
+		if ( is_wp_error( $local_id ) ) {
+			if ( is_file( $temp ) ) {
+				wp_delete_file( $temp );
+			}
+			return 0;
+		}
+
+		$local_id = absint( $local_id );
+		update_post_meta( $local_id, '_directorist_import_original_url', esc_url_raw( $source_url ) );
+		$this->track_imported_media( $session, $source_id, $local_id, 'created' );
+
+		return $local_id;
 	}
 
 	/**
