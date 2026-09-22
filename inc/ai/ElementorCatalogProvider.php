@@ -103,9 +103,9 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 			);
 		}
 		$versions = array(
-			'elementor'             => $environment->version( 'elementor' ) ?? $this->elementor_version(),
-			'directorist/core'      => $environment->version( 'directorist/core' ) ?? $this->directorist_version(),
-			'directorist-elementor' => $environment->version( 'directorist-elementor' ) ?? $this->integration_version(),
+			'elementor'             => $this->elementor_version(),
+			'directorist/core'      => $this->directorist_version(),
+			'directorist-elementor' => $this->integration_version(),
 		);
 		return new ProviderSnapshot(
 			$versions['elementor'],
@@ -119,20 +119,20 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 	}
 
 	private function fingerprints( string $document_kind, ?CatalogEditorSnapshot $editor, ?object $directory ): ProviderCacheFingerprint {
-		$server = array();
+		$registry = array();
 		foreach ( ElementorSemanticManifest::identities() as $identity ) {
 			if ( ! $this->identity_allowed( $identity, $document_kind, $directory ) ) {
 				continue;
 			}
-			$definition = $this->server_definition( $identity, $document_kind, $directory );
-			if ( null !== $definition ) {
-				$server[ $identity ] = $definition;
+			$kind = $this->manager_kind( $identity );
+			if ( null !== $kind ) {
+				$registry[ $identity ] = $kind;
 			}
 		}
 		$lane          = $this->provider_lane( $editor );
 		$lane_version  = $this->provider_lane_version( $lane );
 		$theme_builder = $this->theme_builder_fingerprint();
-		$native        = $this->hash( array( $this->elementor_version(), $lane, $lane_version, $server, $theme_builder, null === $editor ? null : $this->editor_payload( $editor ) ) );
+		$native        = $this->hash( array( $this->elementor_version(), $lane, $lane_version, $registry, $theme_builder, null === $editor ? null : $this->editor_payload( $editor ) ) );
 		$integration   = $this->hash( array( $this->integration_version(), $this->directorist_version(), $this->build_fingerprint(), $this->extension_state(), $theme_builder, $lane, $lane_version ) );
 		$rules         = $this->hash( array( ElementorSemanticManifest::fingerprint(), ElementorControlNormalizer::REVISION, $document_kind, $directory ) );
 		return new ProviderCacheFingerprint( $native, $integration, $rules, $this->design_fingerprint( $editor ) );
@@ -154,6 +154,7 @@ final class ElementorCatalogProvider implements CatalogProvider, CatalogFingerpr
 		if ( ! is_object( $element ) || ! method_exists( $element, 'get_name' ) || (string) $element->get_name() !== $identity || ! method_exists( $element, 'get_controls' ) ) {
 			return null;
 		}
+		do_action( 'directorist_elementor_ai_catalog_control_scan', $identity );
 		return array(
 			'id'           => $identity,
 			'kind'         => $kind,
