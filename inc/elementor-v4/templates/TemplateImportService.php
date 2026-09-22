@@ -24,6 +24,7 @@ class TemplateImportService {
 	 */
 	protected array $active_pricing_plan_id_map = [];
 	protected array $active_term_slug_map = [];
+	protected array $active_author_id_map = [];
 
 	/**
 	 * Conflict result for source posts in the active import.
@@ -303,12 +304,34 @@ class TemplateImportService {
 
 	protected function prepare_import_execution(): void {
 		wp_raise_memory_limit( 'admin' );
+		$this->ensure_elementor_notes_schema();
 		if ( $this->import_job && function_exists( 'ignore_user_abort' ) ) {
 			ignore_user_abort( true );
 		}
 		if ( function_exists( 'set_time_limit' ) ) {
 			set_time_limit( 0 );
 		}
+	}
+
+	/** Initialize Elementor Pro's per-site Notes tables before document hooks run. */
+	protected function ensure_elementor_notes_schema(): void {
+		if ( ! class_exists( '\ElementorPro\Modules\Notes\Database\Notes_Database_Updater' ) ) {
+			return;
+		}
+		global $wpdb;
+		$tables = [ $wpdb->prefix . 'e_notes', $wpdb->prefix . 'e_notes_users_relations' ];
+		$missing = false;
+		foreach ( $tables as $table ) {
+			if ( $table !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) {
+				$missing = true;
+				break;
+			}
+		}
+		if ( ! $missing ) {
+			return;
+		}
+		delete_option( 'elementor_notes_db_version' );
+		( new \ElementorPro\Modules\Notes\Database\Notes_Database_Updater() )->up();
 	}
 
 	/**
@@ -829,6 +852,7 @@ class TemplateImportService {
 		$failed           = array_merge( $failed, $component_import['errors'] );
 		$warnings         = array_merge( $warnings, $component_import['warnings'] );
 		$this->active_pricing_plan_id_map = $component_import['pricing_plan_id_map'];
+		$this->active_author_id_map = (array) ( $component_import['author_id_map'] ?? [] );
 
 		foreach ( $imported_posts as $imported_post ) {
 			$stats = $this->import_phase(
@@ -852,17 +876,35 @@ class TemplateImportService {
 				$media_id_map,
 				$conflict_behavior,
 				(string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' ),
-				! empty( $args['apply_site_settings'] )
+				! empty( $args['apply_site_settings'] ) || ! empty( $args['include_settings'] )
 			), $session );
-			if ( empty( $args['apply_site_settings'] ) ) {
+			if ( empty( $args['apply_site_settings'] ) && empty( $args['include_settings'] ) ) {
 				$this->restore_default_directory( absint( $args['directory_default_id'] ?? 0 ) );
 			}
 			$media_id_map = $content_components['media_id_map'];
+			$this->active_author_id_map = (array) ( $content_components['author_id_map'] ?? [] );
 			$component_import['results'] = array_merge( $component_import['results'], $content_components['results'] );
 			$component_import['errors'] = array_merge( $component_import['errors'], $content_components['errors'] );
 			$component_import['warnings'] = array_merge( $component_import['warnings'], $content_components['warnings'] );
 			$failed = array_merge( $failed, $content_components['errors'] );
 			$warnings = array_merge( $warnings, $content_components['warnings'] );
+
+			$imported_post_map = [];
+			foreach ( $imported_posts as $imported_post ) {
+				$source_post_id = absint( $imported_post['source_id'] ?? 0 );
+				$post_type = sanitize_key( (string) ( $imported_post['post_type'] ?? '' ) );
+				$target_post_id = absint( $this->get_mapped_post_id( $session, $post_type, (string) $source_post_id ) );
+				if ( $source_post_id > 0 && $target_post_id > 0 ) {
+					$imported_post_map[ $source_post_id ] = $target_post_id;
+				}
+			}
+			foreach ( (array) ( $component_import['payload']['listings']['post_authors'] ?? [] ) as $source_post_id => $source_author_id ) {
+				$target_post_id = absint( $imported_post_map[ absint( $source_post_id ) ] ?? 0 );
+				$target_author_id = absint( $content_components['author_id_map'][ absint( $source_author_id ) ] ?? 0 );
+				if ( $target_post_id > 0 && $target_author_id > 0 && (int) get_post_field( 'post_author', $target_post_id ) !== $target_author_id ) {
+					wp_update_post( [ 'ID' => $target_post_id, 'post_author' => $target_author_id ] );
+				}
+			}
 		}
 
 		if ( ! empty( $args['include_templates'] ) ) {
@@ -973,6 +1015,7 @@ class TemplateImportService {
 		$this->active_import_actions = [];
 		$this->active_normalized_elementor_post_ids = [];
 		$this->active_component_package_file = '';
+		$this->active_author_id_map = [];
 
 		return $result;
 	}
@@ -986,6 +1029,7 @@ class TemplateImportService {
 		return [
 			'results'             => [],
 			'pricing_plan_id_map' => [],
+			'author_id_map'       => [],
 			'errors'              => [],
 			'warnings'            => [],
 			'payload'             => [],
@@ -1034,6 +1078,16 @@ class TemplateImportService {
 		$result['payload'] = isset( $payload['components'] ) && is_array( $payload['components'] )
 			? $payload['components']
 			: [];
+		$source_site_url = (string) ( $manifest['directorist']['source_site_url'] ?? $manifest['site'] ?? '' );
+		$author_import = $this->import_component_authors(
+			$session,
+			(array) ( $result['payload']['listings']['authors'] ?? [] ),
+			[],
+			$source_site_url
+		);
+		$result['author_id_map'] = $author_import['id_map'];
+		$result['results']['authors'] = [ 'imported' => $author_import['imported'], 'updated' => $author_import['updated'] ];
+		$result['warnings'] = array_merge( $result['warnings'], $author_import['warnings'] );
 
 		$pricing = isset( $payload['components']['pricing_plans'] ) && is_array( $payload['components']['pricing_plans'] )
 			? $payload['components']['pricing_plans']
@@ -1096,6 +1150,7 @@ class TemplateImportService {
 			'errors'       => [],
 			'warnings'     => [],
 			'media_id_map' => $media_id_map,
+			'author_id_map'=> [],
 		];
 
 		if ( ! empty( $components['directory_types'] ) && is_array( $components['directory_types'] ) ) {
@@ -1126,6 +1181,7 @@ class TemplateImportService {
 				(string) ( $this->active_component_package_file ?? '' )
 			);
 			$result['media_id_map'] = $listings_result['media_id_map'];
+			$result['author_id_map'] = (array) ( $listings_result['author_id_map'] ?? [] );
 			$result['errors'] = array_merge( $result['errors'], $listings_result['errors'] );
 			$result['warnings'] = array_merge( $result['warnings'], $listings_result['warnings'] );
 			$result['results']['listings'] = $listings_result['result'];
@@ -1222,12 +1278,41 @@ class TemplateImportService {
 
 		if ( $updated > 0 ) {
 			update_option( 'atbdp_option', $options );
+		}
 
-			if ( $rewrite ) {
-				flush_rewrite_rules( false );
+		$wordpress = isset( $component['wordpress'] ) && is_array( $component['wordpress'] ) ? $component['wordpress'] : [];
+		foreach ( [ 'blogname', 'blogdescription' ] as $option_name ) {
+			if ( array_key_exists( $option_name, $wordpress ) ) {
+				$value = sanitize_text_field( (string) $wordpress[ $option_name ] );
+				if ( (string) get_option( $option_name, '' ) !== $value ) {
+					update_option( $option_name, $value );
+					$updated++;
+				}
 			}
-
-			$session->log( 'info', __( 'Restored portable Directorist site settings.', 'directorist-elementor' ), [ 'settings' => $updated ] );
+		}
+		if ( array_key_exists( 'permalink_structure', $wordpress ) ) {
+			$permalink = (string) $wordpress['permalink_structure'];
+			if ( (string) get_option( 'permalink_structure', '' ) !== $permalink ) {
+				update_option( 'permalink_structure', $permalink );
+				$updated++;
+				$rewrite = true;
+			}
+		}
+		if ( is_ssl() ) {
+			foreach ( [ 'home', 'siteurl' ] as $option_name ) {
+				$current_url = (string) get_option( $option_name, '' );
+				if ( '' !== $current_url && 'https' !== wp_parse_url( $current_url, PHP_URL_SCHEME ) ) {
+					update_option( $option_name, set_url_scheme( $current_url, 'https' ) );
+					$updated++;
+				}
+			}
+		}
+		if ( $rewrite ) {
+			flush_rewrite_rules( false );
+		}
+		$this->prune_unowned_installer_page_duplicates( $options );
+		if ( $updated > 0 ) {
+			$session->log( 'info', __( 'Restored portable Directorist and WordPress site settings.', 'directorist-elementor' ), [ 'settings' => $updated ] );
 		}
 
 		$result['applied'] = true;
@@ -1235,6 +1320,26 @@ class TemplateImportService {
 		$result['updated'] = $updated;
 
 		return $result;
+	}
+
+	/** Remove shortcode-only installer pages regenerated beside imported owned pages. */
+	protected function prune_unowned_installer_page_duplicates( array $options ): void {
+		$defaults = [
+			'search_listing' => '[directorist_search_listing]', 'search_result_page' => '[directorist_search_result]',
+			'add_listing_page' => '[directorist_add_listing]', 'all_listing_page' => '[directorist_all_listing]',
+			'single_category_page' => '[directorist_category]', 'single_location_page' => '[directorist_location]',
+			'single_tag_page' => '[directorist_tag]', 'author_profile_page' => '[directorist_author_profile]',
+			'user_dashboard' => '[directorist_user_dashboard]', 'signin_signup_page' => '[directorist_signin_signup]',
+			'booking_confirmation' => '[directorist_booking_confirmation]',
+		];
+		foreach ( $defaults as $option_key => $shortcode ) {
+			$keep_id = absint( $options[ $option_key ] ?? 0 );
+			if ( $keep_id <= 0 ) { continue; }
+			foreach ( get_posts( [ 'post_type' => 'page', 'post_status' => 'any', 'posts_per_page' => -1, 's' => trim( $shortcode, '[]' ) ] ) as $page ) {
+				if ( (int) $page->ID === $keep_id || trim( (string) $page->post_content ) !== $shortcode || '' !== (string) get_post_meta( $page->ID, '_directorist_import_package_id', true ) || $page->post_date !== $page->post_modified ) { continue; }
+				wp_delete_post( $page->ID, true );
+			}
+		}
 	}
 
 	/**
@@ -1331,6 +1436,7 @@ class TemplateImportService {
 			'errors'       => [],
 			'warnings'     => [],
 			'media_id_map' => $media_id_map,
+			'author_id_map'=> [],
 		];
 
 		if ( 'directorist-directory-types-v1' !== (string) ( $component['schema_version'] ?? '' ) ) {
@@ -1345,7 +1451,6 @@ class TemplateImportService {
 			$output['warnings'],
 			$package_file
 		);
-
 		$default_directory_id = 0;
 		foreach ( (array) ( $component['directories'] ?? [] ) as $directory ) {
 			if ( ! is_array( $directory ) ) {
@@ -1538,6 +1643,16 @@ class TemplateImportService {
 			$output['warnings'],
 			$package_file
 		);
+		$author_import = $this->import_component_authors(
+			$session,
+			(array) ( $component['authors'] ?? [] ),
+			$output['media_id_map'],
+			$source_site_url
+		);
+		$author_id_map = $author_import['id_map'];
+		$output['author_id_map'] = $author_id_map;
+		$output['result']['authors'] = [ 'imported' => $author_import['imported'], 'updated' => $author_import['updated'] ];
+		$output['warnings'] = array_merge( $output['warnings'], $author_import['warnings'] );
 
 		foreach ( (array) ( $component['listings'] ?? [] ) as $listing ) {
 			if ( ! is_array( $listing ) ) {
@@ -1560,6 +1675,12 @@ class TemplateImportService {
 			if ( 'skipped' === $action || ( 'skip' === $conflict_behavior && 'created' !== $action ) ) {
 				$output['result']['skipped']++;
 				continue;
+			}
+
+			$source_author_id = absint( $listing['author_source_id'] ?? 0 );
+			$target_author_id = absint( $author_id_map[ $source_author_id ] ?? 0 );
+			if ( $target_author_id > 0 && (int) get_post_field( 'post_author', $target_id ) !== $target_author_id ) {
+				wp_update_post( [ 'ID' => $target_id, 'post_author' => $target_author_id ] );
 			}
 
 			$media_meta_keys = array_values(
@@ -1626,6 +1747,64 @@ class TemplateImportService {
 		}
 
 		return $output;
+	}
+
+	/** Import safe package-owned listing authors. */
+	protected function import_component_authors( ImportSession $session, array $authors, array $media_id_map, string $source_site_url ): array {
+		$result = [ 'id_map' => [], 'imported' => 0, 'updated' => 0, 'warnings' => [] ];
+		foreach ( $authors as $key => $author ) {
+			if ( ! is_array( $author ) ) {
+				continue;
+			}
+			$source_id = absint( $author['source_id'] ?? $key );
+			if ( $source_id <= 0 ) {
+				continue;
+			}
+			$uid = sanitize_key( $session->get_package_id() ) . ':user:' . $source_id;
+			$ids = get_users( [ 'meta_key' => '_directorist_import_source_uid', 'meta_value' => $uid, 'number' => 1, 'fields' => 'ids' ] );
+			$user_id = absint( $ids[0] ?? 0 );
+			$created = false;
+			if ( $user_id <= 0 ) {
+				$base_login = sanitize_user( (string) ( $author['login'] ?? '' ), true );
+				$base_login = '' !== $base_login ? $base_login : 'directorist-author-' . $source_id;
+				$login = username_exists( $base_login ) ? $base_login . '-' . substr( sha1( $uid ), 0, 8 ) : $base_login;
+				$user_id = wp_insert_user( [
+					'user_login'   => $login,
+					'user_pass'    => wp_generate_password( 32, true, true ),
+					'user_email'   => sanitize_email( $login . '+' . substr( sha1( $uid ), 0, 12 ) . '@example.invalid' ),
+					'display_name' => sanitize_text_field( (string) ( $author['display_name'] ?? $base_login ) ),
+					'user_url'     => esc_url_raw( (string) $this->replace_source_site_url_in_value( (string) ( $author['user_url'] ?? '' ), $source_site_url ) ),
+					'role'         => 'subscriber',
+				] );
+				if ( is_wp_error( $user_id ) ) {
+					$result['warnings'][] = $user_id->get_error_message();
+					continue;
+				}
+				$user_id = absint( $user_id );
+				$created = true;
+			} else {
+				wp_update_user( [ 'ID' => $user_id, 'display_name' => sanitize_text_field( (string) ( $author['display_name'] ?? '' ) ), 'user_url' => esc_url_raw( (string) $this->replace_source_site_url_in_value( (string) ( $author['user_url'] ?? '' ), $source_site_url ) ) ] );
+			}
+			if ( is_multisite() && ! is_user_member_of_blog( $user_id, get_current_blog_id() ) ) {
+				add_user_to_blog( get_current_blog_id(), $user_id, 'subscriber' );
+			}
+			update_user_meta( $user_id, '_directorist_import_source_uid', $uid );
+			update_user_meta( $user_id, '_directorist_import_package_id', sanitize_key( $session->get_package_id() ) );
+			foreach ( (array) ( $author['meta'] ?? [] ) as $meta_key => $value ) {
+				$meta_key = sanitize_key( (string) $meta_key );
+				if ( ! in_array( $meta_key, [ 'nickname', 'first_name', 'last_name', 'description', 'address', 'atbdp_phone', 'atbdp_facebook', 'atbdp_twitter', 'atbdp_linkedin', 'atbdp_youtube', 'pro_pic' ], true ) ) {
+					continue;
+				}
+				if ( 'pro_pic' === $meta_key ) {
+					$value = absint( $media_id_map[ absint( $value ) ] ?? 0 );
+				}
+				update_user_meta( $user_id, $meta_key, is_scalar( $value ) ? (string) $value : '' );
+			}
+			$session->map_id( 'user', (string) $source_id, $user_id );
+			$result['id_map'][ $source_id ] = $user_id;
+			$result[ $created ? 'imported' : 'updated' ]++;
+		}
+		return $result;
 	}
 
 	/**
@@ -3440,7 +3619,7 @@ class TemplateImportService {
 		];
 		$meta = get_post_meta( $source_post_id );
 
-		foreach ( [ '_thumbnail_id', '_listing_prv_img', '_listing_img' ] as $media_key ) {
+		foreach ( [ '_thumbnail_id', '_listing_prv_img', '_listing_img', '_wp_page_template' ] as $media_key ) {
 			if ( ! array_key_exists( $media_key, $meta ) ) {
 				delete_post_meta( $target_post_id, $media_key );
 			}
@@ -6332,11 +6511,13 @@ class TemplateImportService {
 		if ( $source_payload ) {
 			$value = $this->remap_taxonomy_widget_slugs( $value, $term_id_map );
 			$widget = (string) ( $value['widgetType'] ?? '' );
-			if ( str_starts_with( $widget, 'directorist_' ) && str_contains( $widget, 'author_profile' ) && get_current_user_id() > 0 ) {
+			if ( str_starts_with( $widget, 'directorist_' ) && str_contains( $widget, 'author_profile' ) ) {
 				foreach ( [ 'author_id', 'preview_author_id', 'editor_preview_author_id' ] as $author_key ) {
 					$author = $value['settings'][ $author_key ] ?? 0;
 					if ( is_numeric( $author ) && absint( $author ) > 0 ) {
-						$value['settings'][ $author_key ] = is_string( $author ) ? (string) get_current_user_id() : get_current_user_id();
+						$target_author = absint( $this->active_author_id_map[ absint( $author ) ] ?? 0 );
+						$target_author = $target_author > 0 ? $target_author : get_current_user_id();
+						$value['settings'][ $author_key ] = is_string( $author ) ? (string) $target_author : $target_author;
 					}
 				}
 			}

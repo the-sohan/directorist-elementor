@@ -318,6 +318,26 @@ class PricingPlanTableImporter {
 		if ( ! function_exists( 'directorist_user_package_repository' ) ) {
 			return new WP_Error( 'directorist_import_demo_plan_unavailable', __( 'Activate Pricing Plans to assign access to the imported demo listings.', 'directorist-elementor' ) );
 		}
+		$assignment = $listing['pricing_package'] ?? null;
+		if ( is_array( $assignment ) ) {
+			$source_package_id = absint( $assignment['source_id'] ?? 0 );
+			$mapped_plan_id = absint( $plan_id_map[ absint( $assignment['plan_source_id'] ?? 0 ) ] ?? 0 );
+			$maps = get_option( 'directorist_template_listing_packages', [] );
+			$maps = is_array( $maps ) ? $maps : [];
+			$current_key = $source_package_id . ':' . $user_id . ':' . $mapped_plan_id;
+			foreach ( (array) ( $maps[ $package_id ] ?? [] ) as $mapped_key => $mapped_package_id ) {
+				$identity = 0 === strpos( (string) $mapped_key, 'demo:' ) ? substr( (string) $mapped_key, 5 ) : (string) $mapped_key;
+				$parts = explode( ':', $identity );
+				if ( absint( $parts[0] ?? 0 ) !== $source_package_id || $identity === $current_key ) { continue; }
+				$obsolete_id = absint( $mapped_package_id );
+				$obsolete = $obsolete_id ? $wpdb->get_row( $wpdb->prepare( "SELECT last_order_id,is_recurring,subscription_id FROM {$wpdb->prefix}directorist_user_packages WHERE id=%d", $obsolete_id ) ) : null;
+				if ( $obsolete && empty( $obsolete->last_order_id ) && empty( $obsolete->is_recurring ) && empty( $obsolete->subscription_id ) ) {
+					$wpdb->delete( $wpdb->prefix . 'directorist_user_packages', [ 'id' => $obsolete_id ], [ '%d' ] );
+					unset( $maps[ $package_id ][ $mapped_key ] );
+				}
+			}
+			update_option( 'directorist_template_listing_packages', $maps, false );
+		}
 		$result = [ 'status' => 'preserved', 'listing_id' => $listing_id, 'plan_id' => 0, 'package_id' => 0 ];
 		$local_plan_id = absint( get_post_meta( $listing_id, directorist_plan_key(), true ) );
 		if ( $local_plan_id ) {
@@ -332,7 +352,6 @@ class PricingPlanTableImporter {
 				return new WP_Error( 'directorist_import_demo_plan_unavailable', __( 'The existing purchased listing package is inactive and was preserved. Demo import did not reactivate it.', 'directorist-elementor' ) );
 			}
 		}
-		$assignment = $listing['pricing_package'] ?? null;
 		if ( null !== $assignment && ! is_array( $assignment ) ) {
 			return new WP_Error( 'directorist_import_package_mapping', __( 'The source listing pricing assignment is malformed.', 'directorist-elementor' ) );
 		}
@@ -403,6 +422,19 @@ class PricingPlanTableImporter {
 		$key = $source_id . ':' . $user_id . ':' . $plan_id;
 		if ( 'demo' === ( $assignment['origin'] ?? '' ) ) {
 			$key = 'demo:' . $key;
+		}
+		foreach ( (array) ( $maps[ $package_id ] ?? [] ) as $mapped_key => $mapped_package_id ) {
+			$identity = 0 === strpos( (string) $mapped_key, 'demo:' ) ? substr( (string) $mapped_key, 5 ) : (string) $mapped_key;
+			$parts = explode( ':', $identity );
+			if ( absint( $parts[0] ?? 0 ) !== $source_id || (string) $mapped_key === $key ) {
+				continue;
+			}
+			$obsolete_id = absint( $mapped_package_id );
+			$obsolete = $obsolete_id ? $wpdb->get_row( $wpdb->prepare( "SELECT last_order_id, is_recurring, subscription_id FROM {$wpdb->prefix}directorist_user_packages WHERE id = %d", $obsolete_id ) ) : null;
+			if ( $obsolete && empty( $obsolete->last_order_id ) && empty( $obsolete->is_recurring ) && empty( $obsolete->subscription_id ) ) {
+				$wpdb->delete( $wpdb->prefix . 'directorist_user_packages', [ 'id' => $obsolete_id ], [ '%d' ] );
+				unset( $maps[ $package_id ][ $mapped_key ] );
+			}
 		}
 		$target_id = absint( $maps[ $package_id ][ $key ] ?? 0 );
 		$repository = directorist_user_package_repository();
