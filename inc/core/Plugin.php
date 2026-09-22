@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\Core;
 
+use DirectoristElementor\AI\CatalogRegistrar;
 use DirectoristElementor\ElementorV4\Bootstrap;
 use DirectoristElementor\ElementorV4\Templates\TemplateImportBootstrap;
 use DirectoristElementor\Services\DirectoristDependencyService;
@@ -34,7 +35,7 @@ final class Plugin {
 	 *
 	 * @var string
 	 */
-	public static string $version = '0.1.0';
+	public static string $version = '1.0.0';
 
 	/**
 	 * Constructor.
@@ -91,6 +92,7 @@ final class Plugin {
 	 * @return void
 	 */
 	protected function init_services(): void {
+		( new CatalogRegistrar() )->hooks();
 		DirectoristDependencyService::get_instance();
 		TemplateImportBootstrap::get_instance();
 		Bootstrap::get_instance();
