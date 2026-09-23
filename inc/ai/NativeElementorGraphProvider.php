@@ -20,8 +20,8 @@ use DirectoristAIPro\Capabilities\Context;
 use DirectoristAIPro\Domain\DirectoristInspector;
 use DirectoristAIPro\Validation\ContractException;
 use DirectoristAIPro\Validation\JsonCanonicalizer;
+use DirectoristAIPro\Validation\JsonDecoder;
 use DirectoristElementor\Core\Plugin;
-use DirectoristElementor\ElementorV4\Context\EditorContext;
 
 /** Saved and editor-bound graphs never certify a native write. */
 final class NativeElementorGraphProvider implements BuilderGraphProvider {
@@ -39,6 +39,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	private array $contexts = array();
 	private array $traces = array();
 	private array $references = array();
+	private array $reference_sources = array();
 	private array $directories = array();
 	private array $used_ids = array();
 	private object $document;
@@ -98,6 +99,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		$this->document = (object) array( 'builder' => 'elementor', 'native_kind' => $document->native_kind, 'native_id' => $document->native_id );
 		$root_scope = $this->scope( null, 'template:single_listing' === $document->native_kind ? 'single' : null );
 		$root = $this->virtual_node( 'elementor-document', 'document', $root_scope );
+		$this->nodes[ $root ]->attributes = $this->document_attributes( $saved );
 		$providers = array( 'query' => null, 'listing' => 'template:single_listing' === $document->native_kind ? $root : null );
 		$this->walk( $data, array( 'document' ), $root_scope, $root, $providers, 0 );
 		$graph = (object) array(
@@ -120,6 +122,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$editor->assert_current( $context, 'elementor' );
 		}
 		$this->assert_directory_revisions( $context );
+		$this->assert_reference_revisions();
 		$request->assert_environment_current();
 		if ( ! hash_equals( $this->version->normalization_revision(), $this->native_contract_revision() ) ) {
 			throw new ContractException( 'stale_version', 'Elementor registration changed during extraction.' );
@@ -136,6 +139,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		$this->contexts = array();
 		$this->traces = array();
 		$this->references = array();
+		$this->reference_sources = array();
 		$this->directories = array();
 		$this->used_ids = array();
 	}
@@ -159,6 +163,23 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			throw new ContractException( 'evidence_stale', 'Elementor document tree is invalid.' );
 		}
 		return $raw;
+	}
+
+	private function document_attributes( object $saved ): object {
+		$type = GraphVersion::identifier( $saved->document_type );
+		$attributes = array( 'document_type' => $type );
+		if ( 'elementor_library' === get_post_type( $saved->post_id ) ) {
+			$conditions = get_post_meta( $saved->post_id, '_elementor_conditions', true );
+			if ( ! is_array( $conditions ) || count( $conditions ) > 100 ) {
+				$this->omit( 'template_conditions_unavailable', 'document' );
+			} else {
+				( new JsonDecoder( 131072, 12 ) )->check( $conditions );
+				$attributes['condition_count'] = count( $conditions );
+				$attributes['condition_hash'] = hash( 'sha256', $this->canonical->encode( $conditions ) );
+				$attributes['assignment_scope'] = 'verified_exact';
+			}
+		}
+		return (object) $attributes;
 	}
 
 	private function native_array( $value ): array {
@@ -287,13 +308,15 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		}
 		foreach ( $elements as $index => $element ) {
 			$this->budget();
-			if ( ! is_array( $element ) || ! isset( $element['id'], $element['elType'] ) || ! is_string( $element['id'] ) || ! preg_match( '/^[A-Za-z0-9_-]{1,128}$/D', $element['id'] ) || isset( $this->used_ids[ $element['id'] ] ) || ! is_array( $element['settings'] ?? array() ) || ! is_array( $element['elements'] ?? array() ) ) {
+			if ( ! is_array( $element ) || ! isset( $element['id'], $element['elType'] ) || ! is_string( $element['id'] ) || ! preg_match( '/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/D', $element['id'] ) || isset( $this->used_ids[ $element['id'] ] ) || ! is_array( $element['settings'] ?? array() ) || ! is_array( $element['elements'] ?? array() ) ) {
 				throw new ContractException( 'evidence_stale', 'Elementor native element is invalid or shares a child identity.' );
 			}
 			$this->used_ids[ $element['id'] ] = true;
 			$path_item = array_merge( $path, array( 'i' . $index ) );
 			$native = 'widget' === $element['elType'] ? (string) ( $element['widgetType'] ?? '' ) : (string) $element['elType'];
-			$supported = in_array( $native, ElementorSemanticManifest::identities(), true ) && $this->registered( $native );
+			$is_element = in_array( $native, ElementorSemanticManifest::element_identities(), true );
+			$native_shape = $is_element ? $element['elType'] === $native : 'widget' === $element['elType'];
+			$supported = $native_shape && in_array( $native, ElementorSemanticManifest::identities(), true ) && $this->registered( $native );
 			$provider = $supported ? ( in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ? 'elementor/core' : 'directorist-elementor' ) : 'native/opaque';
 			$native_id = $supported ? $native : 'opaque-element';
 			$id = $this->node_id( $path_item, $scope, $element['id'] );
@@ -320,6 +343,9 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$this->field_binding( $id, $native, $settings, $scope );
 			$this->reference_from_settings( $id, $settings, $scope );
 			$this->global_style_reference( $id, $settings, $scope );
+			if ( ! empty( $settings['__dynamic__'] ) ) {
+				$this->omit( 'dynamic_binding_unresolved', 'nodes.' . $id );
+			}
 			$this->responsive( $id, $settings, $scope );
 			$next = $providers;
 			if ( in_array( $native, array( 'directorist_listings_loop', 'directorist_homepage_search_loop', 'directorist_listings_search', 'directorist_homepage_search' ), true ) ) {
@@ -375,7 +401,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		}
 		$fact = (object) array( 'consumer_node_id' => $id, 'context_id' => $context_id, 'status' => $status, 'provider_node_id' => $provider, 'resolver_id' => 'elementor-render-context', 'resolver_revision' => ElementorGraphSemanticRules::REVISION );
 		$this->contexts[] = $fact;
-		$this->traces[] = (object) array( 'consumer_node_id' => $id, 'context_id' => $context_id, 'status' => $status, 'provider_node_id' => $provider, 'resolver_id' => 'elementor-render-context', 'resolver_revision' => ElementorGraphSemanticRules::REVISION, 'source' => 'native-helper' );
+		$this->traces[] = (object) array( 'consumer_node_id' => $id, 'context_id' => $context_id, 'status' => $status, 'provider_node_id' => $provider, 'resolver_id' => 'elementor-render-context', 'resolver_revision' => ElementorGraphSemanticRules::REVISION, 'source' => 'nearest-native-provider' );
 	}
 
 	private function dependencies( string $source, object $scope ): void {
@@ -429,11 +455,11 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 
 	private function responsive( string $source, array $settings, object $scope ): void {
 		foreach ( $settings as $name => $value ) {
-			if ( ! is_string( $name ) || ! preg_match( '/_(tablet|mobile|widescreen)$/D', $name, $matches ) || ! is_scalar( $value ) ) {
+			if ( ! is_string( $name ) || ! preg_match( '/_([a-z][a-z0-9_-]{0,63})$/D', $name, $matches ) ) {
 				continue;
 			}
 			$breakpoint = $matches[1];
-			if ( ! $this->breakpoint_exists( $breakpoint ) ) {
+			if ( in_array( $breakpoint, array( 'tablet', 'mobile', 'widescreen', 'tablet_extra', 'mobile_extra' ), true ) && ! $this->breakpoint_exists( $breakpoint ) ) {
 				$this->omit( 'responsive_breakpoint_unavailable', 'nodes.' . $source );
 			}
 		}
@@ -463,9 +489,15 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		$post = $kit_id > 0 ? get_post( $kit_id ) : null;
 		$current = $post instanceof \WP_Post && 'elementor_library' === $post->post_type && current_user_can( 'read_post', $kit_id );
 		$raw = $current ? get_post_meta( $kit_id, '_elementor_page_settings', true ) : null;
-		$version = $current ? hash( 'sha256', $post->post_modified_gmt . '|' . wp_json_encode( $raw ) ) : null;
+		$json = $current ? wp_json_encode( $raw ) : false;
+		if ( $current && ! is_string( $json ) ) {
+			$current = false;
+		}
+		$version = $current ? $this->reference_version( $post, $json ) : null;
+		$this->reference_sources[ $key ] = (object) array( 'kind' => 'kit', 'post_id' => $kit_id );
 		$this->references[ $key ] = (object) array( 'document_key' => $key, 'status' => $current ? 'current' : 'inaccessible', 'version_hash' => $version, 'render_targets' => array() );
 		$this->edges[] = $this->edge( 'style', $source, 'external', $scope, ElementorGraphSemanticRules::relationship_id( 'style', $this->key( $this->nodes[ $source ] ), 'directorist-ai|external-document' ), null, $key );
+		$this->omit( 'global_style_token_unresolved', 'nodes.' . $source );
 		if ( ! $current ) {
 			$this->omit( 'global_style_reference_unavailable', 'nodes.' . $source );
 		}
@@ -503,12 +535,37 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			}
 		}
 		$keys = array_map( fn( int $id ): string => $this->document_key( 'post:' . $id ), $targets );
-		$this->references[ $key ] = (object) array( 'document_key' => $key, 'status' => $current ? 'current' : 'inaccessible', 'version_hash' => $current ? hash( 'sha256', $json ) : null, 'render_targets' => $keys );
+		$this->reference_sources[ $key ] = (object) array( 'kind' => 'template', 'post_id' => $post_id );
+		$this->references[ $key ] = (object) array( 'document_key' => $key, 'status' => $current ? 'current' : 'inaccessible', 'version_hash' => $current ? $this->reference_version( $post, $json ) : null, 'render_targets' => $keys );
 		if ( $current ) {
 			foreach ( $targets as $target ) {
 				$this->collect_reference( $target, $depth + 1 );
 			}
 		}
+	}
+
+	/** A reference checked earlier in extraction cannot become current by assertion alone. */
+	private function assert_reference_revisions(): void {
+		foreach ( $this->reference_sources as $key => $source ) {
+			$reference = $this->references[ $key ];
+			if ( 'current' !== $reference->status ) {
+				continue;
+			}
+			$post = get_post( $source->post_id );
+			if ( ! $post instanceof \WP_Post || 'elementor_library' !== $post->post_type || ! current_user_can( 'read_post', $source->post_id ) || ( 'kit' === $source->kind && (int) get_option( 'elementor_active_kit', 0 ) !== $source->post_id ) ) {
+				throw new ContractException( 'stale_version', 'Elementor reference authority changed during extraction.' );
+			}
+			$raw = get_post_meta( $source->post_id, 'kit' === $source->kind ? '_elementor_page_settings' : '_elementor_data', true );
+			$json = is_string( $raw ) ? $raw : wp_json_encode( $raw );
+			$fresh = is_string( $json ) ? $this->reference_version( $post, $json ) : '';
+			if ( ! hash_equals( $reference->version_hash, $fresh ) ) {
+				throw new ContractException( 'stale_version', 'Elementor reference changed during extraction.' );
+			}
+		}
+	}
+
+	private function reference_version( \WP_Post $post, string $json ): string {
+		return hash( 'sha256', $this->canonical->encode( (object) array( 'post_id' => $post->ID, 'post_type' => $post->post_type, 'status' => $post->post_status, 'modified_gmt' => $post->post_modified_gmt, 'data_hash' => hash( 'sha256', $json ) ) ) );
 	}
 
 	private function reference_targets( array $tree ): array {
@@ -637,10 +694,33 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 
 	private function public_settings( array $settings ): object {
 		$public = array();
-		foreach ( array( 'active_directory_type_id', 'default_directory_type_id', 'directory_type_id', 'view_type', 'active_view_type', 'display_mode' ) as $key ) {
-			if ( isset( $settings[ $key ] ) && ( is_string( $settings[ $key ] ) || is_int( $settings[ $key ] ) || is_bool( $settings[ $key ] ) ) ) {
+		foreach ( array( 'active_directory_type_id', 'default_directory_type_id', 'directory_type_id' ) as $key ) {
+			if ( isset( $settings[ $key ] ) && ( is_string( $settings[ $key ] ) || is_int( $settings[ $key ] ) ) && preg_match( '/^[1-9][0-9]{0,18}$/D', (string) $settings[ $key ] ) ) {
+				$public[ $key ] = (string) $settings[ $key ];
+			}
+		}
+		foreach ( array( 'view_type', 'active_view_type' ) as $key ) {
+			if ( isset( $settings[ $key ] ) && in_array( $settings[ $key ], array( 'grid', 'list', 'map' ), true ) ) {
 				$public[ $key ] = $settings[ $key ];
 			}
+		}
+		if ( isset( $settings['display_mode'] ) && in_array( $settings['display_mode'], array( 'default', 'slider', 'map_list' ), true ) ) {
+			$public['display_mode'] = $settings['display_mode'];
+		}
+		$responsive = array();
+		foreach ( $this->breakpoint_facts() as $breakpoint ) {
+			if ( 'desktop' === $breakpoint->id ) {
+				continue;
+			}
+			foreach ( $settings as $name => $value ) {
+				$suffix = '_' . $breakpoint->id;
+				if ( is_string( $name ) && str_ends_with( $name, $suffix ) && preg_match( '/^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/D', $name ) ) {
+					$responsive[] = (object) array( 'control' => substr( $name, 0, -strlen( $suffix ) ), 'breakpoint_id' => $breakpoint->id );
+				}
+			}
+		}
+		if ( $responsive ) {
+			$public['responsive_controls'] = $responsive;
 		}
 		return (object) $public;
 	}
@@ -653,6 +733,9 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	}
 
 	private function locator( array $path, string $native_id, array $element ): object {
+		if ( count( $path ) > 32 ) {
+			throw new ContractException( 'needs_expansion', 'Elementor native locator exceeds its inspection bound.' );
+		}
 		return (object) array( 'document' => $this->document, 'snapshot_hash' => hash( 'sha256', $this->version->source_hash() . '|' . implode( '/', $path ) . '|' . $this->canonical->encode( $element ) ), 'slot_path' => $path, 'native_id' => $native_id, 'editor_epoch' => $this->version->editor_epoch() );
 	}
 
