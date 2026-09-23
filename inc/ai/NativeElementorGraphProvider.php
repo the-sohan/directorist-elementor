@@ -416,6 +416,9 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$this->omit( 'directory_field_unavailable', 'nodes.' . $source );
 			return;
 		}
+		if ( null !== $field->conditional_logic ) {
+			$this->omit( 'conditional_field_requires_listing', 'nodes.' . $source );
+		}
 		$id = 'field-' . substr( hash( 'sha256', $directory_id . '|' . $field_id . '|' . $this->canonical->encode( $scope ) ), 0, 24 );
 		if ( ! isset( $this->nodes[ $id ] ) ) {
 			$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => 'directorist-field', 'native_id' => $field_id, 'locator' => $this->locator( array( 'fields', $directory_id, $field_id, substr( $id, -8 ) ), $id, array( 'field' => $field_id ) ), 'scope' => $scope, 'attributes' => new \stdClass(), 'opaque_ref' => null );
