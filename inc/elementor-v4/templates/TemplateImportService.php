@@ -5555,6 +5555,7 @@ class TemplateImportService {
 		}
 
 		$stream = $zip->getStream( (string) $stat['name'] );
+		require_once ABSPATH . 'wp-admin/includes/file.php';
 		$temp   = wp_tempnam( $filename );
 		$output = $stream && $temp ? fopen( $temp, 'wb' ) : false;
 		$copied = $stream && $output ? stream_copy_to_stream( $stream, $output ) : false;
