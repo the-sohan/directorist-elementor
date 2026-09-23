@@ -156,6 +156,9 @@ final class ElementorGraphSemanticRules {
 		if ( 'directorist-ai|elementor-scope' === $source ) {
 			return 'directorist-ai|elementor-scope' !== $target && ( 0 === strpos( $target, 'elementor/core|' ) || 0 === strpos( $target, 'directorist-elementor|' ) || 'native/opaque|opaque-element' === $target );
 		}
+		if ( 'native/opaque|opaque-element' === $source ) {
+			return 0 === strpos( $target, 'elementor/core|' ) || 0 === strpos( $target, 'directorist-elementor|' ) || 'native/opaque|opaque-element' === $target;
+		}
 		if ( in_array( $source, array( 'elementor/core|container', 'directorist-elementor|directorist_listings_loop', 'directorist-elementor|directorist_homepage_search_loop', 'directorist-elementor|directorist_listing_card_template', 'directorist-elementor|directorist_listings_search', 'directorist-elementor|directorist_homepage_search' ), true ) ) {
 			return 'native/opaque|opaque-element' === $target || in_array( substr( $target, strpos( $target, '|' ) + 1 ), ElementorSemanticManifest::child_candidates( substr( $source, strpos( $source, '|' ) + 1 ) ), true );
 		}
