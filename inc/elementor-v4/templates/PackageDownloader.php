@@ -70,18 +70,23 @@ class PackageDownloader {
 			return new WP_Error( 'directorist_elementor_package_too_large', __( 'The package is larger than the allowed import size.', 'directorist-elementor' ) );
 		}
 
-		$tmp_file = $this->download_to_temp_file( $url, $max_size );
+		$tmp_file = $this->download_to_temp_file( $url, $max_size, $expected_size );
 
 		if ( is_wp_error( $tmp_file ) ) {
 			return $tmp_file;
 		}
 
+		clearstatcache( true, $tmp_file );
 		$actual_size = filesize( $tmp_file );
 
 		if ( false !== $actual_size && $actual_size > $max_size ) {
 			@unlink( $tmp_file );
 
 			return new WP_Error( 'directorist_elementor_package_too_large_after_download', __( 'The downloaded package is larger than the allowed import size.', 'directorist-elementor' ) );
+		}
+		if ( $expected_size > 0 && (int) $actual_size !== $expected_size ) {
+			@unlink( $tmp_file );
+			return new WP_Error( 'directorist_elementor_package_incomplete', __( 'The Elementor package download did not complete.', 'directorist-elementor' ) );
 		}
 
 		if ( '' !== $expected_hash && hash_file( 'sha256', $tmp_file ) !== $expected_hash ) {
@@ -104,14 +109,24 @@ class PackageDownloader {
 	 *
 	 * @param string $url Package URL.
 	 * @param int    $max_size Maximum allowed package size in bytes.
+	 * @param int    $expected_size Published package size in bytes.
 	 * @return string|WP_Error
 	 */
-	protected function download_to_temp_file( string $url, int $max_size ) {
+	protected function download_to_temp_file( string $url, int $max_size, int $expected_size = 0 ) {
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 
-		$tmp_file = wp_tempnam( $url );
+		$work_dir = trailingslashit( WP_CONTENT_DIR ) . 'upgrade/';
+		if ( ! wp_mkdir_p( $work_dir ) || ! is_writable( $work_dir ) ) {
+			return new WP_Error( 'directorist_elementor_package_temp_failed', __( 'The wp-content/upgrade directory is not writable for the Elementor package download.', 'directorist-elementor' ) );
+		}
+		$free_bytes = @disk_free_space( $work_dir );
+		if ( $expected_size > 0 && false !== $free_bytes && $free_bytes < $expected_size + 10 * MB_IN_BYTES ) {
+			return new WP_Error( 'directorist_elementor_package_space_insufficient', __( 'There is not enough free space in wp-content/upgrade to download the Elementor package.', 'directorist-elementor' ) );
+		}
 
-		if ( ! $tmp_file ) {
+		$tmp_file = wp_tempnam( $url, $work_dir );
+
+		if ( ! $tmp_file || ! is_file( $tmp_file ) ) {
 			return new WP_Error( 'directorist_elementor_package_temp_failed', __( 'Could not create a temporary file for the Directorist Elementor website package.', 'directorist-elementor' ) );
 		}
 

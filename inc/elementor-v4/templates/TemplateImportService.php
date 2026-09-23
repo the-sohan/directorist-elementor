@@ -413,6 +413,7 @@ class TemplateImportService {
 		add_filter( 'wp_import_post_terms', $native_post_term_filter );
 		add_filter( 'import_post_meta_key', $native_plan_meta_filter, 10, 3 );
 
+		$native_directory = '';
 		try {
 			$include         = $this->get_elementor_kit_import_include( $manifest, $import_args );
 			$import_settings = [
@@ -436,6 +437,7 @@ class TemplateImportService {
 					$import->init_import_session( true );
 					return [ 'id' => $import->get_session_id(), 'runners' => $import->get_runners_name(), 'directory' => $import->get_extracted_directory_path() ];
 				} );
+				$native_directory = (string) ( $native['directory'] ?? '' );
 				$elementor_session_id = $native['id'];
 				$raw_result = [];
 				foreach ( $native['runners'] as $runner ) {
@@ -447,14 +449,12 @@ class TemplateImportService {
 				}
 			} else {
 				$import = new \Elementor\App\Modules\ImportExport\Processes\Import( $package_file, $import_settings );
+				$native_directory = (string) $import->get_extracted_directory_path();
 				$import->register_default_runners();
 				$elementor_session_id = $import->get_session_id();
 				$raw_result = $import->run();
 			}
 			$result                = $this->finalize_elementor_kit_import( $session, $manifest, $raw_result, $package_file, $import_args, $elementor_session_id, $existing_term_map );
-			if ( ! empty( $native['directory'] ) ) {
-				$this->cleanup_directory( $native['directory'] );
-			}
 		} catch ( ImportJobYield $yield ) {
 			throw $yield;
 		} catch ( \Throwable $error ) {
@@ -462,6 +462,9 @@ class TemplateImportService {
 
 			return new WP_Error( 'directorist_elementor_kit_import_failed', $error->getMessage() );
 		} finally {
+			if ( '' !== $native_directory && ( ! $this->import_job || ! $this->import_job->did_yield() ) ) {
+				$this->cleanup_directory( $native_directory );
+			}
 			if ( empty( $import_args['set_homepage'] ) ) {
 				$this->restore_homepage_settings( $homepage_snapshot );
 			}
