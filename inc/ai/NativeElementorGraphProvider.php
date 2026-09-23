@@ -1,0 +1,714 @@
+<?php
+/**
+ * Read-only Elementor document, card-scope and relationship extraction.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\AI;
+
+// phpcs:disable Generic.Formatting.MultipleStatementAlignment,Squiz.Commenting.FunctionComment,Squiz.Commenting.FunctionCommentThrowTag,Squiz.Commenting.VariableComment,WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Native graph invariants stay beside traversal.
+
+use DirectoristAIPro\Builder\BuilderGraphInspectionRequest;
+use DirectoristAIPro\Builder\BuilderGraphProvider;
+use DirectoristAIPro\Builder\BuilderGraphResult;
+use DirectoristAIPro\Builder\DirectoristDirectoryFactsReader;
+use DirectoristAIPro\Builder\ElementorEditorSnapshotBinding;
+use DirectoristAIPro\Builder\GraphVersion;
+use DirectoristAIPro\Builder\RelationshipFacts;
+use DirectoristAIPro\Capabilities\Context;
+use DirectoristAIPro\Domain\DirectoristInspector;
+use DirectoristAIPro\Validation\ContractException;
+use DirectoristAIPro\Validation\JsonCanonicalizer;
+use DirectoristElementor\Core\Plugin;
+use DirectoristElementor\ElementorV4\Context\EditorContext;
+
+/** Saved and editor-bound graphs never certify a native write. */
+final class NativeElementorGraphProvider implements BuilderGraphProvider {
+	public const REVISION = 'p5-09-v1';
+	private const MAX_BYTES = 2097152;
+	private const MAX_DEPTH = 40;
+	private const MAX_NODES = 1900;
+	private const MAX_EDGES = 4900;
+	private JsonCanonicalizer $canonical;
+	private array $nodes = array();
+	private array $edges = array();
+	private array $coverage = array();
+	private array $omissions = array();
+	private array $opaque = array();
+	private array $contexts = array();
+	private array $traces = array();
+	private array $references = array();
+	private array $directories = array();
+	private array $used_ids = array();
+	private object $document;
+	private GraphVersion $version;
+	private ?object $primary_directory = null;
+	private string $document_kind;
+
+	public function __construct() {
+		$this->canonical = new JsonCanonicalizer();
+	}
+
+	public function builder(): string {
+		return 'elementor'; }
+	public function provider_id(): string {
+		return 'directorist-elementor/graph'; }
+
+	public function inspect( BuilderGraphInspectionRequest $request ): BuilderGraphResult {
+		$context = $request->context();
+		$document = $request->document();
+		$editor = $request->editor();
+		$context->assert_execution_identity();
+		$request->assert_environment_current();
+		$this->reset();
+		$this->primary_directory = $request->directory_facts();
+		$this->document_kind = $document->native_kind;
+		$directory_id = null === $this->primary_directory ? null : (int) $this->primary_directory->directory_id;
+		$saved = ElementorEditorSnapshotBinding::current_document( $context, $document->native_id, $document->native_kind, $directory_id );
+		if ( null !== $editor ) {
+			$editor->assert_current( $context, 'elementor' );
+			$snapshot = $editor->snapshot();
+			if ( $editor->document_kind() !== $document->native_kind || $editor->directory_id() !== $directory_id || ( $snapshot->document_ref ?? null ) !== $document->native_id || ! is_array( $snapshot->document_elements ?? null ) || ! is_string( $snapshot->revision ?? null ) ) {
+				throw new ContractException( 'evidence_stale', 'Dirty Elementor document tree is unavailable.' );
+			}
+			$data = $this->native_array( $snapshot->document_elements );
+			$source_hash = hash( 'sha256', $this->canonical->encode( $snapshot->document_elements ) );
+			$editor_epoch = $snapshot->epoch;
+			$editor_revision = $snapshot->revision;
+		} else {
+			$data = $this->saved_elements( $saved->post_id );
+			$source_hash = $saved->revision;
+			$editor_epoch = null;
+			$editor_revision = null;
+		}
+		$this->load_directories( $data, $context );
+		$directory_hash = $this->directory_hash();
+		$this->version = new GraphVersion(
+			array(
+				'source_hash'            => $source_hash,
+				'editor_epoch'           => $editor_epoch,
+				'editor_revision'        => $editor_revision,
+				'environment_hash'       => $request->environment_hash(),
+				'directory_schema_hash'  => $directory_hash,
+				'adapter_revision'       => self::REVISION,
+				'normalization_revision' => $this->native_contract_revision(),
+			)
+		);
+		$this->document = (object) array( 'builder' => 'elementor', 'native_kind' => $document->native_kind, 'native_id' => $document->native_id );
+		$root_scope = $this->scope( null, 'template:single_listing' === $document->native_kind ? 'single' : null );
+		$root = $this->virtual_node( 'elementor-document', 'document', $root_scope );
+		$providers = array( 'query' => null, 'listing' => 'template:single_listing' === $document->native_kind ? $root : null );
+		$this->walk( $data, array( 'document' ), $root_scope, $root, $providers, 0 );
+		$graph = (object) array(
+			'document'          => $this->document,
+			'version'           => $this->version->value(),
+			'nodes'             => array_values( $this->nodes ),
+			'edges'             => array_values( $this->edges ),
+			'slot_coverage'     => array_values( $this->coverage ),
+			'completeness'      => $this->omissions ? 'partial' : 'complete',
+			'consumer_coverage' => $this->reference_completeness(),
+			'omissions'         => array_values( $this->omissions ),
+		);
+		$facts = new RelationshipFacts( $this->facts( $context, $document->native_id ) );
+		do_action( 'directorist_ai_elementor_graph_after_extract', $document->native_id, $this->version->hash() );
+		$fresh = ElementorEditorSnapshotBinding::current_document( $context, $document->native_id, $document->native_kind, $directory_id );
+		if ( ! hash_equals( $saved->revision, $fresh->revision ) ) {
+			throw new ContractException( 'stale_version', 'Saved Elementor source changed during graph extraction.' );
+		}
+		if ( null !== $editor ) {
+			$editor->assert_current( $context, 'elementor' );
+		}
+		$this->assert_directory_revisions( $context );
+		$request->assert_environment_current();
+		if ( ! hash_equals( $this->version->normalization_revision(), $this->native_contract_revision() ) ) {
+			throw new ContractException( 'stale_version', 'Elementor registration changed during extraction.' );
+		}
+		return new BuilderGraphResult( $this->document_key( $document->native_id ), $this->version, $graph, $facts, $this->traces, (object) array( 'source_hash' => $source_hash, 'document_data' => $data, 'opaque' => (object) $this->opaque ) );
+	}
+
+	private function reset(): void {
+		$this->nodes = array();
+		$this->edges = array();
+		$this->coverage = array();
+		$this->omissions = array();
+		$this->opaque = array();
+		$this->contexts = array();
+		$this->traces = array();
+		$this->references = array();
+		$this->directories = array();
+		$this->used_ids = array();
+	}
+
+	private function saved_elements( int $post_id ): array {
+		$raw = get_post_meta( $post_id, '_elementor_data', true );
+		if ( '' === $raw || null === $raw || array() === $raw ) {
+			return array();
+		}
+		if ( is_string( $raw ) ) {
+			if ( strlen( $raw ) > self::MAX_BYTES ) {
+				throw new ContractException( 'needs_expansion', 'Elementor document exceeds the graph inspection bound.' );
+			}
+			try {
+				$raw = json_decode( $raw, true, 64, JSON_THROW_ON_ERROR );
+			} catch ( \Throwable $error ) {
+				throw new ContractException( 'evidence_stale', 'Elementor document JSON is invalid.' );
+			}
+		}
+		if ( ! is_array( $raw ) || ! $this->list_array( $raw ) ) {
+			throw new ContractException( 'evidence_stale', 'Elementor document tree is invalid.' );
+		}
+		return $raw;
+	}
+
+	private function native_array( $value ): array {
+		return json_decode( json_encode( $value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION ), true, 48, JSON_THROW_ON_ERROR );
+	}
+
+	private function load_directories( array $elements, Context $context ): void {
+		$ids = array();
+		if ( null !== $this->primary_directory ) {
+			$ids[] = (string) $this->primary_directory->directory_id;
+			$this->directories[ (string) $this->primary_directory->directory_id ] = $this->primary_directory;
+			if ( ! $this->primary_directory->complete ) {
+				$this->omit( 'directory_schema_incomplete', 'directories' );
+			}
+		}
+		$scan = function ( array $children, int $depth ) use ( &$scan, &$ids ): void {
+			if ( $depth > self::MAX_DEPTH ) {
+				throw new ContractException( 'needs_expansion', 'Elementor directory scan nesting exceeds its bound.' );
+			}
+			foreach ( $children as $element ) {
+				if ( ! is_array( $element ) ) {
+					throw new ContractException( 'evidence_stale', 'Elementor directory scan node is invalid.' );
+				}
+				$settings = is_array( $element['settings'] ?? null ) ? $element['settings'] : array();
+				foreach ( array( 'directory_type_id', 'active_directory_type_id', 'default_directory_type_id' ) as $key ) {
+					if ( isset( $settings[ $key ] ) && (int) $settings[ $key ] > 0 ) {
+						$ids[] = (string) $settings[ $key ];
+					}
+				}
+				foreach ( is_array( $settings['directory_type_ids'] ?? null ) ? $settings['directory_type_ids'] : array() as $id ) {
+					$ids[] = (string) $id;
+				}
+				if ( 'directorist_listing_card_template' === ( $element['elType'] ?? null ) ) {
+					foreach ( $this->card_scopes( $settings ) as $scope ) {
+						$ids[] = $scope['directory_id'];
+						$scan( $scope['elements'], $depth + 1 );
+					}
+				}
+				$scan( is_array( $element['elements'] ?? null ) ? $element['elements'] : array(), $depth + 1 );
+			}
+		};
+		$scan( $elements, 0 );
+		$ids = array_values( array_unique( $ids ) );
+		if ( count( $ids ) > 16 ) {
+			throw new ContractException( 'needs_expansion', 'Elementor document references too many directories.' );
+		}
+		if ( null === $this->primary_directory && $ids ) {
+			$this->omit( 'directory_scope_unselected', 'directories' );
+			return;
+		}
+		$reader = new DirectoristDirectoryFactsReader( new DirectoristInspector() );
+		foreach ( $ids as $id ) {
+			if ( ! preg_match( '/^[1-9][0-9]{0,18}$/D', $id ) || (string) (int) $id !== $id ) {
+				$this->omit( 'invalid_directory_reference', 'directories' );
+				continue;
+			}
+			if ( isset( $this->directories[ $id ] ) ) {
+				continue;
+			}
+			try {
+				$this->directories[ $id ] = $reader->read( $context, (int) $id );
+				if ( ! $this->directories[ $id ]->complete ) {
+					$this->omit( 'directory_schema_incomplete', 'directories.' . $id );
+				}
+			} catch ( \Throwable $error ) {
+				$this->omit( 'directory_scope_unverified', 'directories.' . $id );
+			}
+		}
+		ksort( $this->directories, SORT_STRING );
+	}
+
+	private function directory_hash(): string {
+		if ( null === $this->primary_directory ) {
+			return hash( 'sha256', 'unscoped' );
+		}
+		if ( count( $this->directories ) < 2 ) {
+			return (string) $this->primary_directory->revision;
+		}
+		$bindings = array();
+		foreach ( $this->directories as $id => $facts ) {
+			$bindings[] = (object) array( 'directory_id' => (string) $id, 'revision' => (string) $facts->revision );
+		}
+		return hash( 'sha256', $this->canonical->encode( $bindings ) );
+	}
+
+	private function assert_directory_revisions( Context $context ): void {
+		$reader = new DirectoristDirectoryFactsReader( new DirectoristInspector() );
+		foreach ( $this->directories as $id => $facts ) {
+			try {
+				$fresh = $reader->read( $context, (int) $id );
+			} catch ( \Throwable $error ) {
+				throw new ContractException( 'stale_version', 'Elementor directory authority changed during extraction.' );
+			}
+			if ( ! hash_equals( $facts->revision, $fresh->revision ) || $facts->complete !== $fresh->complete ) {
+				throw new ContractException( 'stale_version', 'Elementor directory schema changed during extraction.' );
+			}
+		}
+	}
+
+	private function card_scopes( array $settings ): array {
+		$raw = $settings['scoped_templates'] ?? '{}';
+		if ( is_string( $raw ) ) {
+			try {
+				$raw = json_decode( html_entity_decode( $raw, ENT_QUOTES, 'UTF-8' ), true, 48, JSON_THROW_ON_ERROR );
+			} catch ( \Throwable $error ) {
+				throw new ContractException( 'evidence_stale', 'Elementor scoped card JSON is invalid.' );
+			}
+		}
+		if ( ! is_array( $raw ) || count( $raw ) > 100 ) {
+			throw new ContractException( 'evidence_stale', 'Elementor scoped card map is invalid.' );
+		}
+		$result = array();
+		foreach ( $raw as $key => $item ) {
+			if ( ! is_string( $key ) || ! preg_match( '/^dir-([1-9][0-9]*)-(grid|list|map)$/D', $key, $match ) || ! is_array( $item ) || ! is_array( $item['elements'] ?? null ) || ! $this->list_array( $item['elements'] ) || ( isset( $item['directory_type_id'] ) && (string) $item['directory_type_id'] !== $match[1] ) || ( isset( $item['view_type'] ) && $item['view_type'] !== $match[2] ) ) {
+				throw new ContractException( 'evidence_stale', 'Elementor card scope identity is invalid.' );
+			}
+			$result[ $key ] = array( 'directory_id' => $match[1], 'view' => $match[2], 'elements' => $item['elements'] );
+		}
+		ksort( $result, SORT_STRING );
+		return $result;
+	}
+
+	private function walk( array $elements, array $path, object $scope, string $parent_id, array $providers, int $depth ): void {
+		if ( $depth > self::MAX_DEPTH || ! $this->list_array( $elements ) || count( $elements ) > 1000 ) {
+			throw new ContractException( 'needs_expansion', 'Elementor graph tree exceeds its nesting bound.' );
+		}
+		foreach ( $elements as $index => $element ) {
+			$this->budget();
+			if ( ! is_array( $element ) || ! isset( $element['id'], $element['elType'] ) || ! is_string( $element['id'] ) || ! preg_match( '/^[A-Za-z0-9_-]{1,128}$/D', $element['id'] ) || isset( $this->used_ids[ $element['id'] ] ) || ! is_array( $element['settings'] ?? array() ) || ! is_array( $element['elements'] ?? array() ) ) {
+				throw new ContractException( 'evidence_stale', 'Elementor native element is invalid or shares a child identity.' );
+			}
+			$this->used_ids[ $element['id'] ] = true;
+			$path_item = array_merge( $path, array( 'i' . $index ) );
+			$native = 'widget' === $element['elType'] ? (string) ( $element['widgetType'] ?? '' ) : (string) $element['elType'];
+			$supported = in_array( $native, ElementorSemanticManifest::identities(), true ) && $this->registered( $native );
+			$provider = $supported ? ( in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ? 'elementor/core' : 'directorist-elementor' ) : 'native/opaque';
+			$native_id = $supported ? $native : 'opaque-element';
+			$id = $this->node_id( $path_item, $scope, $element['id'] );
+			$opaque_ref = null;
+			if ( ! $supported ) {
+				$opaque_ref = 'opaque-' . substr( hash( 'sha256', $this->canonical->encode( $element ) ), 0, 24 );
+				$this->opaque[ $opaque_ref ] = $element;
+				$this->omit( 'unsupported_native_element', 'nodes.' . $id );
+			}
+			$settings = $element['settings'] ?? array();
+			$attrs = $supported ? $this->public_settings( $settings ) : new \stdClass();
+			$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => $provider, 'native_id' => $native_id, 'locator' => $this->locator( $path_item, $element['id'], $element ), 'scope' => $scope, 'attributes' => $attrs, 'opaque_ref' => $opaque_ref );
+			$this->coverage( 'elements-' . substr( $parent_id, 0, 24 ), $scope, array( $id ) );
+			$this->edges[] = $this->edge( 'contains', $parent_id, $id, $scope, ElementorGraphSemanticRules::relationship_id( 'contains', $this->key( $this->nodes[ $parent_id ] ), $this->key( $this->nodes[ $id ] ) ), $index );
+			if ( ! $supported ) {
+				$this->reference_from_settings( $id, $settings, $scope );
+				$this->walk( $element['elements'] ?? array(), array_merge( $path_item, array( 'elements' ) ), $scope, $id, $providers, $depth + 1 );
+				continue;
+			}
+			if ( 0 === strpos( $native, 'directorist_' ) ) {
+				$this->dependencies( $id, $scope );
+			}
+			$this->context( $id, $native, $scope, $providers );
+			$this->field_binding( $id, $native, $settings, $scope );
+			$this->reference_from_settings( $id, $settings, $scope );
+			$this->global_style_reference( $id, $settings, $scope );
+			$this->responsive( $id, $settings, $scope );
+			$next = $providers;
+			if ( in_array( $native, array( 'directorist_listings_loop', 'directorist_homepage_search_loop', 'directorist_listings_search', 'directorist_homepage_search' ), true ) ) {
+				$next['query'] = $id;
+			}
+			if ( in_array( $native, array( 'directorist_listings_search', 'directorist_homepage_search' ), true ) ) {
+				$next['listing'] = null;
+			}
+			if ( in_array( $native, array( 'directorist_listings_loop', 'directorist_homepage_search_loop', 'directorist_listing_card_template' ), true ) ) {
+				$next['listing'] = $id;
+			}
+			if ( 'directorist_listing_card_template' === $native ) {
+				$this->walk_card( $element, $path_item, $id, $next, $depth + 1 );
+			} else {
+				$this->walk( $element['elements'] ?? array(), array_merge( $path_item, array( 'elements' ) ), $scope, $id, $next, $depth + 1 );
+			}
+		}
+	}
+
+	private function walk_card( array $card, array $path, string $parent_id, array $providers, int $depth ): void {
+		$settings = $card['settings'] ?? array();
+		$scopes = $this->card_scopes( $settings );
+		$active = (string) ( $settings['active_template_key'] ?? '' );
+		if ( ! isset( $scopes[ $active ] ) ) {
+			$this->omit( 'active_card_scope_unavailable', 'nodes.' . $parent_id );
+			return;
+		}
+		foreach ( $scopes as $key => $spec ) {
+			$scope = $this->scope( $spec['directory_id'], $spec['view'] );
+			$children = $key === $active ? $card['elements'] : $spec['elements'];
+			if ( $key === $active && $this->canonical->encode( $children ) !== $this->canonical->encode( $spec['elements'] ) ) {
+				$this->omit( 'active_card_scope_drift', 'nodes.' . $parent_id );
+			}
+			$this->walk( $children, array_merge( $path, array( 'scoped', $key, 'elements' ) ), $scope, $parent_id, $providers, $depth );
+		}
+	}
+
+	private function context( string $id, string $native, object $scope, array $providers ): void {
+		$key = ElementorGraphSemanticRules::key( $native );
+		$context_id = ElementorGraphSemanticRules::required_context_id( $key );
+		if ( null === $context_id ) {
+			return;
+		}
+		if ( 0 === strpos( $native, 'directorist_listing_card_custom_' ) && null === $providers['listing'] && null !== $providers['query'] ) {
+			$context_id = 'directorist.query';
+		}
+		$provider = 'directorist.query' === $context_id ? $providers['query'] : $providers['listing'];
+		$status = null === $provider ? 'missing' : 'resolved';
+		if ( null === $provider ) {
+			$this->omit( 'context_unresolved', 'nodes.' . $id );
+		} else {
+			$this->edges[] = $this->edge( 'context', $provider, $id, $scope, ElementorGraphSemanticRules::relationship_id( 'context', $this->key( $this->nodes[ $provider ] ), $key, $context_id ), null );
+		}
+		$fact = (object) array( 'consumer_node_id' => $id, 'context_id' => $context_id, 'status' => $status, 'provider_node_id' => $provider, 'resolver_id' => 'elementor-render-context', 'resolver_revision' => ElementorGraphSemanticRules::REVISION );
+		$this->contexts[] = $fact;
+		$this->traces[] = (object) array( 'consumer_node_id' => $id, 'context_id' => $context_id, 'status' => $status, 'provider_node_id' => $provider, 'resolver_id' => 'elementor-render-context', 'resolver_revision' => ElementorGraphSemanticRules::REVISION, 'source' => 'native-helper' );
+	}
+
+	private function dependencies( string $source, object $scope ): void {
+		foreach ( array( 'directorist', 'directorist-elementor' ) as $dependency ) {
+			$key = $dependency . '|' . $this->canonical->encode( $scope );
+			$id = 'dependency-' . substr( hash( 'sha256', $key ), 0, 24 );
+			if ( ! isset( $this->nodes[ $id ] ) ) {
+				$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => 'dependency', 'native_id' => $dependency, 'locator' => $this->locator( array( 'dependencies', $dependency, substr( $id, -8 ) ), $id, array( 'id' => $dependency ) ), 'scope' => $scope, 'attributes' => new \stdClass(), 'opaque_ref' => null );
+				$this->coverage( 'dependencies', $scope, array( $id ) );
+			}
+			$this->edges[] = $this->edge( 'dependency', $source, $id, $scope, ElementorGraphSemanticRules::relationship_id( 'dependency', $this->key( $this->nodes[ $source ] ), 'dependency|' . $dependency ), null );
+		}
+	}
+
+	private function field_binding( string $source, string $native, array $settings, object $scope ): void {
+		if ( 0 !== strpos( $native, 'directorist_listing_card_custom_' ) || ! isset( $settings['custom_field'] ) || ! is_string( $settings['custom_field'] ) ) {
+			return;
+		}
+		$selection = trim( $settings['custom_field'] );
+		$widget_type = substr( $native, strlen( 'directorist_listing_card_custom_' ) );
+		$widget_type = 'color' === $widget_type ? 'color_picker' : $widget_type;
+		$native_field = \DirectoristElementor\ElementorV4\Bridge\DirectoristBridge::get_instance()->resolve_custom_field_definition( $selection, $widget_type );
+		$parts = explode( '|', $selection, 2 );
+		$directory_id = count( $parts ) === 2 ? (string) $parts[0] : $scope->directory_id;
+		$field_id = sanitize_key( count( $parts ) === 2 ? $parts[1] : $parts[0] );
+		if ( null === $directory_id || ! isset( $this->directories[ $directory_id ] ) || '' === $field_id || $directory_id !== $scope->directory_id || ! is_array( $native_field ) || sanitize_key( (string) ( $native_field['field_key'] ?? '' ) ) !== $field_id ) {
+			$this->omit( 'field_scope_unresolved', 'nodes.' . $source );
+			return;
+		}
+		$field = null;
+		foreach ( (array) $this->directories[ $directory_id ]->fields as $candidate ) {
+			if ( $candidate->field_id === $field_id ) {
+				$field = $candidate;
+				break;
+			}
+		}
+		if ( null === $field ) {
+			$this->omit( 'directory_field_unavailable', 'nodes.' . $source );
+			return;
+		}
+		$id = 'field-' . substr( hash( 'sha256', $directory_id . '|' . $field_id . '|' . $this->canonical->encode( $scope ) ), 0, 24 );
+		if ( ! isset( $this->nodes[ $id ] ) ) {
+			$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => 'directorist-field', 'native_id' => $field_id, 'locator' => $this->locator( array( 'fields', $directory_id, $field_id, substr( $id, -8 ) ), $id, array( 'field' => $field_id ) ), 'scope' => $scope, 'attributes' => new \stdClass(), 'opaque_ref' => null );
+			$this->coverage( 'directory-fields', $scope, array( $id ) );
+		}
+		$this->edges[] = $this->edge( 'field', $source, $id, $scope, ElementorGraphSemanticRules::relationship_id( 'field', $this->key( $this->nodes[ $source ] ), 'directorist-field|' . $field_id ), null );
+	}
+
+	private function responsive( string $source, array $settings, object $scope ): void {
+		foreach ( $settings as $name => $value ) {
+			if ( ! is_string( $name ) || ! preg_match( '/_(tablet|mobile|widescreen)$/D', $name, $matches ) || ! is_scalar( $value ) ) {
+				continue;
+			}
+			$breakpoint = $matches[1];
+			if ( ! $this->breakpoint_exists( $breakpoint ) ) {
+				$this->omit( 'responsive_breakpoint_unavailable', 'nodes.' . $source );
+			}
+		}
+	}
+
+	private function reference_from_settings( string $source, array $settings, object $scope ): void {
+		if ( ! isset( $settings['template_id'] ) || ! is_numeric( $settings['template_id'] ) || (int) $settings['template_id'] < 1 ) {
+			return;
+		}
+		$post_id = (int) $settings['template_id'];
+		$key = $this->document_key( 'post:' . $post_id );
+		$this->collect_reference( $post_id, 0 );
+		$current = isset( $this->references[ $key ] ) && 'current' === $this->references[ $key ]->status;
+		$version = $current ? $this->references[ $key ]->version_hash : null;
+		$this->edges[] = $this->edge( 'template', $source, 'external', $scope, ElementorGraphSemanticRules::relationship_id( 'template', $this->key( $this->nodes[ $source ] ), 'directorist-ai|external-document' ), null, $key, $version );
+		if ( ! $current ) {
+			$this->omit( 'reference_inaccessible', 'nodes.' . $source );
+		}
+	}
+
+	private function global_style_reference( string $source, array $settings, object $scope ): void {
+		if ( ! isset( $settings['__globals__'] ) || ! is_array( $settings['__globals__'] ) || ! $settings['__globals__'] ) {
+			return;
+		}
+		$kit_id = (int) get_option( 'elementor_active_kit', 0 );
+		$key = $this->document_key( 'kit:' . $kit_id );
+		$post = $kit_id > 0 ? get_post( $kit_id ) : null;
+		$current = $post instanceof \WP_Post && 'elementor_library' === $post->post_type && current_user_can( 'read_post', $kit_id );
+		$raw = $current ? get_post_meta( $kit_id, '_elementor_page_settings', true ) : null;
+		$version = $current ? hash( 'sha256', $post->post_modified_gmt . '|' . wp_json_encode( $raw ) ) : null;
+		$this->references[ $key ] = (object) array( 'document_key' => $key, 'status' => $current ? 'current' : 'inaccessible', 'version_hash' => $version, 'render_targets' => array() );
+		$this->edges[] = $this->edge( 'style', $source, 'external', $scope, ElementorGraphSemanticRules::relationship_id( 'style', $this->key( $this->nodes[ $source ] ), 'directorist-ai|external-document' ), null, $key );
+		if ( ! $current ) {
+			$this->omit( 'global_style_reference_unavailable', 'nodes.' . $source );
+		}
+	}
+
+	/** Enumerate native template targets without exposing referenced content. */
+	private function collect_reference( int $post_id, int $depth ): void {
+		$key = $this->document_key( 'post:' . $post_id );
+		if ( isset( $this->references[ $key ] ) ) {
+			return;
+		}
+		if ( $depth > 12 || count( $this->references ) >= 100 ) {
+			$this->omit( 'reference_closure_exceeded', 'references' );
+			return;
+		}
+		$post = get_post( $post_id );
+		$current = $post instanceof \WP_Post && 'elementor_library' === $post->post_type && current_user_can( 'read_post', $post_id );
+		$raw = $current ? get_post_meta( $post_id, '_elementor_data', true ) : null;
+		$json = is_string( $raw ) ? $raw : wp_json_encode( $raw );
+		if ( $current && ( ! is_string( $json ) || strlen( $json ) > 1048576 ) ) {
+			$current = false;
+			$this->omit( 'reference_content_exceeded', 'references.' . $key );
+		}
+		$targets = array();
+		if ( $current ) {
+			try {
+				$tree = is_string( $raw ) ? json_decode( $raw, true, 48, JSON_THROW_ON_ERROR ) : $raw;
+				if ( ! is_array( $tree ) ) {
+					throw new \RuntimeException( 'Invalid reference tree.' );
+				}
+				$targets = $this->reference_targets( $tree );
+			} catch ( \Throwable $error ) {
+				$current = false;
+				$this->omit( 'reference_tree_unavailable', 'references.' . $key );
+			}
+		}
+		$keys = array_map( fn( int $id ): string => $this->document_key( 'post:' . $id ), $targets );
+		$this->references[ $key ] = (object) array( 'document_key' => $key, 'status' => $current ? 'current' : 'inaccessible', 'version_hash' => $current ? hash( 'sha256', $json ) : null, 'render_targets' => $keys );
+		if ( $current ) {
+			foreach ( $targets as $target ) {
+				$this->collect_reference( $target, $depth + 1 );
+			}
+		}
+	}
+
+	private function reference_targets( array $tree ): array {
+		$targets = array();
+		$count = 0;
+		$walk = function ( array $elements, int $depth ) use ( &$walk, &$targets, &$count ): void {
+			if ( $depth > 24 || count( $elements ) > 1000 ) {
+				throw new ContractException( 'needs_expansion', 'Elementor template reference scan exceeds its bound.' );
+			}
+			foreach ( $elements as $element ) {
+				if ( ! is_array( $element ) || ++$count > 2000 ) {
+					throw new ContractException( 'evidence_stale', 'Elementor template reference tree is invalid.' );
+				}
+				$settings = is_array( $element['settings'] ?? null ) ? $element['settings'] : array();
+				if ( isset( $settings['template_id'] ) && is_numeric( $settings['template_id'] ) && (int) $settings['template_id'] > 0 ) {
+					$targets[] = (int) $settings['template_id'];
+				}
+				if ( 'directorist_listing_card_template' === ( $element['elType'] ?? null ) ) {
+					foreach ( $this->card_scopes( $settings ) as $scope ) {
+						$walk( $scope['elements'], $depth + 1 );
+					}
+				}
+				$walk( is_array( $element['elements'] ?? null ) ? $element['elements'] : array(), $depth + 1 );
+			}
+		};
+		$walk( $tree, 0 );
+		$targets = array_values( array_unique( $targets ) );
+		sort( $targets, SORT_NUMERIC );
+		return $targets;
+	}
+
+	private function facts( Context $context, string $document_ref ): object {
+		$primary = $this->primary_directory;
+		$fields = array();
+		foreach ( null !== $primary ? (array) $primary->fields : array() as $field ) {
+			$fields[] = (object) array( 'id' => $field->field_id, 'type' => $field->type, 'eligible' => true );
+		}
+		$rows = array();
+		foreach ( $this->directories as $id => $native ) {
+			$rows[] = (object) array( 'directory_id' => (string) $id, 'revision' => (string) $native->revision, 'fields' => array_map( static fn( object $field ): object => (object) array( 'id' => $field->field_id, 'type' => $field->type, 'eligible' => true ), (array) $native->fields ) );
+		}
+		$value = (object) array(
+			'site_id'            => get_current_blog_id(),
+			'owner_ref'          => $context->actor()->owner()->reference(),
+			'document_key'       => $this->document_key( $document_ref ),
+			'graph_version_hash' => $this->version->hash(),
+			'environment_hash'   => $this->version->environment_hash(),
+			'directory_id'       => null === $primary ? null : (string) $primary->directory_id,
+			'directory_revision' => $this->version->directory_schema_hash(),
+			'fields'             => $fields,
+			'dependencies'       => array( (object) array( 'id' => 'directorist', 'status' => defined( 'ATBDP_VERSION' ) ? 'available' : 'missing', 'version' => defined( 'ATBDP_VERSION' ) ? (string) ATBDP_VERSION : null ), (object) array( 'id' => 'directorist-elementor', 'status' => 'available', 'version' => Plugin::$version ) ),
+			'breakpoints'        => $this->breakpoint_facts(),
+			'contexts'           => $this->contexts,
+			'references'         => array_values( $this->references ),
+		);
+		if ( count( $rows ) > 1 ) {
+			$value->directories = $rows;
+		}
+		return $value;
+	}
+
+	private function breakpoint_facts(): array {
+		$rows = array( (object) array( 'id' => 'desktop', 'parent_id' => null ) );
+		$plugin = \Elementor\Plugin::instance();
+		$ids = isset( $plugin->breakpoints ) && method_exists( $plugin->breakpoints, 'get_active_breakpoints' ) ? array_keys( (array) $plugin->breakpoints->get_active_breakpoints() ) : array();
+		$parent_id = 'desktop';
+		foreach ( $ids as $id ) {
+			if ( 'desktop' === $id ) {
+				continue;
+			}
+			$rows[] = (object) array( 'id' => (string) $id, 'parent_id' => $parent_id );
+			$parent_id = (string) $id;
+		}
+		return $rows;
+	}
+
+	private function breakpoint_exists( string $id ): bool {
+		foreach ( $this->breakpoint_facts() as $fact ) {
+			if ( $fact->id === $id ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private function native_contract_revision(): string {
+		$plugin = \Elementor\Plugin::instance();
+		$registered = array();
+		foreach ( ElementorSemanticManifest::identities() as $identity ) {
+			$element = in_array( $identity, ElementorSemanticManifest::element_identities(), true ) && isset( $plugin->elements_manager ) ? $plugin->elements_manager->get_element_types( $identity ) : null;
+			if ( ! is_object( $element ) && isset( $plugin->widgets_manager ) ) {
+				$element = $plugin->widgets_manager->get_widget_types( $identity );
+			}
+			if ( ! is_object( $element ) || ! method_exists( $element, 'get_controls' ) ) {
+				$registered[ $identity ] = null;
+				continue;
+			}
+			$controls = $element->get_controls();
+			if ( ! is_array( $controls ) || count( $controls ) > 500 ) {
+				throw new ContractException( 'needs_expansion', 'Elementor native control set exceeds its graph bound.' );
+			}
+			$selected = array();
+			foreach ( $controls as $name => $control ) {
+				if ( ! is_string( $name ) || ! is_array( $control ) ) {
+					continue;
+				}
+				$selected[ $name ] = array_intersect_key( $control, array_fill_keys( array( 'type', 'default', 'condition', 'conditions', 'responsive', 'selectors' ), true ) );
+			}
+			ksort( $selected, SORT_STRING );
+			$json = json_encode( $selected, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION );
+			if ( strlen( $json ) > 524288 ) {
+				throw new ContractException( 'needs_expansion', 'Elementor native control metadata exceeds its graph bound.' );
+			}
+			$registered[ $identity ] = hash( 'sha256', $json );
+		}
+		return hash( 'sha256', $this->canonical->encode( (object) array( 'elementor' => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : 'missing', 'integration' => Plugin::$version, 'manifest' => ElementorSemanticManifest::fingerprint(), 'reader' => hash_file( 'sha256', __FILE__ ), 'rules' => hash_file( 'sha256', __DIR__ . '/ElementorGraphSemanticRules.php' ), 'breakpoints' => $this->breakpoint_facts(), 'registered' => (object) $registered ) ) );
+	}
+
+	private function registered( string $native ): bool {
+		$plugin = \Elementor\Plugin::instance();
+		if ( in_array( $native, ElementorSemanticManifest::element_identities(), true ) && isset( $plugin->elements_manager ) && is_object( $plugin->elements_manager->get_element_types( $native ) ) ) {
+			return true;
+		}
+		return isset( $plugin->widgets_manager ) && is_object( $plugin->widgets_manager->get_widget_types( $native ) );
+	}
+
+	private function public_settings( array $settings ): object {
+		$public = array();
+		foreach ( array( 'active_directory_type_id', 'default_directory_type_id', 'directory_type_id', 'view_type', 'active_view_type', 'display_mode' ) as $key ) {
+			if ( isset( $settings[ $key ] ) && ( is_string( $settings[ $key ] ) || is_int( $settings[ $key ] ) || is_bool( $settings[ $key ] ) ) ) {
+				$public[ $key ] = $settings[ $key ];
+			}
+		}
+		return (object) $public;
+	}
+
+	private function virtual_node( string $native, string $seed, object $scope ): string {
+		$id = 'el-virtual-' . substr( hash( 'sha256', $this->version->source_hash() . '|' . $seed ), 0, 24 );
+		$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => 'directorist-ai', 'native_id' => $native, 'locator' => $this->locator( array( $seed ), $id, array( 'virtual' => $seed ) ), 'scope' => $scope, 'attributes' => new \stdClass(), 'opaque_ref' => null );
+		$this->coverage( $seed, $scope, array( $id ) );
+		return $id;
+	}
+
+	private function locator( array $path, string $native_id, array $element ): object {
+		return (object) array( 'document' => $this->document, 'snapshot_hash' => hash( 'sha256', $this->version->source_hash() . '|' . implode( '/', $path ) . '|' . $this->canonical->encode( $element ) ), 'slot_path' => $path, 'native_id' => $native_id, 'editor_epoch' => $this->version->editor_epoch() );
+	}
+
+	private function scope( ?string $directory_id, ?string $view ): object {
+		if ( null === $directory_id && null !== $this->primary_directory ) {
+			$directory_id = (string) $this->primary_directory->directory_id;
+		}
+		return (object) array( 'directory_id' => $directory_id, 'view' => $view, 'breakpoint_id' => null, 'interaction' => 'normal' );
+	}
+
+	private function node_id( array $path, object $scope, string $native_id ): string {
+		return 'el-node-' . substr( hash( 'sha256', $this->version->source_hash() . '|' . implode( '/', $path ) . '|' . $this->canonical->encode( $scope ) . '|' . $native_id ), 0, 24 );
+	}
+
+	private function coverage( string $slot, object $scope, array $ids ): void {
+		$key = $slot . '|' . hash( 'sha256', $this->canonical->encode( $scope ) );
+		if ( ! isset( $this->coverage[ $key ] ) ) {
+			$this->coverage[ $key ] = (object) array( 'slot' => $slot, 'scope' => $scope, 'complete' => true, 'node_ids' => array() );
+		}
+		$this->coverage[ $key ]->node_ids = array_values( array_unique( array_merge( $this->coverage[ $key ]->node_ids, $ids ) ) );
+	}
+
+	private function edge( string $kind, string $source, string $target, object $scope, string $rule, ?int $order, ?string $target_document = null, ?string $source_version = ElementorGraphSemanticRules::REVISION ): object {
+		return (object) array( 'kind' => $kind, 'source' => $source, 'target' => $target, 'target_document_key' => $target_document, 'scope' => $scope, 'order' => 'contains' === $kind ? $order : null, 'provenance' => (object) array( 'source_ref' => (object) array( 'kind' => 'source', 'id' => ElementorGraphSemanticRules::SOURCE_ID, 'version' => $source_version ), 'rule_id' => $rule, 'resolver_revision' => ElementorGraphSemanticRules::REVISION ) );
+	}
+
+	private function key( object $node ): string {
+		return $node->provider_id . '|' . $node->native_id;
+	}
+
+	private function document_key( string $ref ): string {
+		return 'el-' . substr( hash( 'sha256', get_current_blog_id() . '|' . $ref ), 0, 40 );
+	}
+
+	private function omit( string $code, string $path ): void {
+		$this->omissions[ $code . '|' . $path ] = (object) array( 'code' => $code, 'path' => $path );
+	}
+
+	private function budget(): void {
+		if ( count( $this->nodes ) >= self::MAX_NODES || count( $this->edges ) >= self::MAX_EDGES || count( $this->coverage ) >= 200 ) {
+			throw new ContractException( 'needs_expansion', 'Elementor graph exceeds its inspection bound.' );
+		}
+	}
+
+	private function list_array( array $values ): bool {
+		return ! $values || array_keys( $values ) === range( 0, count( $values ) - 1 );
+	}
+
+	private function reference_completeness(): string {
+		foreach ( $this->omissions as $omission ) {
+			if ( 0 === strpos( $omission->code, 'reference_' ) ) {
+				return 'partial';
+			}
+		}
+		foreach ( $this->references as $reference ) {
+			if ( 'current' !== $reference->status ) {
+				return 'partial';
+			}
+		}
+		return 'complete';
+	}
+}

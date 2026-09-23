@@ -22,5 +22,8 @@ jobs:
       - run: php -l inc/ai/CatalogRegistrar.php
       - run: php -l inc/ai/ElementorCatalogProvider.php
       - run: php -l inc/ai/ElementorSemanticManifest.php
+      - run: php -l inc/ai/ElementorGraphRegistrar.php
+      - run: php -l inc/ai/ElementorGraphSemanticRules.php
+      - run: php -l inc/ai/NativeElementorGraphProvider.php
       - run: php tests/catalog-provider-static.php
-      - run: vendor/bin/phpcs --standard=WordPress --exclude=WordPress.Files.FileName,WordPress.WP.AlternativeFunctions,WordPress.Security.EscapeOutput,Squiz.Commenting.FileComment inc/ai/CatalogRegistrar.php inc/ai/ElementorCatalogProvider.php inc/ai/ElementorSemanticManifest.php tests/catalog-provider-static.php
+      - run: vendor/bin/phpcs --standard=WordPress --exclude=WordPress.Files.FileName,WordPress.WP.AlternativeFunctions,WordPress.Security.EscapeOutput,Squiz.Commenting.FileComment inc/ai/CatalogRegistrar.php inc/ai/ElementorCatalogProvider.php inc/ai/ElementorSemanticManifest.php inc/ai/ElementorGraphRegistrar.php inc/ai/ElementorGraphSemanticRules.php inc/ai/NativeElementorGraphProvider.php tests/catalog-provider-static.php
