@@ -404,6 +404,10 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$this->omit( 'active_card_scope_unavailable', 'nodes.' . $parent_id );
 			return;
 		}
+		$card_scope = $this->nodes[ $parent_id ]->scope;
+		if ( null !== $card_scope->view && ( $card_scope->directory_id !== $scopes[ $active ]['directory_id'] || $card_scope->view !== $scopes[ $active ]['view'] ) ) {
+			$this->omit( 'active_card_context_mismatch', 'nodes.' . $parent_id );
+		}
 		foreach ( $scopes as $key => $spec ) {
 			$scope = $this->scope( $spec['directory_id'], $spec['view'] );
 			$children = $key === $active ? $card['elements'] : $spec['elements'];
