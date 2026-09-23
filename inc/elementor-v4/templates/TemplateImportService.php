@@ -3002,13 +3002,14 @@ class TemplateImportService {
 		$defaults = isset( $manifest['directorist']['import_defaults'] ) && is_array( $manifest['directorist']['import_defaults'] )
 			? $manifest['directorist']['import_defaults']
 			: [];
+		$is_complete_site = 'site' === (string) ( $manifest['directorist']['package_type'] ?? $manifest['package_type'] ?? '' );
 
 		$normalized = $args;
 		$normalized['include_templates'] = array_key_exists( 'include_templates', $args ) ? (bool) $args['include_templates'] : (bool) ( $defaults['include_templates'] ?? true );
 		$normalized['include_content'] = array_key_exists( 'include_content', $args ) ? (bool) $args['include_content'] : (bool) ( $defaults['include_content'] ?? true );
-		$normalized['apply_site_settings'] = array_key_exists( 'apply_site_settings', $args ) ? (bool) $args['apply_site_settings'] : (bool) ( $defaults['apply_site_settings'] ?? false );
-		$normalized['apply_template_conditions'] = array_key_exists( 'apply_template_conditions', $args ) ? (bool) $args['apply_template_conditions'] : (bool) ( $defaults['apply_template_conditions'] ?? false );
-		$normalized['set_homepage'] = array_key_exists( 'set_homepage', $args ) ? (bool) $args['set_homepage'] : (bool) ( $defaults['set_homepage'] ?? false );
+		$normalized['apply_site_settings'] = array_key_exists( 'apply_site_settings', $args ) ? (bool) $args['apply_site_settings'] : ( $is_complete_site || (bool) ( $defaults['apply_site_settings'] ?? false ) );
+		$normalized['apply_template_conditions'] = array_key_exists( 'apply_template_conditions', $args ) ? (bool) $args['apply_template_conditions'] : ( $is_complete_site || (bool) ( $defaults['apply_template_conditions'] ?? false ) );
+		$normalized['set_homepage'] = array_key_exists( 'set_homepage', $args ) ? (bool) $args['set_homepage'] : ( $is_complete_site || (bool) ( $defaults['set_homepage'] ?? false ) );
 
 		if ( ! empty( $args['activate_templates'] ) ) {
 			$normalized['apply_template_conditions'] = true;
