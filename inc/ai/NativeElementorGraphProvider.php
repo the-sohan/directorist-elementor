@@ -439,7 +439,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		$parts = explode( '|', $selection, 2 );
 		$directory_id = count( $parts ) === 2 ? (string) $parts[0] : $scope->directory_id;
 		$field_id = sanitize_key( count( $parts ) === 2 ? $parts[1] : $parts[0] );
-		if ( null === $directory_id || ! isset( $this->directories[ $directory_id ] ) || '' === $field_id || $directory_id !== $scope->directory_id || ! is_array( $native_field ) || sanitize_key( (string) ( $native_field['field_key'] ?? '' ) ) !== $field_id ) {
+		if ( null === $directory_id || ! isset( $this->directories[ $directory_id ] ) || '' === $field_id || $directory_id !== $scope->directory_id || ! is_array( $native_field ) || sanitize_key( (string) ( $native_field['field_key'] ?? '' ) ) !== $field_id || (int) ( $native_field['directory_type_id'] ?? 0 ) !== (int) $directory_id ) {
 			$this->omit( 'field_scope_unresolved', 'nodes.' . $source );
 			return;
 		}
