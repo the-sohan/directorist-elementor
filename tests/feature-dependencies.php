@@ -15,9 +15,23 @@ foreach ( [ 'container', 'nested-elements' ] as $feature ) {
 	}
 }
 
+$elements = \Elementor\Plugin::instance()->elements_manager;
+foreach ( [ 'directorist_listings_loop', 'directorist_homepage_search' ] as $type ) {
+	if ( ! $elements->get_element_types( $type ) ) {
+		WP_CLI::error( 'Directorist nested element was not registered: ' . $type );
+	}
+}
+$loop = $elements->get_element_types( 'directorist_listings_loop' );
+$config = new ReflectionMethod( $loop, 'get_initial_config' );
+$config->setAccessible( true );
+$defaults = $config->invoke( $loop )['default_children'] ?? [];
+if ( count( $defaults ) < 5 ) {
+	WP_CLI::error( 'Listings Loop no longer exposes its default child composition.' );
+}
+
 do_action( 'elementor/editor/before_enqueue_scripts' );
 if ( ! wp_script_is( 'directorist-elementor-v4-nested-editor', 'enqueued' ) ) {
 	WP_CLI::error( 'Directorist nested editor script was not enqueued.' );
 }
 
-WP_CLI::success( 'Container, Nested Elements, and the Directorist editor script are active.' );
+WP_CLI::success( 'Container, Nested Elements, default loop composition, and the Directorist editor script are active.' );
