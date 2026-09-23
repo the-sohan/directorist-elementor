@@ -642,14 +642,30 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	private function breakpoint_facts(): array {
 		$rows = array( (object) array( 'id' => 'desktop', 'parent_id' => null ) );
 		$plugin = \Elementor\Plugin::instance();
-		$ids = isset( $plugin->breakpoints ) && method_exists( $plugin->breakpoints, 'get_active_breakpoints' ) ? array_keys( (array) $plugin->breakpoints->get_active_breakpoints() ) : array();
-		$parent_id = 'desktop';
-		foreach ( $ids as $id ) {
-			if ( 'desktop' === $id ) {
+		$active = isset( $plugin->breakpoints ) && method_exists( $plugin->breakpoints, 'get_active_breakpoints' ) ? (array) $plugin->breakpoints->get_active_breakpoints() : array();
+		$max = array();
+		$min = array();
+		foreach ( $active as $id => $breakpoint ) {
+			if ( ! is_object( $breakpoint ) || ! method_exists( $breakpoint, 'get_direction' ) || ! method_exists( $breakpoint, 'get_value' ) || ! in_array( $breakpoint->get_direction(), array( 'max', 'min' ), true ) || ! is_numeric( $breakpoint->get_value() ) ) {
+				$this->omit( 'responsive_breakpoint_unresolved', 'breakpoints' );
 				continue;
 			}
-			$rows[] = (object) array( 'id' => (string) $id, 'parent_id' => $parent_id );
-			$parent_id = (string) $id;
+			$entry = (object) array( 'id' => (string) $id, 'value' => (float) $breakpoint->get_value() );
+			if ( 'max' === $breakpoint->get_direction() ) {
+				$max[] = $entry;
+			} else {
+				$min[] = $entry;
+			}
+		}
+		usort( $max, static fn( object $left, object $right ): int => $left->value <=> $right->value );
+		usort( $min, static fn( object $left, object $right ): int => $left->value <=> $right->value );
+		foreach ( $max as $index => $breakpoint ) {
+			$rows[] = (object) array( 'id' => $breakpoint->id, 'parent_id' => $max[ $index + 1 ]->id ?? 'desktop' );
+		}
+		$parent_id = 'desktop';
+		foreach ( $min as $breakpoint ) {
+			$rows[] = (object) array( 'id' => $breakpoint->id, 'parent_id' => $parent_id );
+			$parent_id = $breakpoint->id;
 		}
 		return $rows;
 	}
