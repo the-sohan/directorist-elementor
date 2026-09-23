@@ -22,6 +22,7 @@ use DirectoristAIPro\Validation\ContractException;
 use DirectoristAIPro\Validation\JsonCanonicalizer;
 use DirectoristAIPro\Validation\JsonDecoder;
 use DirectoristElementor\Core\Plugin;
+use DirectoristElementor\ElementorV4\Context\EditorContext;
 
 /** Saved and editor-bound graphs never certify a native write. */
 final class NativeElementorGraphProvider implements BuilderGraphProvider {
@@ -317,36 +318,37 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$is_element = in_array( $native, ElementorSemanticManifest::element_identities(), true );
 			$native_shape = $is_element ? $element['elType'] === $native : 'widget' === $element['elType'];
 			$supported = $native_shape && in_array( $native, ElementorSemanticManifest::identities(), true ) && $this->registered( $native );
+			$settings = $element['settings'] ?? array();
+			$node_scope = $supported && in_array( $native, array( 'directorist_listings_loop', 'directorist_homepage_search_loop' ), true ) ? $this->loop_scope( $settings, $scope ) : $scope;
 			$provider = $supported ? ( in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ? 'elementor/core' : 'directorist-elementor' ) : 'native/opaque';
 			$native_id = $supported ? $native : 'opaque-element';
-			$id = $this->node_id( $path_item, $scope, $element['id'] );
+			$id = $this->node_id( $path_item, $node_scope, $element['id'] );
 			$opaque_ref = null;
 			if ( ! $supported ) {
 				$opaque_ref = 'opaque-' . substr( hash( 'sha256', $this->canonical->encode( $element ) ), 0, 24 );
 				$this->opaque[ $opaque_ref ] = $element;
 				$this->omit( 'unsupported_native_element', 'nodes.' . $id );
 			}
-			$settings = $element['settings'] ?? array();
 			$attrs = $supported ? $this->public_settings( $settings ) : new \stdClass();
-			$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => $provider, 'native_id' => $native_id, 'locator' => $this->locator( $path_item, $element['id'], $element ), 'scope' => $scope, 'attributes' => $attrs, 'opaque_ref' => $opaque_ref );
-			$this->coverage( 'elements-' . substr( $parent_id, 0, 24 ), $scope, array( $id ) );
-			$this->edges[] = $this->edge( 'contains', $parent_id, $id, $scope, ElementorGraphSemanticRules::relationship_id( 'contains', $this->key( $this->nodes[ $parent_id ] ), $this->key( $this->nodes[ $id ] ) ), $index );
+			$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => $provider, 'native_id' => $native_id, 'locator' => $this->locator( $path_item, $element['id'], $element ), 'scope' => $node_scope, 'attributes' => $attrs, 'opaque_ref' => $opaque_ref );
+			$this->coverage( 'elements-' . substr( $parent_id, 0, 24 ), $node_scope, array( $id ) );
+			$this->edges[] = $this->edge( 'contains', $parent_id, $id, $node_scope, ElementorGraphSemanticRules::relationship_id( 'contains', $this->key( $this->nodes[ $parent_id ] ), $this->key( $this->nodes[ $id ] ) ), $index );
 			if ( ! $supported ) {
-				$this->reference_from_settings( $id, $settings, $scope );
-				$this->walk( $element['elements'] ?? array(), array_merge( $path_item, array( 'elements' ) ), $scope, $id, $providers, $depth + 1 );
+				$this->reference_from_settings( $id, $settings, $node_scope );
+				$this->walk( $element['elements'] ?? array(), array_merge( $path_item, array( 'elements' ) ), $node_scope, $id, $providers, $depth + 1 );
 				continue;
 			}
 			if ( 0 === strpos( $native, 'directorist_' ) ) {
-				$this->dependencies( $id, $scope );
+				$this->dependencies( $id, $node_scope );
 			}
-			$this->context( $id, $native, $scope, $providers );
-			$this->field_binding( $id, $native, $settings, $scope );
-			$this->reference_from_settings( $id, $settings, $scope );
-			$this->global_style_reference( $id, $settings, $scope );
+			$this->context( $id, $native, $node_scope, $providers );
+			$this->field_binding( $id, $native, $settings, $node_scope );
+			$this->reference_from_settings( $id, $settings, $node_scope );
+			$this->global_style_reference( $id, $settings, $node_scope );
 			if ( ! empty( $settings['__dynamic__'] ) ) {
 				$this->omit( 'dynamic_binding_unresolved', 'nodes.' . $id );
 			}
-			$this->responsive( $id, $settings, $scope );
+			$this->responsive( $id, $settings, $node_scope );
 			$next = $providers;
 			if ( in_array( $native, array( 'directorist_listings_loop', 'directorist_homepage_search_loop', 'directorist_listings_search', 'directorist_homepage_search' ), true ) ) {
 				$next['query'] = $id;
@@ -360,9 +362,19 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			if ( 'directorist_listing_card_template' === $native ) {
 				$this->walk_card( $element, $path_item, $id, $next, $depth + 1 );
 			} else {
-				$this->walk( $element['elements'] ?? array(), array_merge( $path_item, array( 'elements' ) ), $scope, $id, $next, $depth + 1 );
+				$this->walk( $element['elements'] ?? array(), array_merge( $path_item, array( 'elements' ) ), $node_scope, $id, $next, $depth + 1 );
 			}
 		}
+	}
+
+	private function loop_scope( array $settings, object $parent_scope ): object {
+		$editor = EditorContext::get_instance();
+		$directory_id = $editor->resolve_preview_directory_type_id( $settings );
+		if ( $directory_id < 1 || ! isset( $this->directories[ (string) $directory_id ] ) ) {
+			$this->omit( 'loop_directory_unresolved', 'context' );
+			return $parent_scope;
+		}
+		return $this->scope( (string) $directory_id, $editor->resolve_preview_view_type( $settings ) );
 	}
 
 	private function walk_card( array $card, array $path, string $parent_id, array $providers, int $depth ): void {

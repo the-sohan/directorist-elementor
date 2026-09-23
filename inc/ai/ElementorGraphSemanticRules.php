@@ -24,7 +24,7 @@ final class ElementorGraphSemanticRules {
 		foreach ( $components as $source ) {
 			foreach ( $components as $target ) {
 				if ( self::allows_child( $source, $target ) ) {
-					$policy = 'directorist-ai|elementor-scope' === $target || 'directorist-ai|elementor-scope' === $source || 'directorist-elementor|directorist_listing_card_template' === $source ? 'target' : 'exact';
+					$policy = 'directorist-ai|elementor-scope' === $target || 'directorist-ai|elementor-scope' === $source || 'directorist-elementor|directorist_listing_card_template' === $source || in_array( $target, array( 'directorist-elementor|directorist_listings_loop', 'directorist-elementor|directorist_homepage_search_loop' ), true ) ? 'target' : 'exact';
 					$registry->register_relationship( self::relationship_rule( 'contains', $source, $target, null, array(), array(), $policy ) );
 				}
 			}
