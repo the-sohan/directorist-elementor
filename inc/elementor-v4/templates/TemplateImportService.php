@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4\Templates;
 
+use DirectoristElementor\ElementorV4\FeatureDependencyManager;
 use DirectoristElementor\Traits\Singleton;
 use WP_Error;
 use ZipArchive;
@@ -46,7 +47,13 @@ class TemplateImportService {
 		ImportJob::register_hooks();
 	}
 
-	public function begin_import_job( array $item, array $args, string $file = '' ): array {
+	public function begin_import_job( array $item, array $args, string $file = '' ): array|WP_Error {
+		if ( ! FeatureDependencyManager::get_instance()->are_active() ) {
+			if ( '' !== $file ) {
+				wp_delete_file( $file );
+			}
+			return $this->required_features_error();
+		}
 		return ImportJob::create( [ 'item' => $item, 'options' => $args, 'file' => $file ] )->response();
 	}
 
@@ -102,6 +109,9 @@ class TemplateImportService {
 	 * @return array<string,mixed>|WP_Error
 	 */
 	public function import_item( array $item, array $args = [] ) {
+		if ( ! FeatureDependencyManager::get_instance()->are_active() ) {
+			return $this->required_features_error();
+		}
 		$this->prepare_import_execution();
 		$downloaded_file = $this->import_phase( 'download', fn() => PackageDownloader::get_instance()->download( $item ) );
 
@@ -126,6 +136,9 @@ class TemplateImportService {
 		$package_dir = '';
 
 		try {
+			if ( ! FeatureDependencyManager::get_instance()->are_active() ) {
+				return $this->required_features_error();
+			}
 			$verification = PackageVerifier::get_instance()->verify_archive_paths( $package_file );
 
 			if ( is_wp_error( $verification ) ) {
@@ -218,6 +231,15 @@ class TemplateImportService {
 				}
 			}
 		}
+	}
+
+	/** Give imports a clear failure instead of storing empty nested compositions. */
+	private function required_features_error(): WP_Error {
+		return new WP_Error(
+			'directorist_elementor_nested_features_inactive',
+			__( 'Elementor Container and Nested Elements must be active to import Directorist Elementor layouts.', 'directorist-elementor' ),
+			[ 'status' => 409 ]
+		);
 	}
 
 	protected function finalize_native_import_post( array $imported_post, ImportSession $session, array $manifest, string $package_file, array $media_id_map, array $term_id_map, array $post_date_map, array $template_meta, array $document_meta, bool $activate_templates, string $conflict_behavior ): array {
