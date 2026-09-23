@@ -206,12 +206,12 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 				}
 				$settings = is_array( $element['settings'] ?? null ) ? $element['settings'] : array();
 				foreach ( array( 'directory_type_id', 'active_directory_type_id', 'default_directory_type_id' ) as $key ) {
-					if ( isset( $settings[ $key ] ) && (int) $settings[ $key ] > 0 ) {
-						$ids[] = (string) $settings[ $key ];
+					if ( isset( $settings[ $key ] ) ) {
+						$this->append_directory_id( $ids, $settings[ $key ] );
 					}
 				}
 				foreach ( is_array( $settings['directory_type_ids'] ?? null ) ? $settings['directory_type_ids'] : array() as $id ) {
-					$ids[] = (string) $id;
+					$this->append_directory_id( $ids, $id );
 				}
 				if ( 'directorist_listing_card_template' === ( $element['elType'] ?? null ) ) {
 					foreach ( $this->card_scopes( $settings ) as $scope ) {
@@ -250,6 +250,14 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			}
 		}
 		ksort( $this->directories, SORT_STRING );
+	}
+
+	private function append_directory_id( array &$ids, $value ): void {
+		if ( ( is_int( $value ) || is_string( $value ) ) && preg_match( '/^[1-9][0-9]{0,18}$/D', (string) $value ) && (string) (int) $value === (string) $value ) {
+			$ids[] = (string) $value;
+			return;
+		}
+		$this->omit( 'invalid_directory_reference', 'directories' );
 	}
 
 	private function directory_hash(): string {
@@ -368,11 +376,22 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	}
 
 	private function loop_scope( array $settings, object $parent_scope ): object {
+		$raw_directory = $settings['active_directory_type_id'] ?? null;
+		if ( ! ( is_int( $raw_directory ) || is_string( $raw_directory ) ) || ! preg_match( '/^[1-9][0-9]{0,18}$/D', (string) $raw_directory ) ) {
+			$this->omit( 'loop_directory_unresolved', 'context' );
+			return $parent_scope;
+		}
 		$editor = EditorContext::get_instance();
 		$directory_id = $editor->resolve_preview_directory_type_id( $settings );
 		if ( $directory_id < 1 || ! isset( $this->directories[ (string) $directory_id ] ) ) {
 			$this->omit( 'loop_directory_unresolved', 'context' );
 			return $parent_scope;
+		}
+		foreach ( array( 'active_view_type', 'display_mode', 'map_list_view_type', 'view_type' ) as $key ) {
+			if ( isset( $settings[ $key ] ) && ! is_string( $settings[ $key ] ) ) {
+				$this->omit( 'loop_view_unresolved', 'context' );
+				return $this->scope( (string) $directory_id, $parent_scope->view );
+			}
 		}
 		return $this->scope( (string) $directory_id, $editor->resolve_preview_view_type( $settings ) );
 	}
