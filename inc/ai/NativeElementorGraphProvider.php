@@ -328,7 +328,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$supported = $native_shape && in_array( $native, ElementorSemanticManifest::identities(), true ) && $this->registered( $native );
 			$settings = $element['settings'] ?? array();
 			$node_scope = $supported && in_array( $native, array( 'directorist_listings_loop', 'directorist_homepage_search_loop' ), true ) ? $this->loop_scope( $settings, $scope ) : $scope;
-			$provider = $supported ? ( in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ? 'elementor/core' : 'directorist-elementor' ) : 'native/opaque';
+			$provider = $supported ? ( in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ? 'elementor/core' : 'directorist-elementor' ) : 'elementor/opaque';
 			$native_id = $supported ? $native : 'opaque-element';
 			$id = $this->node_id( $path_item, $node_scope, $element['id'] );
 			$opaque_ref = null;
@@ -444,10 +444,10 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$key = $dependency . '|' . $this->canonical->encode( $scope );
 			$id = 'dependency-' . substr( hash( 'sha256', $key ), 0, 24 );
 			if ( ! isset( $this->nodes[ $id ] ) ) {
-				$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => 'dependency', 'native_id' => $dependency, 'locator' => $this->locator( array( 'dependencies', $dependency, substr( $id, -8 ) ), $id, array( 'id' => $dependency ) ), 'scope' => $scope, 'attributes' => new \stdClass(), 'opaque_ref' => null );
+				$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => ElementorGraphSemanticRules::DEPENDENCY_PROVIDER, 'native_id' => $dependency, 'locator' => $this->locator( array( 'dependencies', $dependency, substr( $id, -8 ) ), $id, array( 'id' => $dependency ) ), 'scope' => $scope, 'attributes' => new \stdClass(), 'opaque_ref' => null );
 				$this->coverage( 'dependencies', $scope, array( $id ) );
 			}
-			$this->edges[] = $this->edge( 'dependency', $source, $id, $scope, ElementorGraphSemanticRules::relationship_id( 'dependency', $this->key( $this->nodes[ $source ] ), 'dependency|' . $dependency ), null );
+			$this->edges[] = $this->edge( 'dependency', $source, $id, $scope, ElementorGraphSemanticRules::relationship_id( 'dependency', $this->key( $this->nodes[ $source ] ), ElementorGraphSemanticRules::DEPENDENCY_PROVIDER . '|' . $dependency ), null );
 		}
 	}
 
@@ -482,10 +482,10 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		}
 		$id = 'field-' . substr( hash( 'sha256', $directory_id . '|' . $field_id . '|' . $this->canonical->encode( $scope ) ), 0, 24 );
 		if ( ! isset( $this->nodes[ $id ] ) ) {
-			$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => 'directorist-field', 'native_id' => $field_id, 'locator' => $this->locator( array( 'fields', $directory_id, $field_id, substr( $id, -8 ) ), $id, array( 'field' => $field_id ) ), 'scope' => $scope, 'attributes' => new \stdClass(), 'opaque_ref' => null );
+			$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => ElementorGraphSemanticRules::FIELD_PROVIDER, 'native_id' => $field_id, 'locator' => $this->locator( array( 'fields', $directory_id, $field_id, substr( $id, -8 ) ), $id, array( 'field' => $field_id ) ), 'scope' => $scope, 'attributes' => new \stdClass(), 'opaque_ref' => null );
 			$this->coverage( 'directory-fields', $scope, array( $id ) );
 		}
-		$this->edges[] = $this->edge( 'field', $source, $id, $scope, ElementorGraphSemanticRules::relationship_id( 'field', $this->key( $this->nodes[ $source ] ), 'directorist-field|' . $field_id ), null );
+		$this->edges[] = $this->edge( 'field', $source, $id, $scope, ElementorGraphSemanticRules::relationship_id( 'field', $this->key( $this->nodes[ $source ] ), ElementorGraphSemanticRules::FIELD_PROVIDER . '|' . $field_id ), null );
 	}
 
 	private function responsive( string $source, array $settings, object $scope ): void {
@@ -509,7 +509,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		$this->collect_reference( $post_id, 0 );
 		$current = isset( $this->references[ $key ] ) && 'current' === $this->references[ $key ]->status;
 		$version = $current ? $this->references[ $key ]->version_hash : null;
-		$this->edges[] = $this->edge( 'template', $source, 'external', $scope, ElementorGraphSemanticRules::relationship_id( 'template', $this->key( $this->nodes[ $source ] ), 'directorist-ai|external-document' ), null, $key, $version );
+		$this->edges[] = $this->edge( 'template', $source, 'external', $scope, ElementorGraphSemanticRules::relationship_id( 'template', $this->key( $this->nodes[ $source ] ), ElementorGraphSemanticRules::EXTERNAL_KEY ), null, $key, $version );
 		if ( ! $current ) {
 			$this->omit( 'reference_inaccessible', 'nodes.' . $source );
 		}
@@ -531,7 +531,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		$version = $current ? $this->reference_version( $post, $json ) : null;
 		$this->reference_sources[ $key ] = (object) array( 'kind' => 'kit', 'post_id' => $kit_id );
 		$this->references[ $key ] = (object) array( 'document_key' => $key, 'status' => $current ? 'current' : 'inaccessible', 'version_hash' => $version, 'render_targets' => array() );
-		$this->edges[] = $this->edge( 'style', $source, 'external', $scope, ElementorGraphSemanticRules::relationship_id( 'style', $this->key( $this->nodes[ $source ] ), 'directorist-ai|external-document' ), null, $key );
+		$this->edges[] = $this->edge( 'style', $source, 'external', $scope, ElementorGraphSemanticRules::relationship_id( 'style', $this->key( $this->nodes[ $source ] ), ElementorGraphSemanticRules::EXTERNAL_KEY ), null, $key );
 		$this->omit( 'global_style_token_unresolved', 'nodes.' . $source );
 		if ( ! $current ) {
 			$this->omit( 'global_style_reference_unavailable', 'nodes.' . $source );

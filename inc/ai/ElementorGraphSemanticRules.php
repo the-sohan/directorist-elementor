@@ -13,8 +13,12 @@ use DirectoristAIPro\Builder\SemanticRuleRegistry;
 
 /** Native managers and Directorist facts remain the source of effective controls. */
 final class ElementorGraphSemanticRules {
-	public const REVISION  = 'p5-09-v1';
-	public const SOURCE_ID = 'directorist-elementor';
+	public const REVISION            = 'p5-09-v1';
+	public const SOURCE_ID           = 'directorist-elementor';
+	public const EXTERNAL_KEY        = 'directorist-ai|elementor-external-document';
+	public const FIELD_PROVIDER      = 'elementor-field';
+	public const DEPENDENCY_PROVIDER = 'elementor-dependency';
+	public const OPAQUE_KEY          = 'elementor/opaque|opaque-element';
 
 	public static function register( SemanticRuleRegistry $registry ): void {
 		$components = self::components();
@@ -46,13 +50,13 @@ final class ElementorGraphSemanticRules {
 			if ( 0 !== strpos( $source, 'directorist-elementor|' ) ) {
 				continue;
 			}
-			foreach ( array( 'dependency|directorist', 'dependency|directorist-elementor' ) as $target ) {
-				$registry->register_relationship( self::relationship_rule( 'dependency', $source, $target, null, array(), array( substr( $target, strlen( 'dependency|' ) ) ) ) );
+			foreach ( array( self::DEPENDENCY_PROVIDER . '|directorist', self::DEPENDENCY_PROVIDER . '|directorist-elementor' ) as $target ) {
+				$registry->register_relationship( self::relationship_rule( 'dependency', $source, $target, null, array(), array( substr( $target, strlen( self::DEPENDENCY_PROVIDER . '|' ) ) ) ) );
 			}
 			if ( 0 === strpos( $source, 'directorist-elementor|directorist_listing_card_custom_' ) ) {
 				foreach ( $components as $target ) {
-					if ( 0 === strpos( $target, 'directorist-field|' ) ) {
-						$types = self::field_types( substr( $target, strlen( 'directorist-field|' ) ), substr( $source, strlen( 'directorist-elementor|directorist_listing_card_custom_' ) ) );
+					if ( 0 === strpos( $target, self::FIELD_PROVIDER . '|' ) ) {
+						$types = self::field_types( substr( $target, strlen( self::FIELD_PROVIDER . '|' ) ), substr( $source, strlen( 'directorist-elementor|directorist_listing_card_custom_' ) ) );
 						if ( $types ) {
 							$registry->register_relationship( self::relationship_rule( 'field', $source, $target, null, $types ) );
 						}
@@ -61,15 +65,15 @@ final class ElementorGraphSemanticRules {
 			}
 		}
 		foreach ( $components as $source ) {
-			if ( 'directorist-ai|external-document' !== $source ) {
-				$registry->register_relationship( self::relationship_rule( 'template', $source, 'directorist-ai|external-document' ) );
-				$registry->register_relationship( self::relationship_rule( 'style', $source, 'directorist-ai|external-document' ) );
+			if ( self::EXTERNAL_KEY !== $source ) {
+				$registry->register_relationship( self::relationship_rule( 'template', $source, self::EXTERNAL_KEY ) );
+				$registry->register_relationship( self::relationship_rule( 'style', $source, self::EXTERNAL_KEY ) );
 			}
 		}
 	}
 
 	public static function components(): array {
-		$result = array( 'directorist-ai|elementor-document', 'directorist-ai|elementor-scope', 'directorist-ai|external-document', 'native/opaque|opaque-element', 'dependency|directorist', 'dependency|directorist-elementor' );
+		$result = array( 'directorist-ai|elementor-document', 'directorist-ai|elementor-scope', self::EXTERNAL_KEY, self::OPAQUE_KEY, self::DEPENDENCY_PROVIDER . '|directorist', self::DEPENDENCY_PROVIDER . '|directorist-elementor' );
 		foreach ( ElementorSemanticManifest::identities() as $identity ) {
 			$result[] = self::key( $identity );
 		}
@@ -79,7 +83,7 @@ final class ElementorGraphSemanticRules {
 				foreach ( (array) directorist_get_listing_form_fields( (int) $directory_id, array( 'source' => 'directorist_ai' ) ) as $field ) {
 					$id = sanitize_key( (string) ( $field['field_key'] ?? $field['widget_key'] ?? '' ) );
 					if ( '' !== $id ) {
-						$result[] = 'directorist-field|' . $id;
+						$result[] = self::FIELD_PROVIDER . '|' . $id;
 					}
 				}
 			}
@@ -92,7 +96,7 @@ final class ElementorGraphSemanticRules {
 	}
 
 	public static function component_id( string $key ): string {
-		return 'directorist-ai|external-document' === $key ? 'external-document' : 'el-component-' . substr( hash( 'sha256', $key ), 0, 24 );
+		return 'el-component-' . substr( hash( 'sha256', $key ), 0, 24 );
 	}
 
 	public static function relationship_id( string $kind, string $source, string $target, ?string $context = null ): string {
@@ -125,7 +129,7 @@ final class ElementorGraphSemanticRules {
 			'requires_contexts'     => null === $context || 0 === strpos( $native, 'directorist_listing_card_custom_' ) ? array() : array( $context ),
 			'requires_dependencies' => 'directorist-elementor' === $provider ? array( 'directorist', 'directorist-elementor' ) : array(),
 			'conditional_controls'  => array(),
-			'opaque_context_safe'   => 'native/opaque' !== $provider,
+			'opaque_context_safe'   => 'elementor/opaque' !== $provider,
 		);
 	}
 
@@ -147,20 +151,20 @@ final class ElementorGraphSemanticRules {
 	}
 
 	private static function allows_child( string $source, string $target ): bool {
-		if ( in_array( $target, array( 'directorist-ai|elementor-document', 'directorist-ai|external-document' ), true ) || 0 === strpos( $target, 'dependency|' ) || 0 === strpos( $target, 'directorist-field|' ) ) {
+		if ( in_array( $target, array( 'directorist-ai|elementor-document', self::EXTERNAL_KEY ), true ) || 0 === strpos( $target, self::DEPENDENCY_PROVIDER . '|' ) || 0 === strpos( $target, self::FIELD_PROVIDER . '|' ) ) {
 			return false;
 		}
 		if ( 'directorist-ai|elementor-document' === $source ) {
-			return 'directorist-ai|elementor-scope' === $target || 0 === strpos( $target, 'elementor/core|' ) || 0 === strpos( $target, 'directorist-elementor|' ) || 'native/opaque|opaque-element' === $target;
+			return 'directorist-ai|elementor-scope' === $target || 0 === strpos( $target, 'elementor/core|' ) || 0 === strpos( $target, 'directorist-elementor|' ) || self::OPAQUE_KEY === $target;
 		}
 		if ( 'directorist-ai|elementor-scope' === $source ) {
-			return 'directorist-ai|elementor-scope' !== $target && ( 0 === strpos( $target, 'elementor/core|' ) || 0 === strpos( $target, 'directorist-elementor|' ) || 'native/opaque|opaque-element' === $target );
+			return 'directorist-ai|elementor-scope' !== $target && ( 0 === strpos( $target, 'elementor/core|' ) || 0 === strpos( $target, 'directorist-elementor|' ) || self::OPAQUE_KEY === $target );
 		}
-		if ( 'native/opaque|opaque-element' === $source ) {
-			return 0 === strpos( $target, 'elementor/core|' ) || 0 === strpos( $target, 'directorist-elementor|' ) || 'native/opaque|opaque-element' === $target;
+		if ( self::OPAQUE_KEY === $source ) {
+			return 0 === strpos( $target, 'elementor/core|' ) || 0 === strpos( $target, 'directorist-elementor|' ) || self::OPAQUE_KEY === $target;
 		}
 		if ( in_array( $source, array( 'elementor/core|container', 'directorist-elementor|directorist_listings_loop', 'directorist-elementor|directorist_homepage_search_loop', 'directorist-elementor|directorist_listing_card_template', 'directorist-elementor|directorist_listings_search', 'directorist-elementor|directorist_homepage_search' ), true ) ) {
-			return 'native/opaque|opaque-element' === $target || in_array( substr( $target, strpos( $target, '|' ) + 1 ), ElementorSemanticManifest::child_candidates( substr( $source, strpos( $source, '|' ) + 1 ) ), true );
+			return self::OPAQUE_KEY === $target || in_array( substr( $target, strpos( $target, '|' ) + 1 ), ElementorSemanticManifest::child_candidates( substr( $source, strpos( $source, '|' ) + 1 ) ), true );
 		}
 		return false;
 	}
