@@ -265,6 +265,20 @@ class TemplateImportService {
 			$base_slug    = preg_replace( '/-[0-9]+$/', '', $native_slug );
 			$preferred_id = is_string( $base_slug ) ? $this->find_pristine_destination_post( $post_type, $base_slug, $source_content ) : 0;
 		}
+		if ( $preferred_id <= 0 && 'duplicate' !== $conflict_behavior && in_array( $post_type, [ 'page', 'post', 'at_biz_dir' ], true ) ) {
+			$existing_by_uid = $this->find_existing_imported_post_id( $source_uid, $post_id );
+			if ( $existing_by_uid > 0 ) {
+				$preferred_id = $existing_by_uid;
+			} else {
+				$preferred_id = $this->find_matching_destination_content_post( $post_type, $source_slug, (string) get_post_field( 'post_title', $post_id ), $source_uid, $post_id );
+				if ( $preferred_id < 0 ) {
+					wp_delete_post( $post_id, true );
+					$session->log( 'warning', __( 'An imported content item matched multiple existing resources and was skipped.', 'directorist-elementor' ), [ 'post_type' => $post_type, 'source_id' => $source_id, 'slug' => $source_slug ] );
+					$stats['skipped'] = 1;
+					return $stats;
+				}
+			}
+		}
 		$conflict       = $this->resolve_imported_post_conflict( $post_id, $source_uid, $post_type, $source_id, $conflict_behavior, $preferred_id );
 		$post_id        = absint( $conflict['post_id'] ?? $post_id );
 		$action         = sanitize_key( (string) ( $conflict['action'] ?? 'created' ) );
@@ -1747,8 +1761,12 @@ class TemplateImportService {
 					$target_id,
 					absint( $source_id ),
 					(array) ( $listing['comments'] ?? [] ),
-					$source_site_url
+				$source_site_url
 				);
+			// Recompute after rating comment meta is in place; insert hooks run too early.
+			if ( class_exists( '\\Directorist\\Review\\Comment' ) && method_exists( '\\Directorist\\Review\\Comment', 'maybe_clear_transients' ) ) {
+				\Directorist\Review\Comment::maybe_clear_transients( $target_id );
+			}
 			if ( function_exists( 'directorist_user_package_repository' ) || is_array( $listing['pricing_package'] ?? null ) ) {
 				require_once __DIR__ . '/PricingPlanTableImporter.php';
 				$restored_package = ( new PricingPlanTableImporter() )->ensure_listing_package( $target_id, $listing, $this->active_pricing_plan_id_map, $session->get_package_id() );
@@ -3483,7 +3501,10 @@ class TemplateImportService {
 			];
 		}
 
-		$existing_id = $preferred_existing_id > 0 ? $preferred_existing_id : $this->find_existing_imported_post_id( $source_uid, $post_id );
+		$existing_id = $this->find_existing_imported_post_id( $source_uid, $post_id );
+		if ( $existing_id <= 0 ) {
+			$existing_id = $preferred_existing_id;
+		}
 
 		if ( $existing_id <= 0 ) {
 			return [
@@ -3588,6 +3609,41 @@ class TemplateImportService {
 		);
 
 		return ! empty( $posts[0] ) ? absint( $posts[0] ) : 0;
+	}
+
+	/**
+	 * Find one untagged copy of an imported page, post or listing. A matching
+	 * slug by itself is insufficient on occupied sites.
+	 *
+	 * @return int Matching ID, zero for no match, or -1 for ambiguity.
+	 */
+	protected function find_matching_destination_content_post( string $post_type, string $slug, string $title, string $source_uid, int $exclude_id = 0 ): int {
+		$slug  = sanitize_title( $slug );
+		$title = trim( $title );
+		if ( ! in_array( $post_type, [ 'page', 'post', 'at_biz_dir' ], true ) || '' === $slug || '' === $title ) {
+			return 0;
+		}
+
+		$candidates = get_posts( [
+			'post_type'        => $post_type,
+			'post_status'      => 'any',
+			'name'             => $slug,
+			'numberposts'      => 20,
+			'suppress_filters' => true,
+		] );
+		$matches = [];
+		foreach ( $candidates as $candidate ) {
+			if ( ! $candidate instanceof \WP_Post || $candidate->ID === $exclude_id || $candidate->post_name !== $slug || trim( $candidate->post_title ) !== $title ) {
+				continue;
+			}
+			$claimed_uid = (string) get_post_meta( $candidate->ID, '_directorist_import_source_uid', true );
+			if ( '' !== $claimed_uid && $claimed_uid !== $source_uid ) {
+				continue;
+			}
+			$matches[] = (int) $candidate->ID;
+		}
+
+		return count( $matches ) > 1 ? -1 : ( $matches[0] ?? 0 );
 	}
 
 	/**
