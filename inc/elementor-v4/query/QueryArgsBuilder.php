@@ -7,6 +7,7 @@
 
 namespace DirectoristElementor\ElementorV4\Query;
 
+use DirectoristElementor\ElementorV4\Context\EditorContext;
 use DirectoristElementor\Traits\Singleton;
 
 class QueryArgsBuilder {
@@ -57,6 +58,20 @@ class QueryArgsBuilder {
 			: sanitize_key( (string) ( $settings['view_type'] ?? 'grid' ) );
 		$allowed_view_types = 'map_list' === $display_mode ? [ 'grid', 'list' ] : [ 'grid', 'list', 'map' ];
 		$view_type = in_array( $view_type, $allowed_view_types, true ) ? $view_type : 'grid';
+		// Directorist's View-as links navigate with ?view=... . Honor that on a
+		// normal frontend load; editor previews and AJAX use their own view state.
+		if (
+			'default' === $display_mode &&
+			! EditorContext::get_instance()->is_editor_request() &&
+			! wp_doing_ajax() &&
+			isset( $_GET['view'] ) &&
+			is_scalar( $_GET['view'] )
+		) {
+			$requested_view = sanitize_key( wp_unslash( (string) $_GET['view'] ) );
+			if ( in_array( $requested_view, $allowed_view_types, true ) ) {
+				$view_type = $requested_view;
+			}
+		}
 
 		$order_by = sanitize_key( (string) ( $settings['order_by'] ?? 'date' ) );
 		$order_by = in_array( $order_by, $this->allowed_orderby_values, true ) ? $order_by : 'date';
