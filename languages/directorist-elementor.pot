@@ -7441,3 +7441,26 @@ msgstr ""
 #: inc/services/DirectoristDependencyService.php:53
 msgid "Directorist Elementor requires the Directorist plugin to be active."
 msgstr ""
+
+#: inc/updates/EDDPluginUpdater.php:263
+#, php-format
+msgid "There is a new version of %1$s available. %2$sView version %3$s details%4$s."
+msgstr ""
+
+#: inc/updates/EDDPluginUpdater.php:273
+#, php-format
+msgid "There is a new version of %1$s available. %2$sView version %3$s details%4$s or %5$supdate now%6$s."
+msgstr ""
+
+#: inc/updates/EDDPluginUpdater.php:531
+msgid "You do not have permission to install plugin updates"
+msgstr ""
+
+#: inc/updates/EDDPluginUpdater.php:531
+#: inc/updates/EDDPluginUpdater.php:535
+msgid "Error"
+msgstr ""
+
+#: inc/updates/EDDPluginUpdater.php:535
+msgid "Invalid changelog request."
+msgstr ""
