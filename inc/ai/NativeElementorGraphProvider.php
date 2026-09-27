@@ -26,7 +26,7 @@ use DirectoristElementor\ElementorV4\Context\EditorContext;
 
 /** Saved and editor-bound graphs never certify a native write. */
 final class NativeElementorGraphProvider implements BuilderGraphProvider {
-	public const REVISION = 'p5-09-v1';
+	public const REVISION = 'p5-09-v2';
 	private const MAX_BYTES = 2097152;
 	private const MAX_DEPTH = 40;
 	private const MAX_NODES = 1900;
@@ -383,6 +383,9 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			}
 			$attrs = $supported ? $this->public_settings( $settings ) : new \stdClass();
 			$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => $provider, 'native_id' => $native_id, 'locator' => $this->locator( $path_item, $element['id'], $element ), 'scope' => $node_scope, 'attributes' => $attrs, 'opaque_ref' => $opaque_ref );
+			if ( $supported ) {
+				$this->source_state_omissions( $element['id'], $id );
+			}
 			$this->coverage( 'elements-' . substr( $parent_id, 0, 24 ), $node_scope, array( $id ) );
 			$this->edges[] = $this->edge( 'contains', $parent_id, $id, $node_scope, ElementorGraphSemanticRules::relationship_id( 'contains', $this->key( $this->nodes[ $parent_id ] ), $this->key( $this->nodes[ $id ] ) ), $index );
 			if ( ! $supported ) {
@@ -438,6 +441,32 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			}
 		}
 		return $this->scope( (string) $directory_id, $editor->resolve_preview_view_type( $settings ) );
+	}
+
+	/** Unmodeled source states stay private and make the located graph visibly partial. */
+	private function source_state_omissions( string $native_id, string $node_id ): void {
+		$source = $this->source_nodes[ $native_id ];
+		$path = 'nodes.' . $node_id;
+		if ( property_exists( $source, 'isInner' ) && false !== $source->{'isInner'} ) {
+			$this->omit( 'unsupported_native_inner_state', $path . '.isInner' );
+		}
+		if ( property_exists( $source, 'isLocked' ) && false !== $source->{'isLocked'} ) {
+			$this->omit( 'unsupported_native_lock_state', $path . '.isLocked' );
+		}
+		if ( property_exists( $source, 'interactions' ) && ( ! $source->interactions instanceof \stdClass || array() !== get_object_vars( $source->interactions ) ) ) {
+			$this->omit( 'unsupported_native_interaction_state', $path . '.interactions' );
+		}
+		$known = array( 'id', 'elType', 'settings', 'elements', 'isInner', 'isLocked', 'interactions' );
+		if ( 'widget' === $source->{'elType'} ) {
+			$known[] = 'widgetType';
+		}
+		foreach ( $source as $key => $value ) {
+			if ( ! in_array( $key, $known, true ) ) {
+				// One omission per node avoids exposing private keys or expanding by property count.
+				$this->omit( 'unsupported_native_property', $path );
+				break;
+			}
+		}
 	}
 
 	private function walk_card( array $card, array $path, string $parent_id, array $providers, int $depth ): void {
@@ -895,7 +924,11 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	}
 
 	private function omit( string $code, string $path ): void {
-		$this->omissions[ $code . '|' . $path ] = (object) array( 'code' => $code, 'path' => $path );
+		$key = $code . '|' . $path;
+		if ( ! isset( $this->omissions[ $key ] ) && count( $this->omissions ) >= 100 ) {
+			throw new ContractException( 'needs_expansion', 'Elementor graph omissions exceed their inspection bound.' );
+		}
+		$this->omissions[ $key ] = (object) array( 'code' => $code, 'path' => $path );
 	}
 
 	private function budget(): void {
