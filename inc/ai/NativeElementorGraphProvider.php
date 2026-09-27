@@ -43,6 +43,8 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	private array $reference_sources = array();
 	private array $directories = array();
 	private array $used_ids = array();
+	private array $native_document = array();
+	private array $source_nodes = array();
 	private object $document;
 	private GraphVersion $version;
 	private ?object $primary_directory = null;
@@ -75,6 +77,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 				throw new ContractException( 'evidence_stale', 'Dirty Elementor document tree is unavailable.' );
 			}
 			$data = $this->native_array( $snapshot->document_elements );
+			$this->native_document = $snapshot->document_elements;
 			$source_hash = hash( 'sha256', $this->canonical->encode( $snapshot->document_elements ) );
 			$editor_epoch = $snapshot->epoch;
 			$editor_revision = $snapshot->revision;
@@ -84,6 +87,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$editor_epoch = null;
 			$editor_revision = null;
 		}
+		$this->index_source_nodes( $this->native_document, 0 );
 		$this->load_directories( $data, $context );
 		$directory_hash = $this->directory_hash();
 		$this->version = new GraphVersion(
@@ -128,7 +132,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		if ( ! hash_equals( $this->version->normalization_revision(), $this->native_contract_revision() ) ) {
 			throw new ContractException( 'stale_version', 'Elementor registration changed during extraction.' );
 		}
-		return new BuilderGraphResult( $this->document_key( $document->native_id ), $this->version, $graph, $facts, $this->traces, (object) array( 'source_hash' => $source_hash, 'document_data' => $data, 'opaque' => (object) $this->opaque ) );
+		return new BuilderGraphResult( $this->document_key( $document->native_id ), $this->version, $graph, $facts, $this->traces, (object) array( 'source_hash' => $source_hash, 'document_data' => $this->native_document, 'opaque' => (object) $this->opaque ) );
 	}
 
 	private function reset(): void {
@@ -143,6 +147,8 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		$this->reference_sources = array();
 		$this->directories = array();
 		$this->used_ids = array();
+		$this->native_document = array();
+		$this->source_nodes = array();
 	}
 
 	private function saved_elements( int $post_id ): array {
@@ -155,7 +161,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 				throw new ContractException( 'needs_expansion', 'Elementor document exceeds the graph inspection bound.' );
 			}
 			try {
-				$raw = json_decode( $raw, true, 64, JSON_THROW_ON_ERROR );
+				$raw = ( new JsonDecoder( self::MAX_BYTES, 48 ) )->decode( $raw );
 			} catch ( \Throwable $error ) {
 				throw new ContractException( 'evidence_stale', 'Elementor document JSON is invalid.' );
 			}
@@ -163,7 +169,39 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		if ( ! is_array( $raw ) || ! $this->list_array( $raw ) ) {
 			throw new ContractException( 'evidence_stale', 'Elementor document tree is invalid.' );
 		}
-		return $raw;
+		( new JsonDecoder( self::MAX_BYTES, 48 ) )->check( $raw );
+		$this->native_document = $raw;
+		return $this->native_array( $raw );
+	}
+
+	/** Retain original JSON node identity for private evidence, including hidden scopes. */
+	private function index_source_nodes( array $elements, int $depth ): void {
+		if ( $depth > self::MAX_DEPTH ) {
+			throw new ContractException( 'needs_expansion', 'Elementor source evidence exceeds its nesting bound.' );
+		}
+		foreach ( $elements as $element ) {
+			if ( ! $element instanceof \stdClass || ! is_string( $element->id ?? null ) ) {
+				throw new ContractException( 'evidence_stale', 'Elementor source evidence has invalid node identity.' );
+			}
+			$this->source_nodes[ $element->id ] = $element;
+			if ( count( $this->source_nodes ) > self::MAX_NODES ) {
+				throw new ContractException( 'needs_expansion', 'Elementor source evidence exceeds its node bound.' );
+			}
+			if ( 'directorist_listing_card_template' === ( $element->{'elType'} ?? null ) ) {
+				$settings = $element->settings ?? null;
+				$scopes = $settings instanceof \stdClass ? ( $settings->scoped_templates ?? new \stdClass() ) : new \stdClass();
+				if ( is_string( $scopes ) ) {
+					$scopes = ( new JsonDecoder( self::MAX_BYTES, 48 ) )->decode( html_entity_decode( $scopes, ENT_QUOTES, 'UTF-8' ) );
+				}
+				foreach ( $scopes instanceof \stdClass ? get_object_vars( $scopes ) : array() as $scope ) {
+					if ( $scope instanceof \stdClass && is_array( $scope->elements ?? null ) ) {
+						$this->index_source_nodes( $scope->elements, $depth + 1 );
+					}
+				}
+			}
+			// Visible active children are authoritative when stored active scope bytes drift.
+			$this->index_source_nodes( is_array( $element->elements ?? null ) ? $element->elements : array(), $depth + 1 );
+		}
 	}
 
 	private function document_attributes( object $saved ): object {
@@ -334,7 +372,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$opaque_ref = null;
 			if ( ! $supported ) {
 				$opaque_ref = 'opaque-' . substr( hash( 'sha256', $this->canonical->encode( $element ) ), 0, 24 );
-				$this->opaque[ $opaque_ref ] = $element;
+				$this->opaque[ $opaque_ref ] = $this->source_nodes[ $element['id'] ];
 				$this->omit( 'unsupported_native_element', 'nodes.' . $id );
 			}
 			$attrs = $supported ? $this->public_settings( $settings ) : new \stdClass();
@@ -452,7 +490,15 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	}
 
 	private function field_binding( string $source, string $native, array $settings, object $scope ): void {
-		if ( 0 !== strpos( $native, 'directorist_listing_card_custom_' ) || ! isset( $settings['custom_field'] ) || ! is_string( $settings['custom_field'] ) ) {
+		if ( 0 !== strpos( $native, 'directorist_listing_card_custom_' ) ) {
+			return;
+		}
+		if ( ! array_key_exists( 'custom_field', $settings ) || ( is_string( $settings['custom_field'] ) && '' === trim( $settings['custom_field'] ) ) ) {
+			$this->omit( 'field_selection_unselected', 'nodes.' . $source );
+			return;
+		}
+		if ( ! is_string( $settings['custom_field'] ) ) {
+			$this->omit( 'field_selection_invalid', 'nodes.' . $source );
 			return;
 		}
 		$selection = trim( $settings['custom_field'] );
@@ -591,7 +637,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 				throw new ContractException( 'stale_version', 'Elementor reference authority changed during extraction.' );
 			}
 			$raw = get_post_meta( $source->post_id, 'kit' === $source->kind ? '_elementor_page_settings' : '_elementor_data', true );
-			$json = is_string( $raw ) ? $raw : wp_json_encode( $raw );
+			$json = 'kit' === $source->kind ? wp_json_encode( $raw ) : ( is_string( $raw ) ? $raw : wp_json_encode( $raw ) );
 			$fresh = is_string( $json ) ? $this->reference_version( $post, $json ) : '';
 			if ( ! hash_equals( $reference->version_hash, $fresh ) ) {
 				throw new ContractException( 'stale_version', 'Elementor reference changed during extraction.' );
