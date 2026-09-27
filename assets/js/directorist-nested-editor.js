@@ -1759,48 +1759,13 @@
 	}
 
 	function serializeElementModel( model ) {
-		if ( ! model || 'function' !== typeof model.get ) {
+		if ( ! model || 'function' !== typeof model.toJSON ) {
 			return null;
 		}
 
-		const childElements = model.get( 'elements' );
-		const elements = [];
-
-		if ( childElements && 'function' === typeof childElements.forEach ) {
-			childElements.forEach( function( childModel ) {
-				const serializedChild = serializeElementModel( childModel );
-
-				if ( serializedChild ) {
-					elements.push( serializedChild );
-				}
-			} );
-		}
-
-		const elementData = {
-			id: model.get( 'id' ),
-			elType: model.get( 'elType' ),
-			// The native settings serializer removes model metadata and declared defaults.
-			// Unknown settings retain their native values and JSON object/list identity.
-			settings: model.get( 'settings' ) && 'function' === typeof model.get( 'settings' ).toJSON
-				? model.get( 'settings' ).toJSON( { remove: [ 'default' ] } )
-				: serializeEditorValue( model.get( 'settings' ) ),
-			elements: elements,
-		};
-
-		// Native Widget_Base::get_raw_data() omits isInner for widgets.
-		if ( 'widget' !== elementData.elType ) {
-			elementData.isInner = !! model.get( 'isInner' );
-		}
-
-		if ( true === model.get( 'hidden' ) ) {
-			elementData.hidden = true;
-		}
-
-		if ( model.get( 'widgetType' ) ) {
-			elementData.widgetType = model.get( 'widgetType' );
-		}
-
-		return elementData;
+		// Use the native Saver contract for the complete typed element tree.
+		// Reconstructing selected keys loses locks, interactions and unknown source data.
+		return model.toJSON( { remove: [ 'default', 'editSettings', 'defaultEditSettings' ] } );
 	}
 
 	function serializeLoopUtilityElements( model ) {
