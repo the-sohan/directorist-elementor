@@ -31,6 +31,11 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	private const MAX_DEPTH = 40;
 	private const MAX_NODES = 1900;
 	private const MAX_EDGES = 4900;
+	// Native REST control stacks include Pro/conditional controls absent from CLI.
+	private const MAX_CONTROLS = 1024;
+	private const MAX_REGISTRY_CONTROLS = 32768;
+	private const MAX_CONTROL_BYTES = 524288;
+	private const MAX_REGISTRY_CONTROL_BYTES = 8388608;
 	private JsonCanonicalizer $canonical;
 	private array $nodes = array();
 	private array $edges = array();
@@ -752,6 +757,8 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	private function native_contract_revision(): string {
 		$plugin = \Elementor\Plugin::instance();
 		$registered = array();
+		$control_count = 0;
+		$control_bytes = 0;
 		foreach ( ElementorSemanticManifest::identities() as $identity ) {
 			$element = in_array( $identity, ElementorSemanticManifest::element_identities(), true ) && isset( $plugin->elements_manager ) ? $plugin->elements_manager->get_element_types( $identity ) : null;
 			if ( ! is_object( $element ) && isset( $plugin->widgets_manager ) ) {
@@ -762,8 +769,12 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 				continue;
 			}
 			$controls = $element->get_controls();
-			if ( ! is_array( $controls ) || count( $controls ) > 500 ) {
+			if ( ! is_array( $controls ) || count( $controls ) > self::MAX_CONTROLS ) {
 				throw new ContractException( 'needs_expansion', 'Elementor native control set exceeds its graph bound.' );
+			}
+			$control_count += count( $controls );
+			if ( $control_count > self::MAX_REGISTRY_CONTROLS ) {
+				throw new ContractException( 'needs_expansion', 'Elementor native control registry exceeds its graph bound.' );
 			}
 			$selected = array();
 			foreach ( $controls as $name => $control ) {
@@ -774,8 +785,12 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			}
 			ksort( $selected, SORT_STRING );
 			$json = json_encode( $selected, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION );
-			if ( strlen( $json ) > 524288 ) {
+			if ( strlen( $json ) > self::MAX_CONTROL_BYTES ) {
 				throw new ContractException( 'needs_expansion', 'Elementor native control metadata exceeds its graph bound.' );
+			}
+			$control_bytes += strlen( $json );
+			if ( $control_bytes > self::MAX_REGISTRY_CONTROL_BYTES ) {
+				throw new ContractException( 'needs_expansion', 'Elementor native control registry metadata exceeds its graph bound.' );
 			}
 			$registered[ $identity ] = hash( 'sha256', $json );
 		}
