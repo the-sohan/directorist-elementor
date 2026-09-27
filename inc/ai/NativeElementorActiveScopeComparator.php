@@ -13,7 +13,7 @@ use DirectoristAIPro\Validation\ContractException;
 use DirectoristAIPro\Validation\JsonCanonicalizer;
 use DirectoristAIPro\Validation\JsonDecoder;
 
-/** Native empty settings maps may differ in their JS/PHP envelope only. */
+/** Only witnessed native absence/default envelopes differ; original source stays typed. */
 final class NativeElementorActiveScopeComparator {
 	private JsonCanonicalizer $canonical;
 	private int $nodes = 0;
@@ -47,20 +47,36 @@ final class NativeElementorActiveScopeComparator {
 	}
 
 	private function node( \stdClass $left, \stdClass $right, int $depth ): bool {
-		$keys       = array_keys( get_object_vars( $left ) );
-		$other_keys = array_keys( get_object_vars( $right ) );
-		sort( $keys, SORT_STRING );
-		sort( $other_keys, SORT_STRING );
-		if ( $keys !== $other_keys ) {
-			return false;
-		}
 		foreach ( array( 'id', 'elType', 'widgetType' ) as $identity ) {
-			if ( property_exists( $left, $identity ) && $left->{$identity} !== $right->{$identity} ) {
+			$has_left = property_exists( $left, $identity );
+			if ( property_exists( $right, $identity ) !== $has_left || ( $has_left && $left->{$identity} !== $right->{$identity} ) ) {
 				return false;
 			}
 		}
 		if ( ! $this->recognized( $left ) ) {
 			return $this->same( $left, $right );
+		}
+		$keys       = array_keys( get_object_vars( $left ) );
+		$other_keys = array_keys( get_object_vars( $right ) );
+		foreach ( array( 'isInner', 'isLocked', 'interactions' ) as $key ) {
+			$has_left = property_exists( $left, $key );
+			if ( property_exists( $right, $key ) === $has_left ) {
+				continue;
+			}
+			$value   = $has_left ? $left->{$key} : $right->{$key};
+			$default = 'interactions' === $key
+				? ( $value instanceof \stdClass && array() === get_object_vars( $value ) )
+				: ( false === $value && ( 'isInner' !== $key || 'widget' === $left->{'elType'} ) );
+			if ( $default ) {
+				// Only local key views change; original typed source remains intact.
+				$keys       = array_values( array_diff( $keys, array( $key ) ) );
+				$other_keys = array_values( array_diff( $other_keys, array( $key ) ) );
+			}
+		}
+		sort( $keys, SORT_STRING );
+		sort( $other_keys, SORT_STRING );
+		if ( $keys !== $other_keys ) {
+			return false;
 		}
 		foreach ( $keys as $key ) {
 			if ( 'elements' === $key ) {
