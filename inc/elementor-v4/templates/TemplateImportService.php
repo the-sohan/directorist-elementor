@@ -1792,6 +1792,20 @@ class TemplateImportService {
 		return $output;
 	}
 
+	/**
+	 * Validate a portable WordPress UTC registration date without normalizing it.
+	 * Missing, zero and malformed dates retain WordPress's default/current date.
+	 */
+	private function get_portable_author_registered_date( $value ): string {
+		if ( ! is_string( $value ) || ! preg_match( '/\\A([1-9][0-9]{3})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})\\z/', $value, $parts ) ) {
+			return '';
+		}
+		if ( ! checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ) || (int) $parts[4] > 23 || (int) $parts[5] > 59 || (int) $parts[6] > 59 ) {
+			return '';
+		}
+		return $value;
+	}
+
 	/** Import safe package-owned listing authors. */
 	protected function import_component_authors( ImportSession $session, array $authors, array $media_id_map, string $source_site_url ): array {
 		$result = [ 'id_map' => [], 'imported' => 0, 'updated' => 0, 'warnings' => [] ];
@@ -1804,6 +1818,7 @@ class TemplateImportService {
 				continue;
 			}
 			$uid = sanitize_key( $session->get_package_id() ) . ':user:' . $source_id;
+			$registered = $this->get_portable_author_registered_date( $author['user_registered'] ?? null );
 			$ids = get_users( [ 'meta_key' => '_directorist_import_source_uid', 'meta_value' => $uid, 'number' => 1, 'fields' => 'ids' ] );
 			$user_id = absint( $ids[0] ?? 0 );
 			$created = false;
@@ -1811,14 +1826,18 @@ class TemplateImportService {
 				$base_login = sanitize_user( (string) ( $author['login'] ?? '' ), true );
 				$base_login = '' !== $base_login ? $base_login : 'directorist-author-' . $source_id;
 				$login = username_exists( $base_login ) ? $base_login . '-' . substr( sha1( $uid ), 0, 8 ) : $base_login;
-				$user_id = wp_insert_user( [
+				$user_data = [
 					'user_login'   => $login,
 					'user_pass'    => wp_generate_password( 32, true, true ),
 					'user_email'   => sanitize_email( $login . '+' . substr( sha1( $uid ), 0, 12 ) . '@example.invalid' ),
 					'display_name' => sanitize_text_field( (string) ( $author['display_name'] ?? $base_login ) ),
 					'user_url'     => esc_url_raw( (string) $this->replace_source_site_url_in_value( (string) ( $author['user_url'] ?? '' ), $source_site_url ) ),
 					'role'         => 'subscriber',
-				] );
+				];
+				if ( '' !== $registered ) {
+					$user_data['user_registered'] = $registered;
+				}
+				$user_id = wp_insert_user( $user_data );
 				if ( is_wp_error( $user_id ) ) {
 					$result['warnings'][] = $user_id->get_error_message();
 					continue;
@@ -1826,7 +1845,16 @@ class TemplateImportService {
 				$user_id = absint( $user_id );
 				$created = true;
 			} else {
-				wp_update_user( [ 'ID' => $user_id, 'display_name' => sanitize_text_field( (string) ( $author['display_name'] ?? '' ) ), 'user_url' => esc_url_raw( (string) $this->replace_source_site_url_in_value( (string) ( $author['user_url'] ?? '' ), $source_site_url ) ) ] );
+				$user_data = [
+					'ID'           => $user_id,
+					'display_name' => sanitize_text_field( (string) ( $author['display_name'] ?? '' ) ),
+					'user_url'     => esc_url_raw( (string) $this->replace_source_site_url_in_value( (string) ( $author['user_url'] ?? '' ), $source_site_url ) ),
+				];
+				// Restore dates only for demo users owned by this package, never by login.
+				if ( '' !== $registered && sanitize_key( $session->get_package_id() ) === get_user_meta( $user_id, '_directorist_import_package_id', true ) ) {
+					$user_data['user_registered'] = $registered;
+				}
+				wp_update_user( $user_data );
 			}
 			if ( is_multisite() && ! is_user_member_of_blog( $user_id, get_current_blog_id() ) ) {
 				add_user_to_blog( get_current_blog_id(), $user_id, 'subscriber' );
