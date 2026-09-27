@@ -1779,10 +1779,18 @@
 		const elementData = {
 			id: model.get( 'id' ),
 			elType: model.get( 'elType' ),
-			settings: serializeEditorValue( model.get( 'settings' ) ),
+			// The native settings serializer removes model metadata and declared defaults.
+			// Unknown settings retain their native values and JSON object/list identity.
+			settings: model.get( 'settings' ) && 'function' === typeof model.get( 'settings' ).toJSON
+				? model.get( 'settings' ).toJSON( { remove: [ 'default' ] } )
+				: serializeEditorValue( model.get( 'settings' ) ),
 			elements: elements,
-			isInner: !! model.get( 'isInner' ),
 		};
+
+		// Native Widget_Base::get_raw_data() omits isInner for widgets.
+		if ( 'widget' !== elementData.elType ) {
+			elementData.isInner = !! model.get( 'isInner' );
+		}
 
 		if ( true === model.get( 'hidden' ) ) {
 			elementData.hidden = true;
