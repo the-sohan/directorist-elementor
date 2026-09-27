@@ -180,7 +180,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			throw new ContractException( 'needs_expansion', 'Elementor source evidence exceeds its nesting bound.' );
 		}
 		foreach ( $elements as $element ) {
-			if ( ! $element instanceof \stdClass || ! is_string( $element->id ?? null ) ) {
+			if ( ! $element instanceof \stdClass || ! is_string( $element->id ?? null ) || isset( $this->source_nodes[ $element->id ] ) ) {
 				throw new ContractException( 'evidence_stale', 'Elementor source evidence has invalid node identity.' );
 			}
 			$this->source_nodes[ $element->id ] = $element;
@@ -190,11 +190,12 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			if ( 'directorist_listing_card_template' === ( $element->{'elType'} ?? null ) ) {
 				$settings = $element->settings ?? null;
 				$scopes = $settings instanceof \stdClass ? ( $settings->scoped_templates ?? new \stdClass() ) : new \stdClass();
+				$active = $settings instanceof \stdClass && is_string( $settings->active_template_key ?? null ) ? $settings->active_template_key : null;
 				if ( is_string( $scopes ) ) {
 					$scopes = ( new JsonDecoder( self::MAX_BYTES, 48 ) )->decode( html_entity_decode( $scopes, ENT_QUOTES, 'UTF-8' ) );
 				}
-				foreach ( $scopes instanceof \stdClass ? get_object_vars( $scopes ) : array() as $scope ) {
-					if ( $scope instanceof \stdClass && is_array( $scope->elements ?? null ) ) {
+				foreach ( $scopes instanceof \stdClass ? get_object_vars( $scopes ) : array() as $key => $scope ) {
+					if ( $key !== $active && $scope instanceof \stdClass && is_array( $scope->elements ?? null ) ) {
 						$this->index_source_nodes( $scope->elements, $depth + 1 );
 					}
 				}
