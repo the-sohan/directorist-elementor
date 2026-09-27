@@ -205,7 +205,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 					}
 				}
 			}
-			// Visible active children are authoritative when stored active scope bytes drift.
+			// Visible children define logical inspection IDs; active-copy drift stays partial.
 			$this->index_source_nodes( is_array( $element->elements ?? null ) ? $element->elements : array(), $depth + 1 );
 		}
 	}
@@ -455,11 +455,22 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		foreach ( $scopes as $key => $spec ) {
 			$scope = $this->scope( $spec['directory_id'], $spec['view'] );
 			$children = $key === $active ? $card['elements'] : $spec['elements'];
-			if ( $key === $active && $this->canonical->encode( $children ) !== $this->canonical->encode( $spec['elements'] ) ) {
+			if ( $key === $active && ! $this->active_scope_equivalent( $card['id'], $active ) ) {
 				$this->omit( 'active_card_scope_drift', 'nodes.' . $parent_id );
 			}
 			$this->walk( $children, array_merge( $path, array( 'scoped', $key, 'elements' ) ), $scope, $parent_id, $providers, $depth );
 		}
+	}
+
+	/** Original private JSON types, with one native empty settings-map exception. */
+	private function active_scope_equivalent( string $card_id, string $active ): bool {
+		$card = $this->source_nodes[ $card_id ] ?? null;
+		$scopes = $card instanceof \stdClass && ( $card->settings ?? null ) instanceof \stdClass ? ( $card->settings->scoped_templates ?? null ) : null;
+		if ( is_string( $scopes ) ) {
+			$scopes = ( new JsonDecoder( self::MAX_BYTES, 48 ) )->decode( html_entity_decode( $scopes, ENT_QUOTES, 'UTF-8' ) );
+		}
+		$stored = $scopes instanceof \stdClass ? ( $scopes->{$active}->elements ?? null ) : null;
+		return $card instanceof \stdClass && is_array( $card->elements ?? null ) && is_array( $stored ) && ( new NativeElementorActiveScopeComparator() )->equivalent( $card->elements, $stored );
 	}
 
 	private function context( string $id, string $native, object $scope, array $providers ): void {
@@ -794,7 +805,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			}
 			$registered[ $identity ] = hash( 'sha256', $json );
 		}
-		return hash( 'sha256', $this->canonical->encode( (object) array( 'elementor' => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : 'missing', 'integration' => Plugin::$version, 'manifest' => ElementorSemanticManifest::fingerprint(), 'reader' => hash_file( 'sha256', __FILE__ ), 'rules' => hash_file( 'sha256', __DIR__ . '/ElementorGraphSemanticRules.php' ), 'breakpoints' => $this->breakpoint_facts(), 'registered' => (object) $registered ) ) );
+		return hash( 'sha256', $this->canonical->encode( (object) array( 'elementor' => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : 'missing', 'integration' => Plugin::$version, 'manifest' => ElementorSemanticManifest::fingerprint(), 'reader' => hash_file( 'sha256', __FILE__ ), 'active_comparator' => hash_file( 'sha256', __DIR__ . '/NativeElementorActiveScopeComparator.php' ), 'rules' => hash_file( 'sha256', __DIR__ . '/ElementorGraphSemanticRules.php' ), 'breakpoints' => $this->breakpoint_facts(), 'registered' => (object) $registered ) ) );
 	}
 
 	private function registered( string $native ): bool {
