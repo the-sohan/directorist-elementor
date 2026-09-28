@@ -26,7 +26,7 @@ use DirectoristElementor\ElementorV4\Context\EditorContext;
 
 /** Saved and editor-bound graphs never certify a native write. */
 final class NativeElementorGraphProvider implements BuilderGraphProvider {
-	public const REVISION = 'p5-09-v2';
+	public const REVISION = 'p5-09-v3';
 	private const MAX_BYTES = 2097152;
 	private const MAX_DEPTH = 40;
 	private const MAX_NODES = 1900;
@@ -447,7 +447,8 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	private function source_state_omissions( string $native_id, string $node_id ): void {
 		$source = $this->source_nodes[ $native_id ];
 		$path = 'nodes.' . $node_id;
-		if ( property_exists( $source, 'isInner' ) && false !== $source->{'isInner'} ) {
+		$identity = 'widget' === $source->{'elType'} ? ( $source->{'widgetType'} ?? '' ) : $source->{'elType'};
+		if ( property_exists( $source, 'isInner' ) && false !== $source->{'isInner'} && ! ( 'directorist_listings_loop' === $identity && true === $source->{'isInner'} ) ) {
 			$this->omit( 'unsupported_native_inner_state', $path . '.isInner' );
 		}
 		if ( property_exists( $source, 'isLocked' ) && false !== $source->{'isLocked'} ) {
@@ -461,6 +462,17 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$known[] = 'widgetType';
 		}
 		foreach ( $source as $key => $value ) {
+			if ( 'directorist_listing_card_template' === $identity ) {
+				if ( 'supportRepeaterChildren' === $key && true === $value ) {
+					continue;
+				}
+				if ( 'editor_settings' === $key && $value instanceof \stdClass ) {
+					$editor_settings = get_object_vars( $value );
+					if ( array() === $editor_settings || ( array( 'title' ) === array_keys( $editor_settings ) && is_string( $editor_settings['title'] ) && strlen( $editor_settings['title'] ) <= 255 ) ) {
+						continue;
+					}
+				}
+			}
 			if ( ! in_array( $key, $known, true ) ) {
 				// One omission per node avoids exposing private keys or expanding by property count.
 				$this->omit( 'unsupported_native_property', $path );
