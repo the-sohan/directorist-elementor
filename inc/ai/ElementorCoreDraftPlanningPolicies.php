@@ -1,0 +1,40 @@
+<?php
+/**
+ * Bounded insert schemas for installed Elementor core draft components.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\AI;
+
+// phpcs:disable Generic.Formatting.MultipleStatementAlignment,Squiz.Commenting.FunctionComment,WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Closed schema declarations.
+
+use DirectoristAIPro\Builder\BuilderPlanningPolicyRegistry;
+
+/** Static schema is available at early bootstrap; native managers decide execution. */
+final class ElementorCoreDraftPlanningPolicies {
+	public const REVISION = 'p5-10-core-v1';
+
+	public static function register( BuilderPlanningPolicyRegistry $registry ): void {
+		$plain = (object) array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 2048, 'pattern' => '^[^<>]*$' );
+		$empty = (object) array( 'type' => 'object', 'properties' => new \stdClass(), 'additionalProperties' => false );
+		foreach ( array(
+			array( 'container', $empty ),
+			array( 'heading', (object) array( 'type' => 'object', 'properties' => (object) array( 'title' => $plain ), 'required' => array( 'title' ), 'additionalProperties' => false ) ),
+			array( 'text-editor', (object) array( 'type' => 'object', 'properties' => (object) array( 'editor' => $plain ), 'required' => array( 'editor' ), 'additionalProperties' => false ) ),
+		) as $row ) {
+			$registry->register(
+				(object) array(
+					'provider_id'              => 'elementor/core',
+					'native_id'                => $row[0],
+					'revision'                 => self::REVISION,
+					'insert_attributes_schema' => $row[1],
+					'controls'                 => array(),
+					'existing_variants'        => array(),
+					'allow_new_variants'       => false,
+					'variant_plan_schema'      => $empty,
+				)
+			);
+		}
+	}
+}

@@ -217,6 +217,11 @@ final class NativeElementorGraphProvider implements BuilderNativeSourceReader {
 		return $json;
 	}
 
+	/** Reuse the exact saved-source inventory at the native draft write boundary. */
+	public function read_saved_bundle_for_post( int $post_id ): string {
+		return $this->source_bundle( $post_id );
+	}
+
 	private function saved_elements( int $post_id ): array {
 		$raw = get_post_meta( $post_id, '_elementor_data', true );
 		if ( '' === $raw || null === $raw || array() === $raw ) {

@@ -12,9 +12,10 @@ namespace DirectoristElementor\AI;
 use DirectoristAIPro\Validation\ContractException;
 use DirectoristAIPro\Validation\JsonCanonicalizer;
 use DirectoristAIPro\Validation\JsonDecoder;
+use DirectoristAIPro\Builder\BuilderDraftCandidateCompiler;
 
 /** Pure compiler; no draft operation registers or writes through this class. */
-final class ElementorDraftSerializer {
+final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	private const MAX_SOURCE_BYTES = 1048576;
 	private const MAX_CANDIDATE_BYTES = 1048576;
 	private const MAX_NODES = 80;
@@ -23,6 +24,14 @@ final class ElementorDraftSerializer {
 
 	public function __construct() {
 		$this->canonical = new JsonCanonicalizer();
+	}
+
+	public function builder(): string {
+		return 'elementor';
+	}
+
+	public function compile( string $source_content, object $graph, array $normalized_changes ): object {
+		return $this->serialize( $source_content, $graph, $normalized_changes );
 	}
 
 	/** Compile one core-only root insertion against an exact saved page bundle. */
@@ -107,6 +116,9 @@ final class ElementorDraftSerializer {
 		if ( ! is_array( $reopened ) || ! $this->is_list( $reopened ) || count( $reopened ) !== count( $candidate ) || $this->canonical->encode( array_slice( $reopened, 0, $change->position ) ) !== $this->canonical->encode( array_slice( $original, 0, $change->position ) ) || $this->canonical->encode( array_slice( $reopened, $change->position + 1 ) ) !== $this->canonical->encode( array_slice( $original, $change->position ) ) ) {
 			throw new ContractException( 'native_invalid', 'Elementor normalization changed a protected source root.' );
 		}
+		if ( ! $this->same_inserted( $candidate[ $change->position ], $reopened[ $change->position ] ) ) {
+			throw new ContractException( 'native_invalid', 'Elementor normalization removed or changed an intended inserted component.' );
+		}
 		return (object) array(
 			'content'      => $content,
 			'content_hash' => hash( 'sha256', $content ),
@@ -125,6 +137,7 @@ final class ElementorDraftSerializer {
 		if ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor' ), true ) ) {
 			throw new ContractException( 'unsupported_operation', 'Elementor candidate component is outside the native core draft subset.' );
 		}
+		$this->assert_native_component( $native );
 		$attributes = get_object_vars( $node->attributes );
 		if ( 'container' === $native ) {
 			if ( $attributes ) {
@@ -202,6 +215,41 @@ final class ElementorDraftSerializer {
 		} catch ( \Throwable $error ) {
 			throw new ContractException( 'native_invalid', 'Elementor candidate cannot be encoded as native data.' );
 		}
+	}
+
+	/** Resolve the installed manager at execution time, after Elementor init. */
+	private function assert_native_component( string $native ): void {
+		$plugin = \Elementor\Plugin::instance();
+		$definition = 'container' === $native ? $plugin->elements_manager->get_element_types( $native ) : $plugin->widgets_manager->get_widget_types( $native );
+		if ( ! is_object( $definition ) || ! method_exists( $definition, 'get_name' ) || $native !== $definition->get_name() || ! method_exists( $definition, 'get_controls' ) ) {
+			throw new ContractException( 'unsupported_dependency', 'Elementor core component is absent from its native manager.' );
+		}
+		if ( 'container' !== $native ) {
+			$controls = $definition->get_controls();
+			$key = 'heading' === $native ? 'title' : 'editor';
+			if ( ! is_array( $controls ) || ! isset( $controls[ $key ] ) ) {
+				throw new ContractException( 'unsupported_dependency', 'Elementor core text control is unavailable.' );
+			}
+		}
+	}
+
+	/** Native defaults may be added, but intended identities, controls and children must survive. */
+	private function same_inserted( array $expected, object $actual ): bool {
+		$settings = $actual->settings ?? null;
+		if ( ( $actual->id ?? null ) !== $expected['id'] || ( $actual->elType ?? null ) !== $expected['elType'] || ( $actual->widgetType ?? null ) !== ( $expected['widgetType'] ?? null ) || ( ! $settings instanceof \stdClass && array() !== $settings ) || ! is_array( $actual->elements ?? null ) || count( $actual->elements ) !== count( $expected['elements'] ) ) {
+			return false;
+		}
+		foreach ( $expected['settings'] as $key => $value ) {
+			if ( ! $settings instanceof \stdClass || ! property_exists( $settings, $key ) || $settings->{$key} !== $value ) {
+				return false;
+			}
+		}
+		foreach ( $expected['elements'] as $index => $child ) {
+			if ( ! $actual->elements[ $index ] instanceof \stdClass || ! $this->same_inserted( $child, $actual->elements[ $index ] ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private function is_list( array $value ): bool {
