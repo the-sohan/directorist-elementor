@@ -207,6 +207,7 @@ final class NativeElementorGraphProvider implements BuilderNativeSourceReader {
 			'template_type'     => get_post_meta( $post_id, '_elementor_template_type', true ),
 			'conditions'        => get_post_meta( $post_id, '_elementor_conditions', true ),
 			'page_settings'     => get_post_meta( $post_id, '_elementor_page_settings', true ),
+			'page_template'     => get_post_meta( $post_id, '_wp_page_template', true ),
 			'edit_mode'         => get_post_meta( $post_id, '_elementor_edit_mode', true ),
 		);
 		$json = wp_json_encode( $bundle, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION );
