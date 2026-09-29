@@ -36,7 +36,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		return $this->serialize( $source_content, $graph, $normalized_changes );
 	}
 
-	/** Compile one core-only root insertion against an exact saved page bundle. */
+	/** Compile one core-only insertion against an exact saved page bundle. */
 	public function serialize( string $source_content, object $graph, array $changes ): object {
 		$this->media_dependencies = array();
 		if ( strlen( $source_content ) > self::MAX_SOURCE_BYTES || ! isset( $graph->version->source_hash ) || ! is_string( $graph->version->source_hash ) || ! hash_equals( $graph->version->source_hash, hash( 'sha256', $source_content ) ) || null !== ( $graph->version->editor_epoch ?? null ) || 'elementor' !== ( $graph->document->builder ?? null ) || 'page' !== ( $graph->document->native_kind ?? null ) || 'complete' !== ( $graph->completeness ?? null ) || 'complete' !== ( $graph->consumer_coverage ?? null ) ) {
@@ -53,22 +53,31 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			throw new ContractException( 'native_invalid', 'Saved Elementor elements are not a list.' );
 		}
 		if ( 1 !== count( $changes ) || ! $changes[0] instanceof \stdClass || 'insert' !== ( $changes[0]->op ?? null ) || ! is_int( $changes[0]->position ?? null ) || ! isset( $changes[0]->parent_id, $changes[0]->subtree, $changes[0]->scope ) || ! is_array( $changes[0]->subtree->nodes ?? null ) || ! is_array( $changes[0]->subtree->edges ?? null ) || count( $changes[0]->subtree->nodes ) < 1 || count( $changes[0]->subtree->nodes ) > self::MAX_NODES ) {
-			throw new ContractException( 'unsupported_operation', 'Elementor draft accepts one bounded root insertion.' );
+			throw new ContractException( 'unsupported_operation', 'Elementor draft accepts one bounded core insertion.' );
 		}
 		$change = $changes[0];
-		$root = null;
+		$parent = null;
 		foreach ( $graph->nodes ?? array() as $node ) {
 			if ( ( $node->id ?? null ) === $change->parent_id ) {
-				$root = $node;
+				$parent = $node;
 				break;
 			}
 		}
-		if ( ! $root instanceof \stdClass || 'directorist-ai' !== ( $root->provider_id ?? null ) || 'elementor-document' !== ( $root->native_id ?? null ) || array( 'document' ) !== ( $root->locator->slot_path ?? null ) || null !== ( $root->opaque_ref ?? null ) || $this->canonical->encode( $root->scope ) !== $this->canonical->encode( $change->scope ) || $change->position < 0 || $change->position > count( $original ) ) {
-			throw new ContractException( 'scope_conflict', 'Elementor draft insertion must target the exact saved document root.' );
+		$root = $parent instanceof \stdClass && 'directorist-ai' === ( $parent->provider_id ?? null ) && 'elementor-document' === ( $parent->native_id ?? null ) && array( 'document' ) === ( $parent->locator->slot_path ?? null );
+		$container = $parent instanceof \stdClass && 'elementor/core' === ( $parent->provider_id ?? null ) && 'container' === ( $parent->native_id ?? null );
+		if ( ( ! $root && ! $container ) || null !== ( $parent->opaque_ref ?? null ) || $this->canonical->encode( $parent->scope ) !== $this->canonical->encode( $change->scope ) ) {
+			throw new ContractException( 'scope_conflict', 'Elementor draft insertion must target a saved document or core Container.' );
 		}
-		$existing_roots = array_values( array_filter( $graph->edges ?? array(), static fn( object $edge ): bool => 'contains' === $edge->kind && $edge->source === $root->id && null === ( $edge->target_document_key ?? null ) ) );
-		if ( count( $existing_roots ) !== count( $original ) ) {
-			throw new ContractException( 'incomplete_graph', 'Elementor graph and native root count differ.' );
+		// Native elements are objects. Copy the tree before editing a nested slot,
+		// otherwise PHP's shallow array copy mutates the protected source objects.
+		$candidate = json_decode( json_encode( $original, JSON_THROW_ON_ERROR ), false, 48, JSON_THROW_ON_ERROR );
+		$slot =& $this->insertion_slot( $candidate, $parent );
+		if ( $change->position < 0 || $change->position > count( $slot ) ) {
+			throw new ContractException( 'scope_conflict', 'Elementor insertion position is outside its saved parent.' );
+		}
+		$existing_children = array_values( array_filter( $graph->edges ?? array(), static fn( object $edge ): bool => 'contains' === $edge->kind && $edge->source === $parent->id && null === ( $edge->target_document_key ?? null ) ) );
+		if ( count( $existing_children ) !== count( $slot ) ) {
+			throw new ContractException( 'incomplete_graph', 'Elementor graph and native parent child count differ.' );
 		}
 		$used = array();
 		$this->index_ids( $original, $used, 0 );
@@ -100,8 +109,8 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		if ( count( $visited ) !== count( $nodes ) ) {
 			throw new ContractException( 'incomplete_graph', 'Elementor candidate has unreachable nodes.' );
 		}
-		$candidate = $original;
-		array_splice( $candidate, $change->position, 0, array( $inserted ) );
+		array_splice( $slot, $change->position, 0, array( $inserted ) );
+		unset( $slot );
 		$document = \Elementor\Plugin::instance()->documents->get( $bundle->post_id );
 		if ( ! $document instanceof \Elementor\Core\Base\Document || ! $document->is_editable_by_current_user() ) {
 			throw new ContractException( 'unauthorized', 'Elementor native source document is unavailable.' );
@@ -116,11 +125,17 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			throw new ContractException( 'needs_expansion', 'Elementor candidate exceeds the saved data bound.' );
 		}
 		$reopened = ( new JsonDecoder( self::MAX_CANDIDATE_BYTES, 48 ) )->decode( $content );
-		if ( ! is_array( $reopened ) || ! $this->is_list( $reopened ) || count( $reopened ) !== count( $candidate ) || $this->canonical->encode( array_slice( $reopened, 0, $change->position ) ) !== $this->canonical->encode( array_slice( $original, 0, $change->position ) ) || $this->canonical->encode( array_slice( $reopened, $change->position + 1 ) ) !== $this->canonical->encode( array_slice( $original, $change->position ) ) ) {
-			throw new ContractException( 'native_invalid', 'Elementor normalization changed a protected source root.' );
+		if ( ! is_array( $reopened ) || ! $this->is_list( $reopened ) ) {
+			throw new ContractException( 'native_invalid', 'Elementor normalization changed the document tree.' );
 		}
-		if ( ! $this->same_inserted( $candidate[ $change->position ], $reopened[ $change->position ] ) ) {
+		$reopened_slot =& $this->insertion_slot( $reopened, $parent );
+		if ( ! isset( $reopened_slot[ $change->position ] ) || ! $this->same_inserted( $inserted, $reopened_slot[ $change->position ] ) ) {
 			throw new ContractException( 'native_invalid', 'Elementor normalization removed or changed an intended inserted component.' );
+		}
+		array_splice( $reopened_slot, $change->position, 1 );
+		unset( $reopened_slot );
+		if ( $this->canonical->encode( $reopened ) !== $this->canonical->encode( $original ) ) {
+			throw new ContractException( 'native_invalid', 'Elementor normalization changed a protected source element.' );
 		}
 		return (object) array(
 			'content'             => $content,
@@ -129,6 +144,38 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			'root_name'           => $nodes[ $root_id ]->native_id,
 			'dependency_revision' => $this->media_dependencies ? hash( 'sha256', $this->canonical->encode( $this->media_dependencies ) ) : null,
 		);
+	}
+
+	/** Resolve only a persisted core Container path; scoped/opaque card paths stay unavailable. */
+	private function &insertion_slot( array &$tree, object $selected_parent ): array {
+		$path = $selected_parent->locator->slot_path ?? null;
+		if ( array( 'document' ) === $path && 'directorist-ai' === ( $selected_parent->provider_id ?? null ) && 'elementor-document' === ( $selected_parent->native_id ?? null ) ) {
+			return $tree;
+		}
+		if ( ! is_array( $path ) || count( $path ) < 2 || count( $path ) > 25 || 'document' !== $path[0] || 0 !== count( $path ) % 2 || ! is_string( $selected_parent->locator->native_id ?? null ) ) {
+			throw new ContractException( 'scope_conflict', 'Elementor Container locator is outside the saved page tree.' );
+		}
+		$slot =& $tree;
+		for ( $offset = 1; $offset < count( $path ); $offset += 2 ) {
+			$step = $path[ $offset ];
+			if ( ! is_string( $step ) || ! preg_match( '/^i(0|[1-9][0-9]*)$/D', $step ) || ( $offset > 1 && 'elements' !== $path[ $offset - 1 ] ) ) {
+				throw new ContractException( 'scope_conflict', 'Elementor Container path is not an ordinary element path.' );
+			}
+			$index = (int) substr( $step, 1 );
+			if ( ! isset( $slot[ $index ] ) || ! $slot[ $index ] instanceof \stdClass || ! is_array( $slot[ $index ]->elements ?? null ) ) {
+				throw new ContractException( 'stale_version', 'Saved Elementor Container path no longer exists.' );
+			}
+			$element =& $slot[ $index ];
+			if ( count( $path ) - 1 === $offset ) {
+				if ( 'container' !== ( $element->elType ?? null ) || ( $element->id ?? null ) !== $selected_parent->locator->native_id ) {
+					throw new ContractException( 'scope_conflict', 'Elementor insertion parent is not the selected native Container.' );
+				}
+				$children =& $element->elements;
+				return $children;
+			}
+			$slot =& $element->elements;
+		}
+		throw new ContractException( 'scope_conflict', 'Elementor Container path is incomplete.' );
 	}
 
 	private function element( string $id, array $nodes, array $children, array &$used, array &$visited, string $source_hash, int $depth ): array {
