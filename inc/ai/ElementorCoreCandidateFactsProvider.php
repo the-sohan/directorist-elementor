@@ -7,10 +7,13 @@
 
 namespace DirectoristElementor\AI;
 
+// phpcs:disable Squiz.Commenting.FunctionCommentThrowTag,WordPress.PHP.YodaConditions.NotYoda -- Exact graph checks compare native values in source order.
+
 // phpcs:disable Generic.Formatting.MultipleStatementAlignment,Squiz.Commenting.FunctionComment,Squiz.Commenting.VariableComment -- Exact graph-diff fence.
 
 use DirectoristAIPro\Builder\BuilderGraphInspectionRequest;
 use DirectoristAIPro\Builder\BuilderGraphResult;
+use DirectoristAIPro\Builder\CandidateGraphRelationshipAugmentor;
 use DirectoristAIPro\Builder\CandidateRelationshipFactsProvider;
 use DirectoristAIPro\Builder\GraphVersion;
 use DirectoristAIPro\Builder\RelationshipFacts;
@@ -18,9 +21,10 @@ use DirectoristAIPro\Storage\Owner;
 use DirectoristAIPro\Validation\ContractException;
 use DirectoristAIPro\Validation\JsonCanonicalizer;
 
-/** Core-only inserts cannot introduce listing, field, reference or kit context. */
-final class ElementorCoreCandidateFactsProvider implements CandidateRelationshipFactsProvider {
+/** Core inserts and three loop utilities preserve every saved listing and kit scope. */
+final class ElementorCoreCandidateFactsProvider implements CandidateRelationshipFactsProvider, CandidateGraphRelationshipAugmentor {
 	private const CORE = array( 'container', 'heading', 'text-editor', 'image' );
+	private const LOOP_UTILITIES = array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination' );
 	private BuilderGraphInspectionRequest $request;
 	private JsonCanonicalizer $canonical;
 
@@ -34,6 +38,61 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 
 	public function read( Owner $owner, string $document_key, GraphVersion $version ): RelationshipFacts {
 		return $this->current( $owner, $document_key, $version )->facts();
+	}
+
+	/** Complete only relationships inherited from an exact saved Listings Loop. */
+	public function complete_candidate( Owner $owner, string $document_key, GraphVersion $version, object $candidate, array $inserted_node_ids ): object {
+		$current = $this->current( $owner, $document_key, $version );
+		$source_nodes = array();
+		foreach ( $current->graph()->nodes as $node ) {
+			$source_nodes[ $node->id ] = $node;
+		}
+		$inserted = array_fill_keys( $inserted_node_ids, true );
+		$result = json_decode( $this->canonical->encode( $candidate ), false, 64, JSON_THROW_ON_ERROR );
+		foreach ( $candidate->nodes as $node ) {
+			if ( ! isset( $inserted[ $node->id ] ) || 'directorist-elementor' !== ( $node->provider_id ?? null ) || ! in_array( $node->native_id ?? null, self::LOOP_UTILITIES, true ) ) {
+				continue;
+			}
+			$parent = $this->utility_parent( $node, $source_nodes, $candidate->edges );
+			if ( null === $parent || get_object_vars( $node->attributes ) ) {
+				throw new ContractException( 'scope_conflict', 'Directorist utility needs an exact saved Listings Loop parent.' );
+			}
+			$result->edges[] = $this->derived_edge( 'context', $parent, $node, 'directorist.query' );
+			foreach ( array( 'directorist', 'directorist-elementor' ) as $dependency_id ) {
+				$dependency = null;
+				foreach ( $source_nodes as $source_node ) {
+					if ( ElementorGraphSemanticRules::DEPENDENCY_PROVIDER === ( $source_node->provider_id ?? null ) && $dependency_id === ( $source_node->native_id ?? null ) && $this->canonical->encode( $source_node->scope ) === $this->canonical->encode( $node->scope ) ) {
+						$dependency = $source_node;
+						break;
+					}
+				}
+				if ( null === $dependency || 'available' !== ( $current->facts()->dependency( $dependency_id )->status ?? null ) ) {
+					throw new ContractException( 'unsupported_dependency', 'Native Directorist dependency is unavailable in the selected loop scope.' );
+				}
+				$result->edges[] = $this->derived_edge( 'dependency', $node, $dependency );
+			}
+		}
+		return $result;
+	}
+
+	private function derived_edge( string $kind, object $source, object $target, ?string $context_id = null ): object {
+		return (object) array(
+			'kind'                => $kind,
+			'source'              => $source->id,
+			'target'              => $target->id,
+			'target_document_key' => null,
+			'scope'               => $target->scope,
+			'order'               => null,
+			'provenance'          => (object) array(
+				'source_ref'        => (object) array(
+					'kind'    => 'source',
+					'id'      => ElementorGraphSemanticRules::SOURCE_ID,
+					'version' => ElementorGraphSemanticRules::REVISION,
+				),
+				'rule_id'           => ElementorGraphSemanticRules::relationship_id( $kind, $source->provider_id . '|' . $source->native_id, $target->provider_id . '|' . $target->native_id, $context_id ),
+				'resolver_revision' => ElementorGraphSemanticRules::REVISION,
+			),
+		);
 	}
 
 	public function read_candidate( Owner $owner, string $document_key, GraphVersion $version, object $candidate ): RelationshipFacts {
@@ -69,7 +128,10 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 				}
 				continue;
 			}
-			if ( 80 <= count( $new ) || 'elementor/core' !== ( $node->provider_id ?? null ) || ! in_array( $node->native_id ?? null, self::CORE, true ) || null !== ( $node->opaque_ref ?? null ) || ! $node->attributes instanceof \stdClass || $root_scope !== $this->canonical->encode( $node->scope ?? null ) ) {
+			$core = 'elementor/core' === ( $node->provider_id ?? null ) && in_array( $node->native_id ?? null, self::CORE, true );
+			$utility = 'directorist-elementor' === ( $node->provider_id ?? null ) && in_array( $node->native_id ?? null, self::LOOP_UTILITIES, true );
+			$scope_safe = $core ? $root_scope === $this->canonical->encode( $node->scope ?? null ) : $this->utility_context( $node, $source_nodes, $candidate->edges );
+			if ( 80 <= count( $new ) || ( ! $core && ! $utility ) || null !== ( $node->opaque_ref ?? null ) || ! $node->attributes instanceof \stdClass || ! $scope_safe ) {
 				throw new ContractException( 'needs_expansion', 'Elementor candidate adds an unsupported native node.' );
 			}
 			$new[ $node->id ] = true;
@@ -88,14 +150,78 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 				--$source_edges[ $key ];
 				continue;
 			}
-			if ( ! $edge instanceof \stdClass || 'contains' !== ( $edge->kind ?? null ) || null !== ( $edge->target_document_key ?? null ) || ! isset( $new[ $edge->target ?? '' ] ) || ! isset( $seen[ $edge->source ?? '' ] ) ) {
+			$inserted_endpoint = 'dependency' === ( $edge->kind ?? null ) ? isset( $new[ $edge->source ?? '' ] ) : isset( $new[ $edge->target ?? '' ] );
+			if ( ! $edge instanceof \stdClass || ! in_array( $edge->kind ?? null, array( 'contains', 'context', 'dependency' ), true ) || null !== ( $edge->target_document_key ?? null ) || ! $inserted_endpoint || ! isset( $seen[ $edge->source ?? '' ], $seen[ $edge->target ?? '' ] ) ) {
 				throw new ContractException( 'relationship_invalid', 'Elementor candidate changed saved native relationships.' );
 			}
 		}
 		if ( array_sum( $source_edges ) ) {
 			throw new ContractException( 'relationship_invalid', 'Elementor candidate removed a saved native relationship.' );
 		}
-		return new RelationshipFacts( $current->facts()->snapshot() );
+		$snapshot = $current->facts()->snapshot();
+		foreach ( $candidate->nodes as $node ) {
+			if ( ! isset( $new[ $node->id ] ) || 'directorist-elementor' !== ( $node->provider_id ?? null ) ) {
+				continue;
+			}
+			$parent = $this->utility_parent( $node, $source_nodes, $candidate->edges );
+			if ( null === $parent || ! $this->has_edge( $candidate->edges, $this->derived_edge( 'context', $parent, $node, 'directorist.query' ) ) ) {
+				throw new ContractException( 'relationship_invalid', 'Directorist utility query context differs from the saved loop.' );
+			}
+			foreach ( array( 'directorist', 'directorist-elementor' ) as $dependency_id ) {
+				$found = false;
+				foreach ( $source_nodes as $dependency ) {
+					if ( ElementorGraphSemanticRules::DEPENDENCY_PROVIDER === ( $dependency->provider_id ?? null ) && $dependency_id === ( $dependency->native_id ?? null ) && $this->canonical->encode( $dependency->scope ) === $this->canonical->encode( $node->scope ) && $this->has_edge( $candidate->edges, $this->derived_edge( 'dependency', $node, $dependency ) ) ) {
+						$found = true;
+						break;
+					}
+				}
+				if ( ! $found ) {
+					throw new ContractException( 'relationship_invalid', 'Directorist utility native dependency is absent.' );
+				}
+			}
+			$snapshot->contexts[] = (object) array(
+				'consumer_node_id'  => $node->id,
+				'context_id'        => 'directorist.query',
+				'status'            => 'resolved',
+				'provider_node_id'  => $parent->id,
+				'resolver_id'       => 'elementor-render-context',
+				'resolver_revision' => ElementorGraphSemanticRules::REVISION,
+			);
+		}
+		return new RelationshipFacts( $snapshot );
+	}
+
+	private function has_edge( array $edges, object $expected ): bool {
+		foreach ( $edges as $edge ) {
+			if ( $this->canonical->encode( $edge ) === $this->canonical->encode( $expected ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** A new utility may inherit only an existing saved loop's exact query scope. */
+	private function utility_context( object $node, array $source_nodes, array $edges ): bool {
+		return null !== $this->utility_parent( $node, $source_nodes, $edges );
+	}
+
+	private function utility_parent( object $node, array $source_nodes, array $edges ): ?object {
+		foreach ( $source_nodes as $parent ) {
+			if ( 'directorist-elementor' !== ( $parent->provider_id ?? null ) || 'directorist_listings_loop' !== ( $parent->native_id ?? null ) || $this->canonical->encode( $parent->scope ?? null ) !== $this->canonical->encode( $node->scope ?? null ) ) {
+				continue;
+			}
+			$contains = false;
+			foreach ( $edges as $edge ) {
+				if ( ( $edge->source ?? null ) !== $parent->id || ( $edge->target ?? null ) !== $node->id || null !== ( $edge->target_document_key ?? null ) ) {
+					continue;
+				}
+				$contains = $contains || 'contains' === ( $edge->kind ?? null );
+			}
+			if ( $contains ) {
+				return $parent;
+			}
+		}
+		return null;
 	}
 
 	/** A draft may revise only the visible plain-text control of a saved core text node. */

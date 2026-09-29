@@ -7,7 +7,7 @@
 
 namespace DirectoristElementor\AI;
 
-// phpcs:disable Generic.Formatting.MultipleStatementAlignment,WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Native Elementor keys use camel case.
+// phpcs:disable Generic.Formatting.MultipleStatementAlignment,WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase,Squiz.Commenting.FunctionComment,Squiz.Commenting.FunctionCommentThrowTag,Squiz.Commenting.VariableComment -- Native Elementor keys and bounded compiler helpers use compact declarations.
 
 use DirectoristAIPro\Validation\ContractException;
 use DirectoristAIPro\Validation\JsonCanonicalizer;
@@ -36,7 +36,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		return $this->serialize( $source_content, $graph, $normalized_changes );
 	}
 
-	/** Compile one core-only insertion against an exact saved page bundle. */
+	/** Compile one bounded insertion or text refinement against an exact saved page bundle. */
 	public function serialize( string $source_content, object $graph, array $changes ): object {
 		$this->media_dependencies = array();
 		if ( strlen( $source_content ) > self::MAX_SOURCE_BYTES || ! isset( $graph->version->source_hash ) || ! is_string( $graph->version->source_hash ) || ! hash_equals( $graph->version->source_hash, hash( 'sha256', $source_content ) ) || null !== ( $graph->version->editor_epoch ?? null ) || 'elementor' !== ( $graph->document->builder ?? null ) || 'page' !== ( $graph->document->native_kind ?? null ) || 'complete' !== ( $graph->completeness ?? null ) || 'complete' !== ( $graph->consumer_coverage ?? null ) ) {
@@ -56,7 +56,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			return $this->serialize_text_control( $bundle, $original, $graph, $changes[0] );
 		}
 		if ( 1 !== count( $changes ) || ! $changes[0] instanceof \stdClass || 'insert' !== ( $changes[0]->op ?? null ) || ! is_int( $changes[0]->position ?? null ) || ! isset( $changes[0]->parent_id, $changes[0]->subtree, $changes[0]->scope ) || ! is_array( $changes[0]->subtree->nodes ?? null ) || ! is_array( $changes[0]->subtree->edges ?? null ) || count( $changes[0]->subtree->nodes ) < 1 || count( $changes[0]->subtree->nodes ) > self::MAX_NODES ) {
-			throw new ContractException( 'unsupported_operation', 'Elementor draft accepts one bounded core insertion.' );
+			throw new ContractException( 'unsupported_operation', 'Elementor draft accepts one bounded native insertion.' );
 		}
 		$change = $changes[0];
 		$parent = null;
@@ -68,8 +68,9 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		}
 		$root = $parent instanceof \stdClass && 'directorist-ai' === ( $parent->provider_id ?? null ) && 'elementor-document' === ( $parent->native_id ?? null ) && array( 'document' ) === ( $parent->locator->slot_path ?? null );
 		$container = $parent instanceof \stdClass && 'elementor/core' === ( $parent->provider_id ?? null ) && 'container' === ( $parent->native_id ?? null );
-		if ( ( ! $root && ! $container ) || null !== ( $parent->opaque_ref ?? null ) || $this->canonical->encode( $parent->scope ) !== $this->canonical->encode( $change->scope ) ) {
-			throw new ContractException( 'scope_conflict', 'Elementor draft insertion must target a saved document or core Container.' );
+		$loop = $parent instanceof \stdClass && 'directorist-elementor' === ( $parent->provider_id ?? null ) && 'directorist_listings_loop' === ( $parent->native_id ?? null );
+		if ( ( ! $root && ! $container && ! $loop ) || null !== ( $parent->opaque_ref ?? null ) || $this->canonical->encode( $parent->scope ) !== $this->canonical->encode( $change->scope ) ) {
+			throw new ContractException( 'scope_conflict', 'Elementor draft insertion must target a saved document, Container or Listings Loop.' );
 		}
 		// Native elements are objects. Copy the tree before editing a nested slot,
 		// otherwise PHP's shallow array copy mutates the protected source objects.
@@ -97,7 +98,12 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		}
 		$children = array();
 		$parents = array();
+		$query_context = false;
 		foreach ( $change->subtree->edges as $edge ) {
+			if ( $loop && 'context' === ( $edge->kind ?? null ) && ( $edge->source_id ?? null ) === $parent->id && ( $edge->target_id ?? null ) === $root_id && null === ( $edge->order ?? null ) && ! $query_context ) {
+				$query_context = true;
+				continue;
+			}
 			if ( ! $edge instanceof \stdClass || 'contains' !== ( $edge->kind ?? null ) || ! isset( $nodes[ $edge->source_id ?? '' ], $nodes[ $edge->target_id ?? '' ] ) || ! is_int( $edge->order ?? null ) || $edge->order < 0 || isset( $parents[ $edge->target_id ] ) || isset( $children[ $edge->source_id ][ $edge->order ] ) ) {
 				throw new ContractException( 'unsupported_operation', 'Elementor core draft needs a strict containment tree.' );
 			}
@@ -106,6 +112,12 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		}
 		if ( isset( $parents[ $root_id ] ) || count( $parents ) !== count( $nodes ) - 1 ) {
 			throw new ContractException( 'incomplete_graph', 'Elementor candidate is disconnected or cyclic.' );
+		}
+		if ( $loop && ( 1 !== count( $nodes ) || $query_context || 'directorist-elementor' !== $nodes[ $root_id ]->provider_id || ! in_array( $nodes[ $root_id ]->native_id, array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination' ), true ) ) ) {
+			throw new ContractException( 'scope_conflict', 'Loop utility insertion needs one native widget; context is derived from its saved parent.' );
+		}
+		if ( ! $loop && ( $query_context || array_filter( $nodes, static fn( object $node ): bool => 'directorist-elementor' === $node->provider_id ) ) ) {
+			throw new ContractException( 'scope_conflict', 'Loop utility widgets may only be inserted directly into a saved Listings Loop.' );
 		}
 		$visited = array();
 		$inserted = $this->element( $root_id, $nodes, $children, $used, $visited, $graph->version->source_hash, 0 );
@@ -270,8 +282,8 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			}
 			$element =& $slot[ $index ];
 			if ( count( $path ) - 1 === $offset ) {
-				if ( 'container' !== ( $element->elType ?? null ) || ( $element->id ?? null ) !== $selected_parent->locator->native_id ) {
-					throw new ContractException( 'scope_conflict', 'Elementor insertion parent is not the selected native Container.' );
+				if ( ! in_array( $element->elType ?? null, array( 'container', 'directorist_listings_loop' ), true ) || ( $element->elType ?? null ) !== $selected_parent->native_id || ( $element->id ?? null ) !== $selected_parent->locator->native_id ) {
+					throw new ContractException( 'scope_conflict', 'Elementor insertion parent differs from the selected native Container or Listings Loop.' );
 				}
 				$children =& $element->elements;
 				return $children;
@@ -288,14 +300,15 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		$visited[ $id ] = true;
 		$node = $nodes[ $id ];
 		$native = $node->native_id;
-		if ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ) {
+		$utility = 'directorist-elementor' === $node->provider_id && in_array( $native, array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination' ), true );
+		if ( ! $utility && ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ) ) {
 			throw new ContractException( 'unsupported_operation', 'Elementor candidate component is outside the native core draft subset.' );
 		}
-		$this->assert_native_component( $native );
+		$this->assert_native_component( $native, $utility );
 		$attributes = get_object_vars( $node->attributes );
-		if ( 'container' === $native ) {
+		if ( $utility || 'container' === $native ) {
 			if ( $attributes ) {
-				throw new ContractException( 'unsupported_operation', 'Native Container candidate accepts no model controls yet.' );
+				throw new ContractException( 'unsupported_operation', 'Native Container and loop utility candidates accept no model controls yet.' );
 			}
 			$settings = array();
 		} elseif ( 'image' === $native ) {
@@ -415,13 +428,13 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	}
 
 	/** Resolve the installed manager at execution time, after Elementor init. */
-	private function assert_native_component( string $native ): void {
+	private function assert_native_component( string $native, bool $utility = false ): void {
 		$plugin = \Elementor\Plugin::instance();
 		$definition = 'container' === $native ? $plugin->elements_manager->get_element_types( $native ) : $plugin->widgets_manager->get_widget_types( $native );
 		if ( ! is_object( $definition ) || ! method_exists( $definition, 'get_name' ) || $native !== $definition->get_name() || ! method_exists( $definition, 'get_controls' ) ) {
 			throw new ContractException( 'unsupported_dependency', 'Elementor core component is absent from its native manager.' );
 		}
-		if ( 'container' !== $native ) {
+		if ( 'container' !== $native && ! $utility ) {
 			$controls = $definition->get_controls();
 			$key = 'heading' === $native ? 'title' : ( 'text-editor' === $native ? 'editor' : 'image' );
 			if ( ! is_array( $controls ) || ! isset( $controls[ $key ] ) ) {
