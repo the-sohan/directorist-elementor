@@ -36,7 +36,7 @@ final class ElementorDraftPersistence {
 			throw new ContractException( 'busy', 'Private Elementor draft operation is already being saved.' );
 		}
 		try {
-			return $this->persist( $source_page_id, $source_content, $graph, $operation_id, $draft, $pre_commit );
+			return $this->persist( $source_page_id, $source_content, $graph, $changes, $operation_id, $draft, $pre_commit );
 		} finally {
 			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
 		}
@@ -67,7 +67,7 @@ final class ElementorDraftPersistence {
 		}
 	}
 
-	private function persist( int $source_page_id, string $source_content, object $graph, string $operation_id, object $draft, callable $pre_commit ): object {
+	private function persist( int $source_page_id, string $source_content, object $graph, array $changes, string $operation_id, object $draft, callable $pre_commit ): object {
 		$source_hash = hash( 'sha256', $source_content );
 		try {
 			$existing = $this->existing( $operation_id, $source_page_id, $source_hash, $draft->content_hash );
@@ -124,7 +124,13 @@ final class ElementorDraftPersistence {
 		} catch ( \Throwable $error ) {
 			$source_unchanged = false;
 		}
-		$valid = $saved && $post instanceof \WP_Post && 'page' === $post->post_type && 'draft' === $post->post_status && $source_page_id === (int) $post->post_parent && get_current_user_id() === (int) $post->post_author && current_user_can( 'edit_post', $created ) && hash_equals( $draft->content_hash, hash( 'sha256', (string) get_post_meta( $created, '_elementor_data', true ) ) ) && $source_unchanged && $this->markers_match( $created, $operation_id, $source_page_id, $source_hash, $draft->content_hash );
+		try {
+			$recompiled = $this->serializer->serialize( $source_content, $graph, $changes );
+			$dependency_unchanged = null === ( $draft->dependency_revision ?? null ) ? null === ( $recompiled->dependency_revision ?? null ) : is_string( $recompiled->dependency_revision ?? null ) && hash_equals( $draft->dependency_revision, $recompiled->dependency_revision );
+		} catch ( \Throwable $error ) {
+			$dependency_unchanged = false;
+		}
+		$valid = $saved && $post instanceof \WP_Post && 'page' === $post->post_type && 'draft' === $post->post_status && $source_page_id === (int) $post->post_parent && get_current_user_id() === (int) $post->post_author && current_user_can( 'edit_post', $created ) && hash_equals( $draft->content_hash, hash( 'sha256', (string) get_post_meta( $created, '_elementor_data', true ) ) ) && $source_unchanged && $dependency_unchanged && $this->markers_match( $created, $operation_id, $source_page_id, $source_hash, $draft->content_hash );
 		if ( $valid ) {
 			return $this->receipt( 'succeeded', $created, $source_hash, $draft->content_hash, 'not_needed', null );
 		}

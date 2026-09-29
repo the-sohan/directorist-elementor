@@ -22,6 +22,7 @@ final class ElementorCoreDraftPlanningPolicies {
 			array( 'container', $empty ),
 			array( 'heading', (object) array( 'type' => 'object', 'properties' => (object) array( 'title' => $plain ), 'required' => array( 'title' ), 'additionalProperties' => false ) ),
 			array( 'text-editor', (object) array( 'type' => 'object', 'properties' => (object) array( 'editor' => $plain ), 'required' => array( 'editor' ), 'additionalProperties' => false ) ),
+			array( 'image', (object) array( 'type' => 'object', 'properties' => (object) array( 'attachment_id' => (object) array( 'type' => 'integer', 'minimum' => 1 ) ), 'required' => array( 'attachment_id' ), 'additionalProperties' => false ) ),
 		) as $row ) {
 			$registry->register(
 				(object) array(

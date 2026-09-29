@@ -20,7 +20,7 @@ use DirectoristAIPro\Validation\JsonCanonicalizer;
 
 /** Core-only inserts cannot introduce listing, field, reference or kit context. */
 final class ElementorCoreCandidateFactsProvider implements CandidateRelationshipFactsProvider {
-	private const CORE = array( 'container', 'heading', 'text-editor' );
+	private const CORE = array( 'container', 'heading', 'text-editor', 'image' );
 	private BuilderGraphInspectionRequest $request;
 	private JsonCanonicalizer $canonical;
 

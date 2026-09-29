@@ -20,7 +20,9 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	private const MAX_CANDIDATE_BYTES = 1048576;
 	private const MAX_NODES = 80;
 	private const MAX_DEPTH = 12;
+	private const MAX_IMAGE_BYTES = 20971520;
 	private JsonCanonicalizer $canonical;
+	private array $media_dependencies = array();
 
 	public function __construct() {
 		$this->canonical = new JsonCanonicalizer();
@@ -36,6 +38,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 
 	/** Compile one core-only root insertion against an exact saved page bundle. */
 	public function serialize( string $source_content, object $graph, array $changes ): object {
+		$this->media_dependencies = array();
 		if ( strlen( $source_content ) > self::MAX_SOURCE_BYTES || ! isset( $graph->version->source_hash ) || ! is_string( $graph->version->source_hash ) || ! hash_equals( $graph->version->source_hash, hash( 'sha256', $source_content ) ) || null !== ( $graph->version->editor_epoch ?? null ) || 'elementor' !== ( $graph->document->builder ?? null ) || 'page' !== ( $graph->document->native_kind ?? null ) || 'complete' !== ( $graph->completeness ?? null ) || 'complete' !== ( $graph->consumer_coverage ?? null ) ) {
 			throw new ContractException( 'incomplete_graph', 'Elementor draft needs one complete saved page source.' );
 		}
@@ -120,10 +123,11 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			throw new ContractException( 'native_invalid', 'Elementor normalization removed or changed an intended inserted component.' );
 		}
 		return (object) array(
-			'content'      => $content,
-			'content_hash' => hash( 'sha256', $content ),
-			'block_count'  => count( $visited ),
-			'root_name'    => $nodes[ $root_id ]->native_id,
+			'content'             => $content,
+			'content_hash'        => hash( 'sha256', $content ),
+			'block_count'         => count( $visited ),
+			'root_name'           => $nodes[ $root_id ]->native_id,
+			'dependency_revision' => $this->media_dependencies ? hash( 'sha256', $this->canonical->encode( $this->media_dependencies ) ) : null,
 		);
 	}
 
@@ -134,7 +138,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		$visited[ $id ] = true;
 		$node = $nodes[ $id ];
 		$native = $node->native_id;
-		if ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor' ), true ) ) {
+		if ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ) {
 			throw new ContractException( 'unsupported_operation', 'Elementor candidate component is outside the native core draft subset.' );
 		}
 		$this->assert_native_component( $native );
@@ -144,6 +148,22 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 				throw new ContractException( 'unsupported_operation', 'Native Container candidate accepts no model controls yet.' );
 			}
 			$settings = array();
+		} elseif ( 'image' === $native ) {
+			if ( array( 'attachment_id' ) !== array_keys( $attributes ) || ! is_int( $attributes['attachment_id'] ) || 1 > $attributes['attachment_id'] ) {
+				throw new ContractException( 'invalid_input', 'Elementor Image candidate needs one WordPress attachment ID.' );
+			}
+			$attachment = get_post( $attributes['attachment_id'] );
+			$url = wp_get_attachment_url( $attributes['attachment_id'] );
+			if ( ! $attachment instanceof \WP_Post || 'attachment' !== $attachment->post_type || ! str_starts_with( (string) get_post_mime_type( $attachment ), 'image/' ) || ! current_user_can( 'read_post', $attachment->ID ) || ! is_string( $url ) || ! preg_match( '#^https?://#i', $url ) ) {
+				throw new ContractException( 'unsupported_dependency', 'Elementor Image attachment is unavailable or is not an image.' );
+			}
+			$this->media_dependencies[ $attachment->ID ] = $this->media_fingerprint( $attachment, $url );
+			$settings = array(
+				'image' => (object) array(
+					'id'  => $attachment->ID,
+					'url' => $url,
+				),
+			);
 		} else {
 			$key = 'heading' === $native ? 'title' : 'editor';
 			if ( array( $key ) !== array_keys( $attributes ) || ! is_string( $attributes[ $key ] ) || '' === trim( $attributes[ $key ] ) || strlen( $attributes[ $key ] ) > 2048 || 1 !== preg_match( '//u', $attributes[ $key ] ) || preg_match( '/[<>\x00-\x1f\x7f]/', $attributes[ $key ] ) ) {
@@ -162,7 +182,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			throw new ContractException( 'scope_conflict', 'Elementor child order is incomplete.' );
 		}
 		if ( 'container' !== $native && $ordered ) {
-			throw new ContractException( 'scope_conflict', 'Elementor text widgets cannot own children.' );
+			throw new ContractException( 'scope_conflict', 'Elementor widgets cannot own children.' );
 		}
 		$elements = array();
 		foreach ( $ordered as $child ) {
@@ -217,6 +237,33 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		}
 	}
 
+	/** Bind approved image content, metadata and resolved URL to the draft review. */
+	private function media_fingerprint( \WP_Post $attachment, string $url ): string {
+		$file = realpath( (string) get_attached_file( $attachment->ID ) );
+		$uploads = wp_upload_dir();
+		$base = realpath( (string) ( $uploads['basedir'] ?? '' ) );
+		if ( ! is_string( $file ) || ! is_string( $base ) || ! str_starts_with( $file, $base . DIRECTORY_SEPARATOR ) || ! is_file( $file ) || ! is_readable( $file ) || self::MAX_IMAGE_BYTES < filesize( $file ) ) {
+			throw new ContractException( 'unsupported_dependency', 'Elementor Image needs a bounded local WordPress media file.' );
+		}
+		$bytes = hash_file( 'sha256', $file );
+		if ( ! is_string( $bytes ) ) {
+			throw new ContractException( 'unsupported_dependency', 'Elementor Image bytes could not be verified.' );
+		}
+		return hash(
+			'sha256',
+			$this->canonical->encode(
+				(object) array(
+					'id'       => $attachment->ID,
+					'mime'     => $attachment->post_mime_type,
+					'modified' => $attachment->post_modified_gmt,
+					'url'      => $url,
+					'file'     => $bytes,
+					'metadata' => get_post_meta( $attachment->ID, '_wp_attachment_metadata', true ),
+				)
+			)
+		);
+	}
+
 	/** Resolve the installed manager at execution time, after Elementor init. */
 	private function assert_native_component( string $native ): void {
 		$plugin = \Elementor\Plugin::instance();
@@ -226,7 +273,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		}
 		if ( 'container' !== $native ) {
 			$controls = $definition->get_controls();
-			$key = 'heading' === $native ? 'title' : 'editor';
+			$key = 'heading' === $native ? 'title' : ( 'text-editor' === $native ? 'editor' : 'image' );
 			if ( ! is_array( $controls ) || ! isset( $controls[ $key ] ) ) {
 				throw new ContractException( 'unsupported_dependency', 'Elementor core text control is unavailable.' );
 			}
@@ -240,7 +287,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			return false;
 		}
 		foreach ( $expected['settings'] as $key => $value ) {
-			if ( ! $settings instanceof \stdClass || ! property_exists( $settings, $key ) || $settings->{$key} !== $value ) {
+			if ( ! $settings instanceof \stdClass || ! property_exists( $settings, $key ) || $this->canonical->encode( $settings->{$key} ) !== $this->canonical->encode( $value ) ) {
 				return false;
 			}
 		}
