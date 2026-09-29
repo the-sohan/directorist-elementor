@@ -137,7 +137,7 @@ final class ElementorDraftPersistence {
 		$owned = $post instanceof \WP_Post && 'draft' === $post->post_status && $source_page_id === (int) $post->post_parent && get_current_user_id() === (int) $post->post_author && hash_equals( $operation_id, (string) get_post_meta( $created, self::OPERATION_META, true ) );
 		$deleted = $owned ? wp_delete_post( $created, true ) : null;
 		$clean = $deleted instanceof \WP_Post && null === get_post( $created );
-		return $this->receipt( $clean ? 'failed' : 'unknown', $created, $source_hash, $draft->content_hash, $clean ? 'deleted' : 'cleanup_unverified', 'native_reopen_invalid' );
+		return $this->receipt( $clean && $source_unchanged ? 'failed' : 'unknown', $created, $source_hash, $draft->content_hash, $clean ? 'deleted' : 'cleanup_unverified', $source_unchanged ? 'native_reopen_invalid' : 'source_changed_during_save' );
 	}
 
 	private function uncertain( string $operation_id, int $source_page_id, string $source_hash, string $content_hash ): object {
