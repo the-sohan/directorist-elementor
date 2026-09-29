@@ -514,7 +514,7 @@ final class NativeElementorGraphProvider implements BuilderNativeSourceReader {
 		$source = $this->source_nodes[ $native_id ];
 		$path = 'nodes.' . $node_id;
 		$identity = 'widget' === $source->{'elType'} ? ( $source->{'widgetType'} ?? '' ) : $source->{'elType'};
-		if ( property_exists( $source, 'isInner' ) && false !== $source->{'isInner'} && ! ( 'directorist_listings_loop' === $identity && true === $source->{'isInner'} ) ) {
+		if ( property_exists( $source, 'isInner' ) && false !== $source->{'isInner'} && ! ( in_array( $identity, array( 'directorist_listings_loop', 'directorist_listing_card_template' ), true ) && true === $source->{'isInner'} ) ) {
 			$this->omit( 'unsupported_native_inner_state', $path . '.isInner' );
 		}
 		if ( property_exists( $source, 'isLocked' ) && false !== $source->{'isLocked'} ) {
