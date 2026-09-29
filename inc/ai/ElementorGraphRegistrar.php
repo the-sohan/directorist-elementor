@@ -16,6 +16,7 @@ final class ElementorGraphRegistrar {
 		add_action( 'directorist_ai_pro_register_builder_semantic_rules', array( $this, 'register_rules' ) );
 		add_action( 'directorist_ai_pro_register_builder_planning_policies', array( $this, 'register_policies' ) );
 		add_action( 'directorist_ai_pro_register_builder_draft_adapters', array( $this, 'register_draft_adapter' ) );
+		add_filter( 'directorist_ai_pro_builder_source_targets', array( $this, 'source_targets' ), 10, 2 );
 	}
 
 	public function register_provider( $registry ): void {
@@ -40,5 +41,33 @@ final class ElementorGraphRegistrar {
 		if ( class_exists( 'DirectoristAIPro\\Builder\\BuilderDraftAdapterRegistry' ) && $registry instanceof \DirectoristAIPro\Builder\BuilderDraftAdapterRegistry ) {
 			$registry->register( new ElementorDraftSerializer(), new ElementorCoreCandidateFactsFactory(), new ElementorNativeDraftWriter() );
 		}
+	}
+
+	/** Offer only editable pages already saved with Elementor's native editor. */
+	public function source_targets( array $targets, array $pages = array() ): array {
+		if ( ! class_exists( '\\Elementor\\Plugin' ) ) {
+			return $targets;
+		}
+		$plugin = \Elementor\Plugin::instance();
+		if ( ! isset( $plugin->documents ) ) {
+			return $targets;
+		}
+		$documents = $plugin->documents;
+		foreach ( $pages as $page ) {
+			$id       = (int) $page['id'];
+			$document = $documents->get( $id );
+			if ( ! $document instanceof \Elementor\Core\Base\Document || ! $document->is_editable_by_current_user() ) {
+				continue;
+			}
+			$targets[] = array(
+				'builder'     => 'elementor',
+				'nativeKind'  => 'page',
+				'nativeId'    => 'post:' . $id,
+				'title'       => $page['title'],
+				'status'      => $page['status'],
+				'directoryId' => null,
+			);
+		}
+		return $targets;
 	}
 }
