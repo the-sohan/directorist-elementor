@@ -10,10 +10,10 @@ namespace DirectoristElementor\AI;
 // phpcs:disable Generic.Formatting.MultipleStatementAlignment,Squiz.Commenting.FunctionComment,Squiz.Commenting.FunctionCommentThrowTag,Squiz.Commenting.VariableComment,WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Native graph invariants stay beside traversal.
 
 use DirectoristAIPro\Builder\BuilderGraphInspectionRequest;
-use DirectoristAIPro\Builder\BuilderGraphProvider;
 use DirectoristAIPro\Builder\BuilderGraphResult;
 use DirectoristAIPro\Builder\DirectoristDirectoryFactsReader;
 use DirectoristAIPro\Builder\ElementorEditorSnapshotBinding;
+use DirectoristAIPro\Builder\BuilderNativeSourceReader;
 use DirectoristAIPro\Builder\GraphVersion;
 use DirectoristAIPro\Builder\RelationshipFacts;
 use DirectoristAIPro\Capabilities\Context;
@@ -25,7 +25,7 @@ use DirectoristElementor\Core\Plugin;
 use DirectoristElementor\ElementorV4\Context\EditorContext;
 
 /** Saved and editor-bound graphs never certify a native write. */
-final class NativeElementorGraphProvider implements BuilderGraphProvider {
+final class NativeElementorGraphProvider implements BuilderNativeSourceReader {
 	public const REVISION = 'p5-09-v3';
 	private const MAX_BYTES = 2097152;
 	private const MAX_DEPTH = 40;
@@ -64,6 +64,30 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	public function provider_id(): string {
 		return 'directorist-elementor/graph'; }
 
+	/** Capture the exact saved document bundle with two native graph fences. */
+	public function read_saved_source( BuilderGraphInspectionRequest $request, BuilderGraphResult $expected ): string {
+		$request->context()->assert_execution_identity();
+		if ( null !== $request->editor() || $expected->version()->editor_bound() || 'elementor' !== $request->document()->builder ) {
+			throw new ContractException( 'unauthorized', 'Private Elementor source requires a saved document.' );
+		}
+		$this->assert_same_source_graph( $request, $expected );
+		$saved = ElementorEditorSnapshotBinding::current_document( $request->context(), $request->document()->native_id, $request->document()->native_kind, null === $request->directory_facts() ? null : (int) $request->directory_facts()->directory_id );
+		$source = $this->source_bundle( $saved->post_id );
+		if ( ! hash_equals( $expected->version()->source_hash(), hash( 'sha256', $source ) ) ) {
+			throw new ContractException( 'stale_version', 'Saved Elementor source differs from the selected graph.' );
+		}
+		$this->assert_same_source_graph( $request, $expected );
+		return $source;
+	}
+
+	private function assert_same_source_graph( BuilderGraphInspectionRequest $request, BuilderGraphResult $expected ): void {
+		$fresh = $this->inspect( $request );
+		$request->assert_result( $fresh );
+		if ( ! hash_equals( $fresh->version()->hash(), $expected->version()->hash() ) || ! hash_equals( $fresh->graph_hash(), $expected->graph_hash() ) || ! hash_equals( $fresh->opaque_hash(), $expected->opaque_hash() ) || ! hash_equals( $fresh->facts()->revision(), $expected->facts()->revision() ) || $fresh->document_key() !== $expected->document_key() ) {
+			throw new ContractException( 'stale_version', 'Elementor graph changed before private source capture.' );
+		}
+	}
+
 	public function inspect( BuilderGraphInspectionRequest $request ): BuilderGraphResult {
 		$context = $request->context();
 		$document = $request->document();
@@ -88,7 +112,7 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 			$editor_revision = $snapshot->revision;
 		} else {
 			$data = $this->saved_elements( $saved->post_id );
-			$source_hash = $saved->revision;
+			$source_hash = hash( 'sha256', $this->source_bundle( $saved->post_id ) );
 			$editor_epoch = null;
 			$editor_revision = null;
 		}
@@ -128,6 +152,9 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		if ( ! hash_equals( $saved->revision, $fresh->revision ) ) {
 			throw new ContractException( 'stale_version', 'Saved Elementor source changed during graph extraction.' );
 		}
+		if ( null === $editor && ! hash_equals( $source_hash, hash( 'sha256', $this->source_bundle( $fresh->post_id ) ) ) ) {
+			throw new ContractException( 'stale_version', 'Saved Elementor source bundle changed during graph extraction.' );
+		}
 		if ( null !== $editor ) {
 			$editor->assert_current( $context, 'elementor' );
 		}
@@ -154,6 +181,32 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 		$this->used_ids = array();
 		$this->native_document = array();
 		$this->source_nodes = array();
+	}
+
+	/** Saved native data and metadata needed to fence an isolated draft source. */
+	private function source_bundle( int $post_id ): string {
+		$post = get_post( $post_id );
+		if ( ! $post instanceof \WP_Post ) {
+			throw new ContractException( 'evidence_stale', 'Saved Elementor source is unavailable.' );
+		}
+		$bundle = (object) array(
+			'post_id'           => $post->ID,
+			'post_type'         => $post->post_type,
+			'post_status'       => $post->post_status,
+			'post_modified_gmt' => $post->post_modified_gmt,
+			'post_content'      => $post->post_content,
+			'elementor_data'    => get_post_meta( $post_id, '_elementor_data', true ),
+			'elementor_version' => get_post_meta( $post_id, '_elementor_version', true ),
+			'template_type'     => get_post_meta( $post_id, '_elementor_template_type', true ),
+			'conditions'        => get_post_meta( $post_id, '_elementor_conditions', true ),
+			'page_settings'     => get_post_meta( $post_id, '_elementor_page_settings', true ),
+			'edit_mode'         => get_post_meta( $post_id, '_elementor_edit_mode', true ),
+		);
+		$json = wp_json_encode( $bundle, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION );
+		if ( ! is_string( $json ) || strlen( $json ) > self::MAX_BYTES ) {
+			throw new ContractException( 'needs_expansion', 'Saved Elementor source bundle exceeds its bound.' );
+		}
+		return $json;
 	}
 
 	private function saved_elements( int $post_id ): array {
