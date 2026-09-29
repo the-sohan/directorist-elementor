@@ -26,7 +26,7 @@ use DirectoristElementor\ElementorV4\Context\EditorContext;
 
 /** Saved and editor-bound graphs never certify a native write. */
 final class NativeElementorGraphProvider implements BuilderNativeSourceReader {
-	public const REVISION = 'p5-09-v3';
+	public const REVISION = 'p5-09-v4';
 	private const MAX_BYTES = 2097152;
 	private const MAX_DEPTH = 40;
 	private const MAX_NODES = 1900;
@@ -447,7 +447,7 @@ final class NativeElementorGraphProvider implements BuilderNativeSourceReader {
 				$this->opaque[ $opaque_ref ] = $this->source_nodes[ $element['id'] ];
 				$this->omit( 'unsupported_native_element', 'nodes.' . $id );
 			}
-			$attrs = $supported ? $this->public_settings( $settings ) : new \stdClass();
+			$attrs = $supported ? $this->public_settings( $settings, $native ) : new \stdClass();
 			$this->nodes[ $id ] = (object) array( 'id' => $id, 'provider_id' => $provider, 'native_id' => $native_id, 'locator' => $this->locator( $path_item, $element['id'], $element ), 'scope' => $node_scope, 'attributes' => $attrs, 'opaque_ref' => $opaque_ref );
 			if ( $supported ) {
 				$this->source_state_omissions( $element['id'], $id );
@@ -923,8 +923,12 @@ final class NativeElementorGraphProvider implements BuilderNativeSourceReader {
 		return isset( $plugin->widgets_manager ) && is_object( $plugin->widgets_manager->get_widget_types( $native ) );
 	}
 
-	private function public_settings( array $settings ): object {
+	private function public_settings( array $settings, string $native ): object {
 		$public = array();
+		$text_key = 'heading' === $native ? 'title' : ( 'text-editor' === $native ? 'editor' : null );
+		if ( null !== $text_key && is_string( $settings[ $text_key ] ?? null ) && '' !== trim( $settings[ $text_key ] ) && strlen( $settings[ $text_key ] ) <= 2048 && 1 === preg_match( '//u', $settings[ $text_key ] ) && ! preg_match( '/[<>\x00-\x1f\x7f]/', $settings[ $text_key ] ) ) {
+			$public[ $text_key ] = $settings[ $text_key ];
+		}
 		foreach ( array( 'active_directory_type_id', 'default_directory_type_id', 'directory_type_id' ) as $key ) {
 			if ( isset( $settings[ $key ] ) && ( is_string( $settings[ $key ] ) || is_int( $settings[ $key ] ) ) && preg_match( '/^[1-9][0-9]{0,18}$/D', (string) $settings[ $key ] ) ) {
 				$public[ $key ] = (string) $settings[ $key ];

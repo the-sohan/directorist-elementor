@@ -44,7 +44,7 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 		}
 		$source_nodes = array();
 		foreach ( $native->nodes as $node ) {
-			$source_nodes[ $node->id ] = $this->canonical->encode( $node );
+			$source_nodes[ $node->id ] = $node;
 		}
 		$seen = array();
 		$new = array();
@@ -64,7 +64,7 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 			}
 			$seen[ $node->id ] = true;
 			if ( isset( $source_nodes[ $node->id ] ) ) {
-				if ( $source_nodes[ $node->id ] !== $this->canonical->encode( $node ) ) {
+				if ( ! $this->unchanged_or_plain_text_control( $source_nodes[ $node->id ], $node ) ) {
 					throw new ContractException( 'stale_version', 'Elementor candidate changed a saved native node.' );
 				}
 				continue;
@@ -96,6 +96,21 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 			throw new ContractException( 'relationship_invalid', 'Elementor candidate removed a saved native relationship.' );
 		}
 		return new RelationshipFacts( $current->facts()->snapshot() );
+	}
+
+	/** A draft may revise only the visible plain-text control of a saved core text node. */
+	private function unchanged_or_plain_text_control( object $source, object $candidate ): bool {
+		if ( $this->canonical->encode( $source ) === $this->canonical->encode( $candidate ) ) {
+			return true;
+		}
+		$key = 'heading' === ( $source->native_id ?? null ) ? 'title' : ( 'text-editor' === ( $source->native_id ?? null ) ? 'editor' : null );
+		if ( null === $key || 'elementor/core' !== ( $source->provider_id ?? null ) || ! $source->attributes instanceof \stdClass || ! property_exists( $source->attributes, $key ) || ! $candidate->attributes instanceof \stdClass || ! is_string( $candidate->attributes->{$key} ?? null ) || '' === trim( $candidate->attributes->{$key} ) || strlen( $candidate->attributes->{$key} ) > 2048 || 1 !== preg_match( '//u', $candidate->attributes->{$key} ) || preg_match( '/[<>\x00-\x1f\x7f]/', $candidate->attributes->{$key} ) ) {
+			return false;
+		}
+		$copy = clone $candidate;
+		$copy->attributes = clone $candidate->attributes;
+		$copy->attributes->{$key} = $source->attributes->{$key};
+		return $this->canonical->encode( $source ) === $this->canonical->encode( $copy );
 	}
 
 	private function current( Owner $owner, string $document_key, GraphVersion $version ): BuilderGraphResult {

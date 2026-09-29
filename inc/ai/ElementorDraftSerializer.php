@@ -52,6 +52,9 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		if ( ! is_array( $original ) || ! $this->is_list( $original ) ) {
 			throw new ContractException( 'native_invalid', 'Saved Elementor elements are not a list.' );
 		}
+		if ( 1 === count( $changes ) && $changes[0] instanceof \stdClass && 'set_control' === ( $changes[0]->op ?? null ) ) {
+			return $this->serialize_text_control( $bundle, $original, $graph, $changes[0] );
+		}
 		if ( 1 !== count( $changes ) || ! $changes[0] instanceof \stdClass || 'insert' !== ( $changes[0]->op ?? null ) || ! is_int( $changes[0]->position ?? null ) || ! isset( $changes[0]->parent_id, $changes[0]->subtree, $changes[0]->scope ) || ! is_array( $changes[0]->subtree->nodes ?? null ) || ! is_array( $changes[0]->subtree->edges ?? null ) || count( $changes[0]->subtree->nodes ) < 1 || count( $changes[0]->subtree->nodes ) > self::MAX_NODES ) {
 			throw new ContractException( 'unsupported_operation', 'Elementor draft accepts one bounded core insertion.' );
 		}
@@ -146,6 +149,105 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		);
 	}
 
+	/** Create a separate draft after changing one exact saved Heading or Text Editor control. */
+	private function serialize_text_control( object $bundle, array $original, object $graph, object $change ): object {
+		$key = $change->control_path ?? null;
+		if ( ! in_array( $key, array( 'title', 'editor' ), true ) || ! is_string( $change->target_id ?? null ) || ! is_string( $change->value ?? null ) || '' === trim( $change->value ) || strlen( $change->value ) > 2048 || 1 !== preg_match( '//u', $change->value ) || preg_match( '/[<>\x00-\x1f\x7f]/', $change->value ) ) {
+			throw new ContractException( 'unsupported_operation', 'Elementor text refinement needs one bounded plain-text control.' );
+		}
+		$target = null;
+		foreach ( $graph->nodes ?? array() as $node ) {
+			if ( ( $node->id ?? null ) === $change->target_id ) {
+				$target = $node;
+				break;
+			}
+		}
+		if ( ! $target instanceof \stdClass || 'elementor/core' !== ( $target->provider_id ?? null ) || ( 'title' === $key ? 'heading' : 'text-editor' ) !== ( $target->native_id ?? null ) || null !== ( $target->opaque_ref ?? null ) || $this->canonical->encode( $target->scope ) !== $this->canonical->encode( $change->scope ?? null ) ) {
+			throw new ContractException( 'scope_conflict', 'Elementor refinement target is not an exact saved core text node.' );
+		}
+		$candidate = json_decode( json_encode( $original, JSON_THROW_ON_ERROR ), false, 48, JSON_THROW_ON_ERROR );
+		$element =& $this->saved_element( $candidate, $target );
+		$settings = $element->settings ?? null;
+		if ( ! $settings instanceof \stdClass ) {
+			throw new ContractException( 'native_invalid', 'Elementor saved text settings are unavailable.' );
+		}
+		$had_value = property_exists( $settings, $key );
+		$before = $had_value ? $settings->{$key} : null;
+		if ( ! is_scalar( $before ) && null !== $before ) {
+			throw new ContractException( 'scope_conflict', 'Elementor saved text control is not a scalar native value.' );
+		}
+		if ( $this->canonical->encode( $before ) !== $this->canonical->encode( $change->before ?? null ) || $before === $change->value ) {
+			throw new ContractException( 'stale_version', 'Elementor saved text control differs from the reviewed before value.' );
+		}
+		$settings->{$key} = $change->value;
+		$document = \Elementor\Plugin::instance()->documents->get( $bundle->post_id );
+		if ( ! $document instanceof \Elementor\Core\Base\Document || ! $document->is_editable_by_current_user() ) {
+			throw new ContractException( 'unauthorized', 'Elementor native source document is unavailable.' );
+		}
+		try {
+			$normalized = $document->get_elements_raw_data( $this->native_array( $candidate ) );
+		} catch ( \Throwable $error ) {
+			throw new ContractException( 'native_invalid', 'Elementor rejected the text refinement during normalization.' );
+		}
+		$content = wp_json_encode( $normalized );
+		if ( ! is_string( $content ) || strlen( $content ) > self::MAX_CANDIDATE_BYTES ) {
+			throw new ContractException( 'needs_expansion', 'Elementor text refinement exceeds the saved data bound.' );
+		}
+		$reopened = ( new JsonDecoder( self::MAX_CANDIDATE_BYTES, 48 ) )->decode( $content );
+		if ( ! is_array( $reopened ) || ! $this->is_list( $reopened ) ) {
+			throw new ContractException( 'native_invalid', 'Elementor normalization changed the document tree.' );
+		}
+		$reopened_element =& $this->saved_element( $reopened, $target );
+		if ( ( $reopened_element->settings->{$key} ?? null ) !== $change->value ) {
+			throw new ContractException( 'native_invalid', 'Elementor normalization discarded the reviewed text value.' );
+		}
+		if ( $had_value ) {
+			$reopened_element->settings->{$key} = $before;
+		} else {
+			unset( $reopened_element->settings->{$key} );
+		}
+		unset( $reopened_element, $element );
+		if ( $this->canonical->encode( $reopened ) !== $this->canonical->encode( $original ) ) {
+			throw new ContractException( 'native_invalid', 'Elementor normalization changed a protected source element.' );
+		}
+		return (object) array(
+			'content'             => $content,
+			'content_hash'        => hash( 'sha256', $content ),
+			'block_count'         => 1,
+			'root_name'           => $target->native_id,
+			'dependency_revision' => null,
+		);
+	}
+
+	/** Resolve an ordinary saved element by its exact graph path and native ID. */
+	private function &saved_element( array &$tree, object $target ): object {
+		$path = $target->locator->slot_path ?? null;
+		if ( ! is_array( $path ) || count( $path ) < 2 || count( $path ) > 25 || 'document' !== $path[0] || 0 !== count( $path ) % 2 || ! is_string( $target->locator->native_id ?? null ) ) {
+			throw new ContractException( 'scope_conflict', 'Elementor text target is outside the ordinary saved tree.' );
+		}
+		$slot =& $tree;
+		$path_count = count( $path );
+		for ( $offset = 1; $offset < $path_count; $offset += 2 ) {
+			$step = $path[ $offset ];
+			if ( ! is_string( $step ) || ! preg_match( '/^i(0|[1-9][0-9]*)$/D', $step ) || ( $offset > 1 && 'elements' !== $path[ $offset - 1 ] ) ) {
+				throw new ContractException( 'scope_conflict', 'Elementor text path is not an ordinary element path.' );
+			}
+			$index = (int) substr( $step, 1 );
+			if ( ! isset( $slot[ $index ] ) || ! $slot[ $index ] instanceof \stdClass || ! is_array( $slot[ $index ]->elements ?? null ) ) {
+				throw new ContractException( 'stale_version', 'Saved Elementor text path no longer exists.' );
+			}
+			$element =& $slot[ $index ];
+			if ( count( $path ) - 1 === $offset ) {
+				if ( ( $element->id ?? null ) !== $target->locator->native_id || ( 'heading' === $target->native_id ? 'heading' : 'text-editor' ) !== ( $element->widgetType ?? null ) || 'widget' !== ( $element->elType ?? null ) ) {
+					throw new ContractException( 'scope_conflict', 'Elementor saved text identity differs from its graph locator.' );
+				}
+				return $element;
+			}
+			$slot =& $element->elements;
+		}
+		throw new ContractException( 'scope_conflict', 'Elementor text path is incomplete.' );
+	}
+
 	/** Resolve only a persisted core Container path; scoped/opaque card paths stay unavailable. */
 	private function &insertion_slot( array &$tree, object $selected_parent ): array {
 		$path = $selected_parent->locator->slot_path ?? null;
@@ -156,7 +258,8 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			throw new ContractException( 'scope_conflict', 'Elementor Container locator is outside the saved page tree.' );
 		}
 		$slot =& $tree;
-		for ( $offset = 1; $offset < count( $path ); $offset += 2 ) {
+		$path_count = count( $path );
+		for ( $offset = 1; $offset < $path_count; $offset += 2 ) {
 			$step = $path[ $offset ];
 			if ( ! is_string( $step ) || ! preg_match( '/^i(0|[1-9][0-9]*)$/D', $step ) || ( $offset > 1 && 'elements' !== $path[ $offset - 1 ] ) ) {
 				throw new ContractException( 'scope_conflict', 'Elementor Container path is not an ordinary element path.' );
