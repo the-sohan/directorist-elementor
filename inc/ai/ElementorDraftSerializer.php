@@ -1,0 +1,210 @@
+<?php
+/**
+ * Bounded native Elementor page candidate compilation.
+ *
+ * @package DirectoristElementor
+ */
+
+namespace DirectoristElementor\AI;
+
+// phpcs:disable Generic.Formatting.MultipleStatementAlignment,WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Native Elementor keys use camel case.
+
+use DirectoristAIPro\Validation\ContractException;
+use DirectoristAIPro\Validation\JsonCanonicalizer;
+use DirectoristAIPro\Validation\JsonDecoder;
+
+/** Pure compiler; no draft operation registers or writes through this class. */
+final class ElementorDraftSerializer {
+	private const MAX_SOURCE_BYTES = 1048576;
+	private const MAX_CANDIDATE_BYTES = 1048576;
+	private const MAX_NODES = 80;
+	private const MAX_DEPTH = 12;
+	private JsonCanonicalizer $canonical;
+
+	public function __construct() {
+		$this->canonical = new JsonCanonicalizer();
+	}
+
+	/** Compile one core-only root insertion against an exact saved page bundle. */
+	public function serialize( string $source_content, object $graph, array $changes ): object {
+		if ( strlen( $source_content ) > self::MAX_SOURCE_BYTES || ! isset( $graph->version->source_hash ) || ! is_string( $graph->version->source_hash ) || ! hash_equals( $graph->version->source_hash, hash( 'sha256', $source_content ) ) || null !== ( $graph->version->editor_epoch ?? null ) || 'elementor' !== ( $graph->document->builder ?? null ) || 'page' !== ( $graph->document->native_kind ?? null ) || 'complete' !== ( $graph->completeness ?? null ) || 'complete' !== ( $graph->consumer_coverage ?? null ) ) {
+			throw new ContractException( 'incomplete_graph', 'Elementor draft needs one complete saved page source.' );
+		}
+		( new JsonDecoder( 2097152, 40 ) )->check( $graph );
+		( new JsonDecoder( 2097152, 40 ) )->check( $changes );
+		$bundle = ( new JsonDecoder( self::MAX_SOURCE_BYTES, 40 ) )->decode( $source_content );
+		if ( ! $bundle instanceof \stdClass || ! is_int( $bundle->post_id ?? null ) || 1 > $bundle->post_id || ( $graph->document->native_id ?? null ) !== 'post:' . $bundle->post_id || 'page' !== ( $bundle->post_type ?? null ) || ! is_string( $bundle->elementor_data ?? null ) ) {
+			throw new ContractException( 'stale_version', 'Elementor saved source bundle differs from the page graph.' );
+		}
+		$original = '' === $bundle->elementor_data ? array() : ( new JsonDecoder( self::MAX_SOURCE_BYTES, 48 ) )->decode( $bundle->elementor_data );
+		if ( ! is_array( $original ) || ! $this->is_list( $original ) ) {
+			throw new ContractException( 'native_invalid', 'Saved Elementor elements are not a list.' );
+		}
+		if ( 1 !== count( $changes ) || ! $changes[0] instanceof \stdClass || 'insert' !== ( $changes[0]->op ?? null ) || ! is_int( $changes[0]->position ?? null ) || ! isset( $changes[0]->parent_id, $changes[0]->subtree, $changes[0]->scope ) || ! is_array( $changes[0]->subtree->nodes ?? null ) || ! is_array( $changes[0]->subtree->edges ?? null ) || count( $changes[0]->subtree->nodes ) < 1 || count( $changes[0]->subtree->nodes ) > self::MAX_NODES ) {
+			throw new ContractException( 'unsupported_operation', 'Elementor draft accepts one bounded root insertion.' );
+		}
+		$change = $changes[0];
+		$root = null;
+		foreach ( $graph->nodes ?? array() as $node ) {
+			if ( ( $node->id ?? null ) === $change->parent_id ) {
+				$root = $node;
+				break;
+			}
+		}
+		if ( ! $root instanceof \stdClass || 'directorist-ai' !== ( $root->provider_id ?? null ) || 'elementor-document' !== ( $root->native_id ?? null ) || array( 'document' ) !== ( $root->locator->slot_path ?? null ) || null !== ( $root->opaque_ref ?? null ) || $this->canonical->encode( $root->scope ) !== $this->canonical->encode( $change->scope ) || $change->position < 0 || $change->position > count( $original ) ) {
+			throw new ContractException( 'scope_conflict', 'Elementor draft insertion must target the exact saved document root.' );
+		}
+		$existing_roots = array_values( array_filter( $graph->edges ?? array(), static fn( object $edge ): bool => 'contains' === $edge->kind && $edge->source === $root->id && null === ( $edge->target_document_key ?? null ) ) );
+		if ( count( $existing_roots ) !== count( $original ) ) {
+			throw new ContractException( 'incomplete_graph', 'Elementor graph and native root count differ.' );
+		}
+		$used = array();
+		$this->index_ids( $original, $used, 0 );
+		$nodes = array();
+		foreach ( $change->subtree->nodes as $node ) {
+			if ( ! $node instanceof \stdClass || ! is_string( $node->node_id ?? null ) || isset( $nodes[ $node->node_id ] ) || ! is_string( $node->provider_id ?? null ) || ! is_string( $node->native_id ?? null ) || ! $node->attributes instanceof \stdClass ) {
+				throw new ContractException( 'invalid_input', 'Elementor draft node is invalid.' );
+			}
+			$nodes[ $node->node_id ] = $node;
+		}
+		$root_id = $change->subtree->root_node_id ?? null;
+		if ( ! is_string( $root_id ) || ! isset( $nodes[ $root_id ] ) ) {
+			throw new ContractException( 'invalid_input', 'Elementor draft root is unavailable.' );
+		}
+		$children = array();
+		$parents = array();
+		foreach ( $change->subtree->edges as $edge ) {
+			if ( ! $edge instanceof \stdClass || 'contains' !== ( $edge->kind ?? null ) || ! isset( $nodes[ $edge->source_id ?? '' ], $nodes[ $edge->target_id ?? '' ] ) || ! is_int( $edge->order ?? null ) || $edge->order < 0 || isset( $parents[ $edge->target_id ] ) || isset( $children[ $edge->source_id ][ $edge->order ] ) ) {
+				throw new ContractException( 'unsupported_operation', 'Elementor core draft needs a strict containment tree.' );
+			}
+			$parents[ $edge->target_id ] = $edge->source_id;
+			$children[ $edge->source_id ][ $edge->order ] = $edge->target_id;
+		}
+		if ( isset( $parents[ $root_id ] ) || count( $parents ) !== count( $nodes ) - 1 ) {
+			throw new ContractException( 'incomplete_graph', 'Elementor candidate is disconnected or cyclic.' );
+		}
+		$visited = array();
+		$inserted = $this->element( $root_id, $nodes, $children, $used, $visited, $graph->version->source_hash, 0 );
+		if ( count( $visited ) !== count( $nodes ) ) {
+			throw new ContractException( 'incomplete_graph', 'Elementor candidate has unreachable nodes.' );
+		}
+		$candidate = $original;
+		array_splice( $candidate, $change->position, 0, array( $inserted ) );
+		$document = \Elementor\Plugin::instance()->documents->get( $bundle->post_id );
+		if ( ! $document instanceof \Elementor\Core\Base\Document || ! $document->is_editable_by_current_user() ) {
+			throw new ContractException( 'unauthorized', 'Elementor native source document is unavailable.' );
+		}
+		try {
+			$normalized = $document->get_elements_raw_data( $this->native_array( $candidate ) );
+		} catch ( \Throwable $error ) {
+			throw new ContractException( 'native_invalid', 'Elementor rejected the candidate hierarchy during normalization.' );
+		}
+		$content = wp_json_encode( $normalized );
+		if ( ! is_string( $content ) || strlen( $content ) > self::MAX_CANDIDATE_BYTES ) {
+			throw new ContractException( 'needs_expansion', 'Elementor candidate exceeds the saved data bound.' );
+		}
+		$reopened = ( new JsonDecoder( self::MAX_CANDIDATE_BYTES, 48 ) )->decode( $content );
+		if ( ! is_array( $reopened ) || ! $this->is_list( $reopened ) || count( $reopened ) !== count( $candidate ) || $this->canonical->encode( array_slice( $reopened, 0, $change->position ) ) !== $this->canonical->encode( array_slice( $original, 0, $change->position ) ) || $this->canonical->encode( array_slice( $reopened, $change->position + 1 ) ) !== $this->canonical->encode( array_slice( $original, $change->position ) ) ) {
+			throw new ContractException( 'native_invalid', 'Elementor normalization changed a protected source root.' );
+		}
+		return (object) array(
+			'content'      => $content,
+			'content_hash' => hash( 'sha256', $content ),
+			'block_count'  => count( $visited ),
+			'root_name'    => $nodes[ $root_id ]->native_id,
+		);
+	}
+
+	private function element( string $id, array $nodes, array $children, array &$used, array &$visited, string $source_hash, int $depth ): array {
+		if ( $depth > self::MAX_DEPTH || isset( $visited[ $id ] ) ) {
+			throw new ContractException( 'incomplete_graph', 'Elementor draft hierarchy is cyclic or too deep.' );
+		}
+		$visited[ $id ] = true;
+		$node = $nodes[ $id ];
+		$native = $node->native_id;
+		if ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor' ), true ) ) {
+			throw new ContractException( 'unsupported_operation', 'Elementor candidate component is outside the native core draft subset.' );
+		}
+		$attributes = get_object_vars( $node->attributes );
+		if ( 'container' === $native ) {
+			if ( $attributes ) {
+				throw new ContractException( 'unsupported_operation', 'Native Container candidate accepts no model controls yet.' );
+			}
+			$settings = array();
+		} else {
+			$key = 'heading' === $native ? 'title' : 'editor';
+			if ( array( $key ) !== array_keys( $attributes ) || ! is_string( $attributes[ $key ] ) || '' === trim( $attributes[ $key ] ) || strlen( $attributes[ $key ] ) > 2048 || 1 !== preg_match( '//u', $attributes[ $key ] ) || preg_match( '/[<>\x00-\x1f\x7f]/', $attributes[ $key ] ) ) {
+				throw new ContractException( 'invalid_input', 'Elementor text candidate must be bounded plain text.' );
+			}
+			$settings = array( $key => $attributes[ $key ] );
+		}
+		$native_id = substr( hash( 'sha256', $source_hash . '|' . $id ), 0, 8 );
+		if ( isset( $used[ $native_id ] ) ) {
+			throw new ContractException( 'scope_conflict', 'Elementor candidate native identity conflicts with the saved source.' );
+		}
+		$used[ $native_id ] = true;
+		$ordered = $children[ $id ] ?? array();
+		ksort( $ordered, SORT_NUMERIC );
+		if ( $ordered && array_keys( $ordered ) !== range( 0, count( $ordered ) - 1 ) ) {
+			throw new ContractException( 'scope_conflict', 'Elementor child order is incomplete.' );
+		}
+		if ( 'container' !== $native && $ordered ) {
+			throw new ContractException( 'scope_conflict', 'Elementor text widgets cannot own children.' );
+		}
+		$elements = array();
+		foreach ( $ordered as $child ) {
+			$elements[] = $this->element( $child, $nodes, $children, $used, $visited, $source_hash, $depth + 1 );
+		}
+		$result = array(
+			'id'       => $native_id,
+			'elType'   => 'container' === $native ? 'container' : 'widget',
+			'settings' => $settings,
+			'elements' => $elements,
+			'isInner'  => false,
+		);
+		if ( 'container' !== $native ) {
+			$result['widgetType'] = $native;
+		}
+		return $result;
+	}
+
+	private function index_ids( array $elements, array &$seen, int $depth ): void {
+		if ( $depth > 40 ) {
+			throw new ContractException( 'needs_expansion', 'Elementor saved IDs exceed their nesting bound.' );
+		}
+		foreach ( $elements as $element ) {
+			if ( ! $element instanceof \stdClass || ! is_string( $element->id ?? null ) || isset( $seen[ $element->id ] ) ) {
+				throw new ContractException( 'native_invalid', 'Elementor saved identity is ambiguous.' );
+			}
+			$seen[ $element->id ] = true;
+			$settings = $element->settings ?? null;
+			if ( 'directorist_listing_card_template' === ( $element->elType ?? null ) && $settings instanceof \stdClass && isset( $settings->scoped_templates ) ) {
+				$scopes = $settings->scoped_templates;
+				if ( is_string( $scopes ) ) {
+					$scopes = ( new JsonDecoder( self::MAX_SOURCE_BYTES, 48 ) )->decode( html_entity_decode( $scopes, ENT_QUOTES, 'UTF-8' ) );
+				}
+				if ( ! $scopes instanceof \stdClass ) {
+					throw new ContractException( 'native_invalid', 'Elementor saved card scopes are invalid.' );
+				}
+				foreach ( get_object_vars( $scopes ) as $key => $scope ) {
+					if ( ( $settings->active_template_key ?? null ) !== $key && $scope instanceof \stdClass && is_array( $scope->elements ?? null ) ) {
+						$this->index_ids( $scope->elements, $seen, $depth + 1 );
+					}
+				}
+			}
+			$this->index_ids( is_array( $element->elements ?? null ) ? $element->elements : array(), $seen, $depth + 1 );
+		}
+	}
+
+	private function native_array( array $value ): array {
+		try {
+			return json_decode( wp_json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION ), true, 48, JSON_THROW_ON_ERROR );
+		} catch ( \Throwable $error ) {
+			throw new ContractException( 'native_invalid', 'Elementor candidate cannot be encoded as native data.' );
+		}
+	}
+
+	private function is_list( array $value ): bool {
+		return ! $value || range( 0, count( $value ) - 1 ) === array_keys( $value );
+	}
+}
