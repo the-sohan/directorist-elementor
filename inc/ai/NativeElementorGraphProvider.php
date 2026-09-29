@@ -954,13 +954,14 @@ final class NativeElementorGraphProvider implements BuilderGraphProvider {
 	}
 
 	private function reference_completeness(): string {
+		// Outgoing targets are enumerated, but this reader does not enumerate the
+		// other documents that consume a shared template or global style. A
+		// current target is therefore not proof of complete write impact.
+		if ( $this->references ) {
+			return 'partial';
+		}
 		foreach ( $this->omissions as $omission ) {
 			if ( 0 === strpos( $omission->code, 'reference_' ) ) {
-				return 'partial';
-			}
-		}
-		foreach ( $this->references as $reference ) {
-			if ( 'current' !== $reference->status ) {
 				return 'partial';
 			}
 		}
