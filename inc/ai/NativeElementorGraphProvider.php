@@ -143,7 +143,7 @@ final class NativeElementorGraphProvider implements BuilderNativeSourceReader {
 			'edges'             => array_values( $this->edges ),
 			'slot_coverage'     => array_values( $this->coverage ),
 			'completeness'      => $this->omissions ? 'partial' : 'complete',
-			'consumer_coverage' => $this->reference_completeness(),
+			'consumer_coverage' => $this->reference_completeness( $saved->post_id ),
 			'omissions'         => array_values( $this->omissions ),
 		);
 		$facts = new RelationshipFacts( $this->facts( $context, $document->native_id ) );
@@ -1013,11 +1013,12 @@ final class NativeElementorGraphProvider implements BuilderNativeSourceReader {
 		return ! $values || array_keys( $values ) === range( 0, count( $values ) - 1 );
 	}
 
-	private function reference_completeness(): string {
+	private function reference_completeness( int $post_id ): string {
 		// Outgoing targets are enumerated, but this reader does not enumerate the
-		// other documents that consume a shared template or global style. A
-		// current target is therefore not proof of complete write impact.
-		if ( $this->references ) {
+		// other documents that consume a shared template or global style. An
+		// Elementor library document can itself be referenced by other pages,
+		// even if it has no outgoing references of its own.
+		if ( 'elementor_library' === get_post_type( $post_id ) || $this->references ) {
 			return 'partial';
 		}
 		foreach ( $this->omissions as $omission ) {
