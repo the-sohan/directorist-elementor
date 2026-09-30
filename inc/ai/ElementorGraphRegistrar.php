@@ -16,6 +16,7 @@ final class ElementorGraphRegistrar {
 		add_action( 'directorist_ai_pro_register_builder_semantic_rules', array( $this, 'register_rules' ) );
 		add_action( 'directorist_ai_pro_register_builder_planning_policies', array( $this, 'register_policies' ) );
 		add_action( 'directorist_ai_pro_register_builder_draft_adapters', array( $this, 'register_draft_adapter' ) );
+		add_action( 'directorist_ai_pro_register_builder_page_publication_adapters', array( $this, 'register_page_publication_adapter' ) );
 		add_filter( 'directorist_ai_pro_builder_source_targets', array( $this, 'source_targets' ), 10, 2 );
 	}
 
@@ -69,5 +70,11 @@ final class ElementorGraphRegistrar {
 			);
 		}
 		return $targets;
+	}
+
+	public function register_page_publication_adapter( $registry ): void {
+		if ( class_exists( 'DirectoristAIPro\\Builder\\BuilderPagePublicationRegistry' ) && $registry instanceof \DirectoristAIPro\Builder\BuilderPagePublicationRegistry ) {
+			$registry->register( new ElementorPagePublicationAdapter() );
+		}
 	}
 }
