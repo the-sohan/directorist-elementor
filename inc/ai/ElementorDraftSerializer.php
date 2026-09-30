@@ -32,6 +32,46 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		return 'elementor';
 	}
 
+	/** Describe the existing compiler limits without granting a native operation. */
+	public function authoring_contract(): object {
+		return (object) array(
+			'revision'             => 'elementor-draft-compiler-v1',
+			'document_kinds'       => array( 'page' ),
+			'max_changes'          => 1,
+			'operations'           => array( 'insert', 'set_control' ),
+			'insert_parents'       => array(
+				(object) array(
+					'provider_id' => 'directorist-ai',
+					'native_id'   => 'elementor-document',
+				),
+				(object) array(
+					'provider_id' => 'elementor/core',
+					'native_id'   => 'container',
+				),
+				(object) array(
+					'provider_id' => 'directorist-elementor',
+					'native_id'   => 'directorist_listings_loop',
+				),
+			),
+			'position'             => 'within_saved_child_count',
+			'max_insert_nodes'     => self::MAX_NODES,
+			'max_insert_depth'     => self::MAX_DEPTH,
+			'required_insert_root' => null,
+			'text_controls'        => array(
+				(object) array(
+					'provider_id' => 'elementor/core',
+					'native_id'   => 'heading',
+					'path'        => 'title',
+				),
+				(object) array(
+					'provider_id' => 'elementor/core',
+					'native_id'   => 'text-editor',
+					'path'        => 'editor',
+				),
+			),
+		);
+	}
+
 	public function compile( string $source_content, object $graph, array $normalized_changes ): object {
 		return $this->serialize( $source_content, $graph, $normalized_changes );
 	}
