@@ -14,6 +14,24 @@ use Elementor\Controls_Manager;
 
 /** Only appearance and placement settings cross into the shared renderer. */
 final class ChatPlacementWidget extends AbstractDirectoristWidget {
+	/** Load the shared renderer before Elementor initializes the preview. */
+	public function get_script_depends(): array {
+		if ( ! class_exists( Placement::class ) || ! method_exists( Placement::class, 'register_assets' ) ) {
+			return array();
+		}
+		Placement::register_assets();
+		return wp_script_is( 'directorist-ai-pro-chat', 'registered' ) ? array( 'directorist-ai-pro-chat' ) : array();
+	}
+
+	/** Match the shared renderer stylesheet to the widget lifecycle. */
+	public function get_style_depends(): array {
+		if ( ! class_exists( Placement::class ) || ! method_exists( Placement::class, 'register_assets' ) ) {
+			return array();
+		}
+		Placement::register_assets();
+		return wp_style_is( 'directorist-ai-pro-chat', 'registered' ) ? array( 'directorist-ai-pro-chat' ) : array();
+	}
+
 	public function get_name(): string {
 		return 'directorist_ai_chat';
 	}
