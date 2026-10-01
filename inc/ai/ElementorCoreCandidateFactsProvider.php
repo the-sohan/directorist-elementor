@@ -53,21 +53,39 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 		$inserted = array_fill_keys( $inserted_node_ids, true );
 		$result = json_decode( $this->canonical->encode( $candidate ), false, 64, JSON_THROW_ON_ERROR );
 		foreach ( $candidate->nodes as $node ) {
-			if ( ! isset( $inserted[ $node->id ] ) || 'directorist-elementor' !== ( $node->provider_id ?? null ) || ! in_array( $node->native_id ?? null, array_merge( self::LOOP_UTILITIES, self::SEARCH_UTILITIES, self::CARD_FIELDS, array( self::CARD_TEMPLATE ) ), true ) ) {
+			if ( ! isset( $inserted[ $node->id ] ) || 'directorist-elementor' !== ( $node->provider_id ?? null ) || ! in_array( $node->native_id ?? null, array_merge( self::LOOP_UTILITIES, self::SEARCH_UTILITIES, self::CARD_FIELDS, array( self::CARD_TEMPLATE, 'directorist_listings_loop' ) ), true ) ) {
 				continue;
 			}
-			$parent = $this->utility_parent( $node, $source_nodes, $candidate->edges );
+			$new_loop = 'directorist_listings_loop' === $node->native_id;
+			$parent = $new_loop ? $this->new_loop_parent( $node, $source_nodes, $candidate->edges ) : $this->utility_parent( $node, $source_nodes, $candidate->edges );
 			if ( null === $parent || get_object_vars( $node->attributes ) ) {
 				throw new ContractException( 'scope_conflict', 'Directorist utility needs an exact saved native composition parent.' );
 			}
-			$context_id = in_array( $node->native_id, array_merge( self::CARD_FIELDS, array( self::CARD_TEMPLATE ) ), true ) ? 'directorist.listing' : 'directorist.query';
-			$result->edges[] = $this->derived_edge( 'context', $parent, $node, $context_id );
+			if ( ! $new_loop ) {
+				$context_id = in_array( $node->native_id, array_merge( self::CARD_FIELDS, array( self::CARD_TEMPLATE ) ), true ) ? 'directorist.listing' : 'directorist.query';
+				$result->edges[] = $this->derived_edge( 'context', $parent, $node, $context_id );
+			}
 			foreach ( array( 'directorist', 'directorist-elementor' ) as $dependency_id ) {
 				$dependency = null;
 				foreach ( $source_nodes as $source_node ) {
 					if ( ElementorGraphSemanticRules::DEPENDENCY_PROVIDER === ( $source_node->provider_id ?? null ) && $dependency_id === ( $source_node->native_id ?? null ) && $this->canonical->encode( $source_node->scope ) === $this->canonical->encode( $node->scope ) ) {
 						$dependency = $source_node;
 						break;
+					}
+				}
+				if ( null === $dependency && $new_loop && 'available' === ( $current->facts()->dependency( $dependency_id )->status ?? null ) ) {
+					$dependency = $this->new_dependency( $node, $dependency_id, $version );
+					$result->nodes[] = $dependency;
+					$covered = false;
+					foreach ( $result->slot_coverage as $coverage ) {
+						if ( 'dependencies' === ( $coverage->slot ?? null ) && $this->canonical->encode( $coverage->scope ) === $this->canonical->encode( $node->scope ) ) {
+							$coverage->node_ids[] = $dependency->id;
+							$covered = true;
+							break;
+						}
+					}
+					if ( ! $covered ) {
+						$result->slot_coverage[] = (object) array( 'slot' => 'dependencies', 'scope' => $node->scope, 'complete' => true, 'node_ids' => array( $dependency->id ) );
 					}
 				}
 				if ( null === $dependency || 'available' !== ( $current->facts()->dependency( $dependency_id )->status ?? null ) ) {
@@ -134,8 +152,10 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 			}
 			$core = 'elementor/core' === ( $node->provider_id ?? null ) && in_array( $node->native_id ?? null, self::CORE, true );
 			$utility = 'directorist-elementor' === ( $node->provider_id ?? null ) && in_array( $node->native_id ?? null, array_merge( self::LOOP_UTILITIES, self::SEARCH_UTILITIES, self::CARD_FIELDS, array( self::CARD_TEMPLATE ) ), true );
-			$scope_safe = $core ? $root_scope === $this->canonical->encode( $node->scope ?? null ) : $this->utility_context( $node, $source_nodes, $candidate->edges );
-			if ( 80 <= count( $new ) || ( ! $core && ! $utility ) || null !== ( $node->opaque_ref ?? null ) || ! $node->attributes instanceof \stdClass || ! $scope_safe ) {
+			$loop = 'directorist-elementor' === ( $node->provider_id ?? null ) && 'directorist_listings_loop' === ( $node->native_id ?? null );
+			$dependency = $this->valid_new_dependency( $node, $version, $candidate );
+			$scope_safe = $core ? $root_scope === $this->canonical->encode( $node->scope ?? null ) : ( $loop ? null !== $this->new_loop_parent( $node, $source_nodes, $candidate->edges ) : ( $dependency || $this->utility_context( $node, $source_nodes, $candidate->edges ) ) );
+			if ( 80 <= count( $new ) || ( ! $core && ! $utility && ! $loop && ! $dependency ) || null !== ( $node->opaque_ref ?? null ) || ! $node->attributes instanceof \stdClass || ! $scope_safe ) {
 				throw new ContractException( 'needs_expansion', 'Elementor candidate adds an unsupported native node.' );
 			}
 			$new[ $node->id ] = true;
@@ -167,14 +187,15 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 			if ( ! isset( $new[ $node->id ] ) || 'directorist-elementor' !== ( $node->provider_id ?? null ) ) {
 				continue;
 			}
-			$parent = $this->utility_parent( $node, $source_nodes, $candidate->edges );
+			$new_loop = 'directorist_listings_loop' === $node->native_id;
+			$parent = $new_loop ? $this->new_loop_parent( $node, $source_nodes, $candidate->edges ) : $this->utility_parent( $node, $source_nodes, $candidate->edges );
 			$context_id = in_array( $node->native_id, array_merge( self::CARD_FIELDS, array( self::CARD_TEMPLATE ) ), true ) ? 'directorist.listing' : 'directorist.query';
-			if ( null === $parent || ! $this->has_edge( $candidate->edges, $this->derived_edge( 'context', $parent, $node, $context_id ) ) ) {
+			if ( null === $parent || ( ! $new_loop && ! $this->has_edge( $candidate->edges, $this->derived_edge( 'context', $parent, $node, $context_id ) ) ) ) {
 				throw new ContractException( 'relationship_invalid', 'Directorist context differs from the saved native parent.' );
 			}
 			foreach ( array( 'directorist', 'directorist-elementor' ) as $dependency_id ) {
 				$found = false;
-				foreach ( $source_nodes as $dependency ) {
+				foreach ( $candidate->nodes as $dependency ) {
 					if ( ElementorGraphSemanticRules::DEPENDENCY_PROVIDER === ( $dependency->provider_id ?? null ) && $dependency_id === ( $dependency->native_id ?? null ) && $this->canonical->encode( $dependency->scope ) === $this->canonical->encode( $node->scope ) && $this->has_edge( $candidate->edges, $this->derived_edge( 'dependency', $node, $dependency ) ) ) {
 						$found = true;
 						break;
@@ -183,6 +204,9 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 				if ( ! $found ) {
 					throw new ContractException( 'relationship_invalid', 'Directorist utility native dependency is absent.' );
 				}
+			}
+			if ( $new_loop ) {
+				continue;
 			}
 			$snapshot->contexts[] = (object) array(
 				'consumer_node_id'  => $node->id,
@@ -200,6 +224,52 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 		foreach ( $edges as $edge ) {
 			if ( $this->canonical->encode( $edge ) === $this->canonical->encode( $expected ) ) {
 				return true;
+			}
+		}
+		return false;
+	}
+
+	private function new_loop_parent( object $node, array $source_nodes, array $edges ): ?object {
+		$scope = $node->scope ?? null;
+		if ( ! $scope instanceof \stdClass || ! is_string( $scope->directory_id ?? null ) || ! in_array( $scope->view ?? null, array( 'grid', 'list', 'map' ), true ) || null !== ( $scope->breakpoint_id ?? null ) || 'normal' !== ( $scope->interaction ?? null ) || ! $node->attributes instanceof \stdClass || get_object_vars( $node->attributes ) ) {
+			return null;
+		}
+		foreach ( $source_nodes as $saved ) {
+			if ( 'directorist_listings_loop' === ( $saved->native_id ?? null ) || 'directorist_homepage_search_loop' === ( $saved->native_id ?? null ) ) {
+				return null;
+			}
+		}
+		foreach ( $source_nodes as $parent ) {
+			if ( 'directorist-ai' !== ( $parent->provider_id ?? null ) || 'elementor-document' !== ( $parent->native_id ?? null ) || array( 'document' ) !== ( $parent->locator->slot_path ?? null ) || $parent->scope->directory_id !== $scope->directory_id || null !== ( $parent->scope->view ?? null ) ) {
+				continue;
+			}
+			foreach ( $edges as $edge ) {
+				if ( 'contains' === ( $edge->kind ?? null ) && $parent->id === ( $edge->source ?? null ) && $node->id === ( $edge->target ?? null ) && $this->canonical->encode( $scope ) === $this->canonical->encode( $edge->scope ?? null ) ) {
+					return $parent;
+				}
+			}
+		}
+		return null;
+	}
+
+	private function new_dependency( object $loop, string $dependency_id, GraphVersion $version ): object {
+		$key = $dependency_id . '|' . $this->canonical->encode( $loop->scope );
+		$id = 'dependency-' . substr( hash( 'sha256', $key ), 0, 24 );
+		$path = array( 'dependencies', $dependency_id, substr( $id, -8 ) );
+		return (object) array( 'id' => $id, 'provider_id' => ElementorGraphSemanticRules::DEPENDENCY_PROVIDER, 'native_id' => $dependency_id, 'locator' => (object) array( 'document' => $this->request->document(), 'snapshot_hash' => hash( 'sha256', $version->source_hash() . '|' . implode( '/', $path ) . '|' . $this->canonical->encode( array( 'id' => $dependency_id ) ) ), 'slot_path' => $path, 'native_id' => $id, 'editor_epoch' => null ), 'scope' => $loop->scope, 'attributes' => new \stdClass(), 'opaque_ref' => null );
+	}
+
+	private function valid_new_dependency( object $node, GraphVersion $version, object $candidate ): bool {
+		if ( ElementorGraphSemanticRules::DEPENDENCY_PROVIDER !== ( $node->provider_id ?? null ) || ! in_array( $node->native_id ?? null, array( 'directorist', 'directorist-elementor' ), true ) ) {
+			return false;
+		}
+		foreach ( $candidate->nodes as $loop ) {
+			if ( 'directorist-elementor' === ( $loop->provider_id ?? null ) && 'directorist_listings_loop' === ( $loop->native_id ?? null ) && $this->canonical->encode( $loop->scope ?? null ) === $this->canonical->encode( $node->scope ?? null ) && $this->canonical->encode( $this->new_dependency( $loop, $node->native_id, $version ) ) === $this->canonical->encode( $node ) ) {
+				foreach ( $candidate->slot_coverage ?? array() as $coverage ) {
+					if ( 'dependencies' === ( $coverage->slot ?? null ) && $this->canonical->encode( $coverage->scope ?? null ) === $this->canonical->encode( $node->scope ) && in_array( $node->id, $coverage->node_ids ?? array(), true ) ) {
+						return true;
+					}
+				}
 			}
 		}
 		return false;

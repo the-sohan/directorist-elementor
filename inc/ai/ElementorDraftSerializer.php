@@ -37,7 +37,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	/** Describe the existing compiler limits without granting a native operation. */
 	public function authoring_contract(): object {
 		return (object) array(
-			'revision'             => 'elementor-draft-compiler-v4',
+			'revision'             => 'elementor-draft-compiler-v5',
 			'document_kinds'       => array_merge( array( 'page' ), self::TEMPLATE_KINDS ),
 			'max_changes'          => 1,
 			'operations'           => array( 'insert', 'set_control' ),
@@ -127,7 +127,10 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		$loop = $parent instanceof \stdClass && 'directorist-elementor' === ( $parent->provider_id ?? null ) && 'directorist_listings_loop' === ( $parent->native_id ?? null );
 		$search = $parent instanceof \stdClass && 'directorist-elementor' === ( $parent->provider_id ?? null ) && in_array( $parent->native_id ?? null, array( 'directorist_listings_search', 'directorist_homepage_search' ), true );
 		$card = $parent instanceof \stdClass && 'directorist-elementor' === ( $parent->provider_id ?? null ) && 'directorist_listing_card_template' === ( $parent->native_id ?? null );
-		if ( ( ! $root && ! $container && ! $loop && ! $search && ! $card ) || null !== ( $parent->opaque_ref ?? null ) || $this->canonical->encode( $parent->scope ) !== $this->canonical->encode( $change->scope ) ) {
+		$new_loop = $root && 1 === count( $change->subtree->nodes ) && 'directorist-elementor' === ( $change->subtree->nodes[0]->provider_id ?? null ) && 'directorist_listings_loop' === ( $change->subtree->nodes[0]->native_id ?? null );
+		$parent_scope_matches = $this->canonical->encode( $parent->scope ) === $this->canonical->encode( $change->scope );
+		$first_view = $new_loop && 'page' === $graph->document->native_kind && $parent->scope->directory_id === ( $change->scope->directory_id ?? null ) && null === ( $parent->scope->view ?? null ) && in_array( $change->scope->view ?? null, array( 'grid', 'list', 'map' ), true ) && null === ( $change->scope->breakpoint_id ?? null ) && 'normal' === ( $change->scope->interaction ?? null );
+		if ( ( ! $root && ! $container && ! $loop && ! $search && ! $card ) || null !== ( $parent->opaque_ref ?? null ) || ( ! $parent_scope_matches && ! $first_view ) ) {
 			throw new ContractException( 'scope_conflict', 'Elementor draft insertion must target a saved document or supported native container.' );
 		}
 		// Native elements are objects. Copy the tree before editing a nested slot,
@@ -151,6 +154,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		}
 		$used = array();
 		$this->index_ids( $original, $used, 0 );
+		$saved_id_count = count( $used );
 		$nodes = array();
 		foreach ( $change->subtree->nodes as $node ) {
 			if ( ! $node instanceof \stdClass || ! is_string( $node->node_id ?? null ) || isset( $nodes[ $node->node_id ] ) || ! is_string( $node->provider_id ?? null ) || ! is_string( $node->native_id ?? null ) || ! $node->attributes instanceof \stdClass ) {
@@ -192,11 +196,17 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		if ( $card && ( 1 !== count( $nodes ) || $query_context || 'directorist-elementor' !== $nodes[ $root_id ]->provider_id || ! in_array( $nodes[ $root_id ]->native_id, self::CARD_FIELDS, true ) ) ) {
 			throw new ContractException( 'scope_conflict', 'Card insertion needs one preset field in the exact saved active card scope.' );
 		}
-		if ( ! $loop && ! $search && ! $card && ( $query_context || array_filter( $nodes, static fn( object $node ): bool => 'directorist-elementor' === $node->provider_id ) ) ) {
+		if ( ! $loop && ! $search && ! $card && ! $first_view && ( $query_context || array_filter( $nodes, static fn( object $node ): bool => 'directorist-elementor' === $node->provider_id ) ) ) {
 			throw new ContractException( 'scope_conflict', 'Directorist widgets need a supported saved composition parent.' );
+		}
+		if ( $first_view && ( $change->subtree->edges || array_filter( $graph->nodes, static fn( object $node ): bool => 'directorist-elementor' === $node->provider_id && in_array( $node->native_id, array( 'directorist_listings_loop', 'directorist_homepage_search_loop' ), true ) ) ) ) {
+			throw new ContractException( 'scope_conflict', 'First directory view needs one new loop and no saved loop.' );
 		}
 		$visited = array();
 		$inserted = $this->element( $root_id, $nodes, $children, $used, $visited, $graph->version->source_hash, $change->scope, 0 );
+		if ( count( $used ) - $saved_id_count > self::MAX_NODES ) {
+			throw new ContractException( 'needs_expansion', 'Native loop defaults exceed the draft node bound.' );
+		}
 		if ( count( $visited ) !== count( $nodes ) ) {
 			throw new ContractException( 'incomplete_graph', 'Elementor candidate has unreachable nodes.' );
 		}
@@ -249,7 +259,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		return (object) array(
 			'content'             => $content,
 			'content_hash'        => hash( 'sha256', $content ),
-			'block_count'         => count( $visited ) + ( 'directorist_listing_card_template' === $nodes[ $root_id ]->native_id ? 2 : 0 ),
+			'block_count'         => count( $used ) - $saved_id_count,
 			'root_name'           => $nodes[ $root_id ]->native_id,
 			'dependency_revision' => $this->media_dependencies ? hash( 'sha256', $this->canonical->encode( $this->media_dependencies ) ) : null,
 		);
@@ -459,13 +469,14 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		$node = $nodes[ $id ];
 		$native = $node->native_id;
 		$card_template = 'directorist-elementor' === $node->provider_id && 'directorist_listing_card_template' === $native;
+		$loop_template = 'directorist-elementor' === $node->provider_id && 'directorist_listings_loop' === $native;
 		$utility = 'directorist-elementor' === $node->provider_id && in_array( $native, array_merge( array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination', 'directorist_search_directory_types', 'directorist_search_submit_button', 'directorist_search_more_filters_button' ), self::CARD_FIELDS ), true );
-		if ( ! $utility && ! $card_template && ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ) ) {
+		if ( ! $utility && ! $card_template && ! $loop_template && ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ) ) {
 			throw new ContractException( 'unsupported_operation', 'Elementor candidate component is outside the native core draft subset.' );
 		}
-		$this->assert_native_component( $native, $utility || $card_template );
+		$this->assert_native_component( $native, $utility || $card_template || $loop_template );
 		$attributes = get_object_vars( $node->attributes );
-		if ( $utility || $card_template || 'container' === $native ) {
+		if ( $utility || $card_template || $loop_template || 'container' === $native ) {
 			if ( $attributes ) {
 				throw new ContractException( 'unsupported_operation', 'Native Container and loop utility candidates accept no model controls yet.' );
 			}
@@ -503,7 +514,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		if ( $ordered && array_keys( $ordered ) !== range( 0, count( $ordered ) - 1 ) ) {
 			throw new ContractException( 'scope_conflict', 'Elementor child order is incomplete.' );
 		}
-		if ( 'container' !== $native && $ordered ) {
+		if ( 'container' !== $native && ! $loop_template && $ordered ) {
 			throw new ContractException( 'scope_conflict', 'Elementor widgets cannot own children.' );
 		}
 		$elements = array();
@@ -517,16 +528,23 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			$elements = $this->native_card_children( $id, $source_hash, $used );
 			$key = 'dir-' . $scope->directory_id . '-' . $scope->view;
 			$scopes = array( $key => array( 'directory_type_id' => (int) $scope->directory_id, 'view_type' => $scope->view, 'settings' => array(), 'elements' => $elements ) );
-			$settings = array( 'active_template_key' => $key, 'scoped_templates' => wp_json_encode( $scopes ) );
+			$settings = array( 'active_template_key' => $key, 'scoped_templates' => wp_json_encode( $scopes ), 'link' => array(), 'background_background' => '' );
+		}
+		if ( $loop_template ) {
+			if ( ! is_string( $scope->directory_id ?? null ) || ! preg_match( '/^[1-9][0-9]*$/D', $scope->directory_id ) || ! in_array( $scope->view ?? null, array( 'grid', 'list', 'map' ), true ) || $ordered ) {
+				throw new ContractException( 'scope_conflict', 'New Listings Loop needs one exact directory and view.' );
+			}
+			$elements = $this->native_loop_children( $id, $source_hash, $scope, $used );
+			$settings = array( 'active_directory_type_id' => $scope->directory_id, 'active_view_type' => $scope->view, 'link' => array(), 'background_background' => '' );
 		}
 		$result = array(
 			'id'       => $native_id,
-			'elType'   => $card_template ? $native : ( 'container' === $native ? 'container' : 'widget' ),
+			'elType'   => ( $card_template || $loop_template ) ? $native : ( 'container' === $native ? 'container' : 'widget' ),
 			'settings' => $settings,
 			'elements' => $elements,
-			'isInner'  => $card_template,
+			'isInner'  => $card_template || $loop_template,
 		);
-		if ( 'container' !== $native && ! $card_template ) {
+		if ( 'container' !== $native && ! $card_template && ! $loop_template ) {
 			$result['widgetType'] = $native;
 		}
 		return $result;
@@ -598,7 +616,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	/** Resolve the installed manager at execution time, after Elementor init. */
 	private function assert_native_component( string $native, bool $utility = false ): void {
 		$plugin = \Elementor\Plugin::instance();
-		$definition = in_array( $native, array( 'container', 'directorist_listing_card_template' ), true ) ? $plugin->elements_manager->get_element_types( $native ) : $plugin->widgets_manager->get_widget_types( $native );
+		$definition = in_array( $native, array( 'container', 'directorist_listing_card_template', 'directorist_listings_loop', 'directorist_listings_search' ), true ) ? $plugin->elements_manager->get_element_types( $native ) : $plugin->widgets_manager->get_widget_types( $native );
 		if ( ! is_object( $definition ) || ! method_exists( $definition, 'get_name' ) || $native !== $definition->get_name() || ! method_exists( $definition, 'get_controls' ) ) {
 			throw new ContractException( 'unsupported_dependency', 'Elementor core component is absent from its native manager.' );
 		}
@@ -634,6 +652,71 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			$children[] = array( 'id' => $id, 'elType' => 'widget', 'widgetType' => $expected, 'settings' => $child['settings'], 'elements' => array(), 'isInner' => false );
 		}
 		return $children;
+	}
+
+	/** Hydrate the installed loop skeleton with the selected directory's search fields. */
+	private function native_loop_children( string $candidate_id, string $source_hash, object $scope, array &$used ): array {
+		$plugin = \Elementor\Plugin::instance();
+		$definition = $plugin->elements_manager->get_element_types( 'directorist_listings_loop' );
+		$config = is_object( $definition ) && method_exists( $definition, 'get_config' ) ? $definition->get_config() : null;
+		$defaults = is_array( $config ) ? ( $config['default_children'] ?? null ) : null;
+		$types = array( 'directorist_search_directory_types', 'directorist_listings_search', 'directorist_listings_header', 'directorist_listing_card_template', 'directorist_listings_pagination' );
+		if ( ! is_array( $defaults ) || 5 !== count( $defaults ) ) {
+			throw new ContractException( 'unsupported_dependency', 'Installed Listings Loop defaults changed.' );
+		}
+		$directory_id = (int) $scope->directory_id;
+		$search_defaults = \DirectoristElementor\ElementorV4\Render\SearchFormRenderService::get_instance()->get_default_search_child_elements( $directory_id );
+		if ( ! is_array( $search_defaults ) || count( $search_defaults ) > 60 ) {
+			throw new ContractException( 'needs_expansion', 'Selected directory search exceeds the bounded native loop.' );
+		}
+		$children = array();
+		foreach ( $types as $index => $expected ) {
+			$child = $defaults[ $index ];
+			if ( ! is_array( $child ) || $expected !== ( ( $child['elType'] ?? null ) === 'widget' ? ( $child['widgetType'] ?? null ) : ( $child['elType'] ?? null ) ) || ! is_array( $child['settings'] ?? null ) || isset( $child['id'] ) ) {
+				throw new ContractException( 'unsupported_dependency', 'Installed Listings Loop child order changed.' );
+			}
+			$this->assert_native_component( $expected, true );
+			$id = $this->default_id( $source_hash, $candidate_id . '|loop|' . $index, $used );
+			$settings = $child['settings'];
+			if ( 'widget' !== $child['elType'] ) {
+				$settings['link'] = array();
+				$settings['background_background'] = '';
+			}
+			$elements = array();
+			if ( 'directorist_listing_card_template' === $expected ) {
+				$elements = $this->native_card_children( $candidate_id . '|loop-card', $source_hash, $used );
+				$key = 'dir-' . $scope->directory_id . '-' . $scope->view;
+				$scopes = array( $key => array( 'directory_type_id' => $directory_id, 'view_type' => $scope->view, 'settings' => array(), 'elements' => $elements ) );
+				$settings['active_template_key'] = $key;
+				$settings['scoped_templates'] = wp_json_encode( $scopes );
+			} elseif ( 'directorist_listings_search' === $expected ) {
+				$settings['directory_type_id'] = $directory_id;
+				foreach ( $search_defaults as $field_index => $field ) {
+					if ( ! is_array( $field ) || 'widget' !== ( $field['elType'] ?? null ) || ! is_string( $field['widgetType'] ?? null ) || ! is_array( $field['settings'] ?? null ) || ! empty( $field['elements'] ?? null ) || isset( $field['id'] ) ) {
+						throw new ContractException( 'unsupported_dependency', 'Selected directory search field default changed.' );
+					}
+					$this->assert_native_component( $field['widgetType'], true );
+					$elements[] = array( 'id' => $this->default_id( $source_hash, $candidate_id . '|search|' . $field_index, $used ), 'elType' => 'widget', 'widgetType' => $field['widgetType'], 'settings' => $field['settings'], 'elements' => array(), 'isInner' => false );
+				}
+			} elseif ( ! empty( $child['elements'] ?? null ) ) {
+				throw new ContractException( 'unsupported_dependency', 'Installed Listings Loop utility has unexpected children.' );
+			}
+			$native = array( 'id' => $id, 'elType' => 'widget' === $child['elType'] ? 'widget' : $expected, 'settings' => $settings, 'elements' => $elements, 'isInner' => 'directorist_listing_card_template' === $expected );
+			if ( 'widget' === $child['elType'] ) {
+				$native['widgetType'] = $expected;
+			}
+			$children[] = $native;
+		}
+		return $children;
+	}
+
+	private function default_id( string $source_hash, string $seed, array &$used ): string {
+		$id = substr( hash( 'sha256', $source_hash . '|' . $seed ), 0, 8 );
+		if ( isset( $used[ $id ] ) ) {
+			throw new ContractException( 'scope_conflict', 'Native default identity conflicts with the saved source.' );
+		}
+		$used[ $id ] = true;
+		return $id;
 	}
 
 	/** Native defaults may be added, but intended identities, controls and children must survive. */
