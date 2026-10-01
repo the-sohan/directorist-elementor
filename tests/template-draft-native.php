@@ -22,7 +22,16 @@ $assert = static function ( bool $condition, string $label ) use ( &$checks ): v
 try {
 	wp_set_current_user( 1 );
 	$assert( class_exists( '\\ElementorPro\\Modules\\ThemeBuilder\\Module' ), 'native Theme Builder is available' );
-	$single = 'single' === getenv( 'DAI_ELEMENTOR_TEMPLATE_KIND' );
+	$requested = getenv( 'DAI_ELEMENTOR_TEMPLATE_KIND' ) ?: 'taxonomy_category';
+	$types = array(
+		'taxonomy_category' => array( 'directorist-listing-category-archive', 'include/directorist_listing_category_archives' ),
+		'taxonomy_location' => array( 'directorist-listing-location-archive', 'include/directorist_listing_location_archives' ),
+		'taxonomy_tag' => array( 'directorist-listing-tag-archive', 'include/directorist_listing_tag_archives' ),
+		'author_listing' => array( 'directorist-listing-author-archive', 'include/directorist_listing_author_archive' ),
+		'home_search' => array( 'directorist-home-search-result', 'include/directorist_home_search_result' ),
+	);
+	$assert( 'single' === $requested || isset( $types[ $requested ] ), 'requested template family is allowlisted' );
+	$single = 'single' === $requested;
 	$directory_id = null;
 	if ( $single ) {
 		$term = wp_insert_term( 'Owned template directory ' . bin2hex( random_bytes( 4 ) ), ATBDP_DIRECTORY_TYPE );
@@ -31,10 +40,10 @@ try {
 		$terms[] = $directory_id;
 		\DirectoristElementor\ElementorV4\ThemeBuilder\ThemeBuilderSupport::get_instance()->refresh_directory_single_documents();
 	}
-	$kind = $single ? 'template:single_listing' : 'template:taxonomy_category';
-	$native_type = $single ? 'directorist-single-listing-directory-' . $directory_id : 'directorist-listing-category-archive';
-	$native_condition = $single ? 'include/directorist_listing/directorist_listing_directory/' . $directory_id : 'include/directorist_listing_category_archives';
-	$assert( false !== \Elementor\Plugin::instance()->documents->get_document_type( $native_type, '' ), 'registered Directorist category document exists' );
+	$kind = 'template:' . ( $single ? 'single_listing' : $requested );
+	$native_type = $single ? 'directorist-single-listing-directory-' . $directory_id : $types[ $requested ][0];
+	$native_condition = $single ? 'include/directorist_listing/directorist_listing_directory/' . $directory_id : $types[ $requested ][1];
+	$assert( false !== \Elementor\Plugin::instance()->documents->get_document_type( $native_type, '' ), 'registered Directorist template document exists' );
 	$source_id = wp_insert_post( wp_slash( array(
 		'post_type'    => 'elementor_library',
 		'post_status'  => 'draft',
@@ -103,7 +112,8 @@ try {
 	$draft_doc = \Elementor\Plugin::instance()->documents->get( $draft_id, false );
 	$assert( $draft_doc instanceof \Elementor\Core\Base\Document && true === $draft_doc->save( array( 'elements' => $tree ) ) && in_array( get_post_meta( $draft_id, '_elementor_conditions', true ), array( '', array() ), true ), 'native editor save keeps reviewed template draft unassigned' );
 	$conditions = get_post_meta( $source_id, '_elementor_conditions', true );
-	update_post_meta( $source_id, '_elementor_conditions', array( 'include/directorist_listing_location_archives' ) );
+	$changed_condition = 'include/directorist_listing_location_archives' === $native_condition ? 'include/directorist_listing_category_archives' : 'include/directorist_listing_location_archives';
+	update_post_meta( $source_id, '_elementor_conditions', array( $changed_condition ) );
 	$stale = false;
 	try {
 		$writer->stage( 'post:' . $source_id, $source, $graph, $changes, 'el-template-stale-' . bin2hex( random_bytes( 8 ) ), static function (): void {} );

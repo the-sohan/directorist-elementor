@@ -22,6 +22,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	private const MAX_DEPTH = 12;
 	private const MAX_IMAGE_BYTES = 20971520;
 	private const TEMPLATE_KINDS = array( 'template:single_listing', 'template:archive_listing', 'template:taxonomy_category', 'template:taxonomy_location', 'template:taxonomy_tag', 'template:author_listing', 'template:home_search' );
+	private const CARD_FIELDS = array( 'directorist_listing_card_title', 'directorist_listing_card_thumbnail', 'directorist_listing_card_excerpt', 'directorist_listing_card_pricing', 'directorist_listing_card_address', 'directorist_listing_card_category', 'directorist_listing_card_location' );
 	private JsonCanonicalizer $canonical;
 	private array $media_dependencies = array();
 
@@ -36,7 +37,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	/** Describe the existing compiler limits without granting a native operation. */
 	public function authoring_contract(): object {
 		return (object) array(
-			'revision'             => 'elementor-draft-compiler-v2',
+			'revision'             => 'elementor-draft-compiler-v3',
 			'document_kinds'       => array_merge( array( 'page' ), self::TEMPLATE_KINDS ),
 			'max_changes'          => 1,
 			'operations'           => array( 'insert', 'set_control' ),
@@ -60,6 +61,10 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 				(object) array(
 					'provider_id' => 'directorist-elementor',
 					'native_id'   => 'directorist_homepage_search',
+				),
+				(object) array(
+					'provider_id' => 'directorist-elementor',
+					'native_id'   => 'directorist_listing_card_template',
 				),
 			),
 			'position'             => 'within_saved_child_count',
@@ -120,17 +125,26 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		$container = $parent instanceof \stdClass && 'elementor/core' === ( $parent->provider_id ?? null ) && 'container' === ( $parent->native_id ?? null );
 		$loop = $parent instanceof \stdClass && 'directorist-elementor' === ( $parent->provider_id ?? null ) && 'directorist_listings_loop' === ( $parent->native_id ?? null );
 		$search = $parent instanceof \stdClass && 'directorist-elementor' === ( $parent->provider_id ?? null ) && in_array( $parent->native_id ?? null, array( 'directorist_listings_search', 'directorist_homepage_search' ), true );
-		if ( ( ! $root && ! $container && ! $loop && ! $search ) || null !== ( $parent->opaque_ref ?? null ) || $this->canonical->encode( $parent->scope ) !== $this->canonical->encode( $change->scope ) ) {
+		$card = $parent instanceof \stdClass && 'directorist-elementor' === ( $parent->provider_id ?? null ) && 'directorist_listing_card_template' === ( $parent->native_id ?? null );
+		if ( ( ! $root && ! $container && ! $loop && ! $search && ! $card ) || null !== ( $parent->opaque_ref ?? null ) || $this->canonical->encode( $parent->scope ) !== $this->canonical->encode( $change->scope ) ) {
 			throw new ContractException( 'scope_conflict', 'Elementor draft insertion must target a saved document or supported native container.' );
 		}
 		// Native elements are objects. Copy the tree before editing a nested slot,
 		// otherwise PHP's shallow array copy mutates the protected source objects.
 		$candidate = json_decode( json_encode( $original, JSON_THROW_ON_ERROR ), false, 48, JSON_THROW_ON_ERROR );
 		$slot =& $this->insertion_slot( $candidate, $parent );
+		$card_element = null;
+		$card_scopes = null;
+		$card_scope_key = null;
+		$card_original_raw = null;
+		if ( $card ) {
+			$card_element =& $this->card_native_element( $candidate, $parent );
+			list( $card_scopes, $card_scope_key, $card_original_raw ) = $this->card_active_scope( $card_element, $parent );
+		}
 		if ( $change->position < 0 || $change->position > count( $slot ) ) {
 			throw new ContractException( 'scope_conflict', 'Elementor insertion position is outside its saved parent.' );
 		}
-		$existing_children = array_values( array_filter( $graph->edges ?? array(), static fn( object $edge ): bool => 'contains' === $edge->kind && $edge->source === $parent->id && null === ( $edge->target_document_key ?? null ) ) );
+		$existing_children = array_values( array_filter( $graph->edges ?? array(), fn( object $edge ): bool => 'contains' === $edge->kind && $edge->source === $parent->id && null === ( $edge->target_document_key ?? null ) && ( ! $card || $this->canonical->encode( $edge->scope ) === $this->canonical->encode( $parent->scope ) ) ) );
 		if ( count( $existing_children ) !== count( $slot ) ) {
 			throw new ContractException( 'incomplete_graph', 'Elementor graph and native parent child count differ.' );
 		}
@@ -167,7 +181,10 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		if ( ( $loop || $search ) && ( 1 !== count( $nodes ) || $query_context || 'directorist-elementor' !== $nodes[ $root_id ]->provider_id || ! in_array( $nodes[ $root_id ]->native_id, $loop ? array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination' ) : array( 'directorist_search_directory_types', 'directorist_search_submit_button', 'directorist_search_more_filters_button' ), true ) ) ) {
 			throw new ContractException( 'scope_conflict', 'Directorist insertion needs one native widget whose context is derived from its saved parent.' );
 		}
-		if ( ! $loop && ! $search && ( $query_context || array_filter( $nodes, static fn( object $node ): bool => 'directorist-elementor' === $node->provider_id ) ) ) {
+		if ( $card && ( 1 !== count( $nodes ) || $query_context || 'directorist-elementor' !== $nodes[ $root_id ]->provider_id || ! in_array( $nodes[ $root_id ]->native_id, self::CARD_FIELDS, true ) ) ) {
+			throw new ContractException( 'scope_conflict', 'Card insertion needs one preset field in the exact saved active card scope.' );
+		}
+		if ( ! $loop && ! $search && ! $card && ( $query_context || array_filter( $nodes, static fn( object $node ): bool => 'directorist-elementor' === $node->provider_id ) ) ) {
 			throw new ContractException( 'scope_conflict', 'Directorist widgets need a supported saved composition parent.' );
 		}
 		$visited = array();
@@ -176,6 +193,10 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			throw new ContractException( 'incomplete_graph', 'Elementor candidate has unreachable nodes.' );
 		}
 		array_splice( $slot, $change->position, 0, array( $inserted ) );
+		if ( $card ) {
+			array_splice( $card_scopes->{$card_scope_key}->elements, $change->position, 0, array( json_decode( wp_json_encode( $inserted ), false, 48, JSON_THROW_ON_ERROR ) ) );
+			$card_element->settings->scoped_templates = is_string( $card_original_raw ) ? wp_json_encode( $card_scopes ) : $card_scopes;
+		}
 		unset( $slot );
 		$document = \Elementor\Plugin::instance()->documents->get( $bundle->post_id );
 		if ( ! $document instanceof \Elementor\Core\Base\Document || ! $document->is_editable_by_current_user() ) {
@@ -197,6 +218,20 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		$reopened_slot =& $this->insertion_slot( $reopened, $parent );
 		if ( ! isset( $reopened_slot[ $change->position ] ) || ! $this->same_inserted( $inserted, $reopened_slot[ $change->position ] ) ) {
 			throw new ContractException( 'native_invalid', 'Elementor normalization removed or changed an intended inserted component.' );
+		}
+		if ( $card ) {
+			$reopened_card =& $this->card_native_element( $reopened, $parent );
+			list( $reopened_scopes, $reopened_key ) = $this->card_active_scope( $reopened_card, $parent );
+			if ( $reopened_key !== $card_scope_key || ! isset( $reopened_scopes->{$reopened_key}->elements[ $change->position ] ) || ! $this->same_inserted( $inserted, $reopened_scopes->{$reopened_key}->elements[ $change->position ] ) ) {
+				throw new ContractException( 'native_invalid', 'Elementor changed the active card scope copy.' );
+			}
+			array_splice( $reopened_scopes->{$reopened_key}->elements, $change->position, 1 );
+			$source_card =& $this->card_native_element( $original, $parent );
+			list( $source_scopes ) = $this->card_active_scope( $source_card, $parent );
+			if ( $this->canonical->encode( $source_scopes ) !== $this->canonical->encode( $reopened_scopes ) ) {
+				throw new ContractException( 'native_invalid', 'Elementor changed a protected card scope.' );
+			}
+			$reopened_card->settings->scoped_templates = $card_original_raw;
 		}
 		array_splice( $reopened_slot, $change->position, 1 );
 		unset( $reopened_slot );
@@ -332,7 +367,50 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		throw new ContractException( 'scope_conflict', 'Elementor text path is incomplete.' );
 	}
 
-	/** Resolve only a persisted core Container path; scoped/opaque card paths stay unavailable. */
+	/** Resolve an ordinary saved card; its active scoped copy is checked separately. */
+	private function &card_native_element( array &$tree, object $selected_parent ): object {
+		$path = $selected_parent->locator->slot_path ?? null;
+		if ( ! is_array( $path ) || count( $path ) < 2 || count( $path ) > 25 || 'document' !== $path[0] || 0 !== count( $path ) % 2 ) {
+			throw new ContractException( 'scope_conflict', 'Card locator is outside the ordinary saved tree.' );
+		}
+		$slot =& $tree;
+		for ( $offset = 1; $offset < count( $path ); $offset += 2 ) {
+			if ( ! preg_match( '/^i(0|[1-9][0-9]*)$/D', (string) $path[ $offset ] ) || ( $offset > 1 && 'elements' !== $path[ $offset - 1 ] ) ) {
+				throw new ContractException( 'scope_conflict', 'Card locator is not an ordinary element path.' );
+			}
+			$index = (int) substr( $path[ $offset ], 1 );
+			if ( ! isset( $slot[ $index ] ) || ! $slot[ $index ] instanceof \stdClass || ! is_array( $slot[ $index ]->elements ?? null ) ) {
+				throw new ContractException( 'stale_version', 'Saved card path no longer exists.' );
+			}
+			$element =& $slot[ $index ];
+			if ( count( $path ) - 1 === $offset ) {
+				if ( 'directorist_listing_card_template' !== ( $element->elType ?? null ) || ( $element->id ?? null ) !== ( $selected_parent->locator->native_id ?? null ) ) {
+					throw new ContractException( 'scope_conflict', 'Saved card identity differs from the graph locator.' );
+				}
+				return $element;
+			}
+			$slot =& $element->elements;
+		}
+		throw new ContractException( 'scope_conflict', 'Saved card path is incomplete.' );
+	}
+
+	/** Decode the active card copy while preserving the raw representation. */
+	private function card_active_scope( object $card, object $parent ): array {
+		$settings = $card->settings ?? null;
+		$scope = $parent->scope ?? null;
+		$key = $settings instanceof \stdClass ? ( $settings->active_template_key ?? null ) : null;
+		if ( ! $scope instanceof \stdClass || ! is_string( $scope->directory_id ?? null ) || ! in_array( $scope->view ?? null, array( 'grid', 'list', 'map' ), true ) || ! is_string( $key ) || $key !== 'dir-' . $scope->directory_id . '-' . $scope->view ) {
+			throw new ContractException( 'scope_conflict', 'Card active key differs from the selected directory and view.' );
+		}
+		$raw = $settings->scoped_templates ?? null;
+		$scopes = is_string( $raw ) ? ( new JsonDecoder( self::MAX_SOURCE_BYTES, 48 ) )->decode( html_entity_decode( $raw, ENT_QUOTES, 'UTF-8' ) ) : $raw;
+		if ( ! $scopes instanceof \stdClass || ! isset( $scopes->{$key} ) || ! $scopes->{$key} instanceof \stdClass || ! is_array( $scopes->{$key}->elements ?? null ) || ( isset( $scopes->{$key}->directory_type_id ) && (string) $scopes->{$key}->directory_type_id !== $scope->directory_id ) || ( isset( $scopes->{$key}->view_type ) && $scopes->{$key}->view_type !== $scope->view ) || ! ( new NativeElementorActiveScopeComparator() )->equivalent( $card->elements, $scopes->{$key}->elements ) ) {
+			throw new ContractException( 'scope_conflict', 'Card visible children and active scope copy differ.' );
+		}
+		return array( $scopes, $key, $raw );
+	}
+
+	/** Resolve only an ordinary saved container path; hidden scopes stay unavailable. */
 	private function &insertion_slot( array &$tree, object $selected_parent ): array {
 		$path = $selected_parent->locator->slot_path ?? null;
 		if ( array( 'document' ) === $path && 'directorist-ai' === ( $selected_parent->provider_id ?? null ) && 'elementor-document' === ( $selected_parent->native_id ?? null ) ) {
@@ -354,7 +432,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			}
 			$element =& $slot[ $index ];
 			if ( count( $path ) - 1 === $offset ) {
-				if ( ! in_array( $element->elType ?? null, array( 'container', 'directorist_listings_loop', 'directorist_listings_search', 'directorist_homepage_search' ), true ) || ( $element->elType ?? null ) !== $selected_parent->native_id || ( $element->id ?? null ) !== $selected_parent->locator->native_id ) {
+				if ( ! in_array( $element->elType ?? null, array( 'container', 'directorist_listings_loop', 'directorist_listings_search', 'directorist_homepage_search', 'directorist_listing_card_template' ), true ) || ( $element->elType ?? null ) !== $selected_parent->native_id || ( $element->id ?? null ) !== $selected_parent->locator->native_id ) {
 					throw new ContractException( 'scope_conflict', 'Elementor insertion parent differs from the selected native container.' );
 				}
 				$children =& $element->elements;
@@ -372,7 +450,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		$visited[ $id ] = true;
 		$node = $nodes[ $id ];
 		$native = $node->native_id;
-		$utility = 'directorist-elementor' === $node->provider_id && in_array( $native, array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination', 'directorist_search_directory_types', 'directorist_search_submit_button', 'directorist_search_more_filters_button' ), true );
+		$utility = 'directorist-elementor' === $node->provider_id && in_array( $native, array_merge( array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination', 'directorist_search_directory_types', 'directorist_search_submit_button', 'directorist_search_more_filters_button' ), self::CARD_FIELDS ), true );
 		if ( ! $utility && ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ) ) {
 			throw new ContractException( 'unsupported_operation', 'Elementor candidate component is outside the native core draft subset.' );
 		}

@@ -26,6 +26,7 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 	private const CORE = array( 'container', 'heading', 'text-editor', 'image' );
 	private const LOOP_UTILITIES = array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination' );
 	private const SEARCH_UTILITIES = array( 'directorist_search_directory_types', 'directorist_search_submit_button', 'directorist_search_more_filters_button' );
+	private const CARD_FIELDS = array( 'directorist_listing_card_title', 'directorist_listing_card_thumbnail', 'directorist_listing_card_excerpt', 'directorist_listing_card_pricing', 'directorist_listing_card_address', 'directorist_listing_card_category', 'directorist_listing_card_location' );
 	private BuilderGraphInspectionRequest $request;
 	private JsonCanonicalizer $canonical;
 
@@ -51,14 +52,15 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 		$inserted = array_fill_keys( $inserted_node_ids, true );
 		$result = json_decode( $this->canonical->encode( $candidate ), false, 64, JSON_THROW_ON_ERROR );
 		foreach ( $candidate->nodes as $node ) {
-			if ( ! isset( $inserted[ $node->id ] ) || 'directorist-elementor' !== ( $node->provider_id ?? null ) || ! in_array( $node->native_id ?? null, array_merge( self::LOOP_UTILITIES, self::SEARCH_UTILITIES ), true ) ) {
+			if ( ! isset( $inserted[ $node->id ] ) || 'directorist-elementor' !== ( $node->provider_id ?? null ) || ! in_array( $node->native_id ?? null, array_merge( self::LOOP_UTILITIES, self::SEARCH_UTILITIES, self::CARD_FIELDS ), true ) ) {
 				continue;
 			}
 			$parent = $this->utility_parent( $node, $source_nodes, $candidate->edges );
 			if ( null === $parent || get_object_vars( $node->attributes ) ) {
 				throw new ContractException( 'scope_conflict', 'Directorist utility needs an exact saved native composition parent.' );
 			}
-			$result->edges[] = $this->derived_edge( 'context', $parent, $node, 'directorist.query' );
+			$context_id = in_array( $node->native_id, self::CARD_FIELDS, true ) ? 'directorist.listing' : 'directorist.query';
+			$result->edges[] = $this->derived_edge( 'context', $parent, $node, $context_id );
 			foreach ( array( 'directorist', 'directorist-elementor' ) as $dependency_id ) {
 				$dependency = null;
 				foreach ( $source_nodes as $source_node ) {
@@ -130,7 +132,7 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 				continue;
 			}
 			$core = 'elementor/core' === ( $node->provider_id ?? null ) && in_array( $node->native_id ?? null, self::CORE, true );
-			$utility = 'directorist-elementor' === ( $node->provider_id ?? null ) && in_array( $node->native_id ?? null, array_merge( self::LOOP_UTILITIES, self::SEARCH_UTILITIES ), true );
+			$utility = 'directorist-elementor' === ( $node->provider_id ?? null ) && in_array( $node->native_id ?? null, array_merge( self::LOOP_UTILITIES, self::SEARCH_UTILITIES, self::CARD_FIELDS ), true );
 			$scope_safe = $core ? $root_scope === $this->canonical->encode( $node->scope ?? null ) : $this->utility_context( $node, $source_nodes, $candidate->edges );
 			if ( 80 <= count( $new ) || ( ! $core && ! $utility ) || null !== ( $node->opaque_ref ?? null ) || ! $node->attributes instanceof \stdClass || ! $scope_safe ) {
 				throw new ContractException( 'needs_expansion', 'Elementor candidate adds an unsupported native node.' );
@@ -165,8 +167,9 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 				continue;
 			}
 			$parent = $this->utility_parent( $node, $source_nodes, $candidate->edges );
-			if ( null === $parent || ! $this->has_edge( $candidate->edges, $this->derived_edge( 'context', $parent, $node, 'directorist.query' ) ) ) {
-				throw new ContractException( 'relationship_invalid', 'Directorist utility query context differs from the saved loop.' );
+			$context_id = in_array( $node->native_id, self::CARD_FIELDS, true ) ? 'directorist.listing' : 'directorist.query';
+			if ( null === $parent || ! $this->has_edge( $candidate->edges, $this->derived_edge( 'context', $parent, $node, $context_id ) ) ) {
+				throw new ContractException( 'relationship_invalid', 'Directorist context differs from the saved native parent.' );
 			}
 			foreach ( array( 'directorist', 'directorist-elementor' ) as $dependency_id ) {
 				$found = false;
@@ -182,7 +185,7 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 			}
 			$snapshot->contexts[] = (object) array(
 				'consumer_node_id'  => $node->id,
-				'context_id'        => 'directorist.query',
+				'context_id'        => $context_id,
 				'status'            => 'resolved',
 				'provider_node_id'  => $parent->id,
 				'resolver_id'       => 'elementor-render-context',
@@ -207,7 +210,7 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 	}
 
 	private function utility_parent( object $node, array $source_nodes, array $edges ): ?object {
-		$parents = in_array( $node->native_id ?? null, self::SEARCH_UTILITIES, true ) ? array( 'directorist_listings_search', 'directorist_homepage_search' ) : array( 'directorist_listings_loop' );
+		$parents = in_array( $node->native_id ?? null, self::CARD_FIELDS, true ) ? array( 'directorist_listing_card_template' ) : ( in_array( $node->native_id ?? null, self::SEARCH_UTILITIES, true ) ? array( 'directorist_listings_search', 'directorist_homepage_search' ) : array( 'directorist_listings_loop' ) );
 		foreach ( $source_nodes as $parent ) {
 			if ( 'directorist-elementor' !== ( $parent->provider_id ?? null ) || ! in_array( $parent->native_id ?? null, $parents, true ) || $this->canonical->encode( $parent->scope ?? null ) !== $this->canonical->encode( $node->scope ?? null ) ) {
 				continue;
