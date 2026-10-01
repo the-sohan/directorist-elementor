@@ -29,8 +29,8 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 	private JsonCanonicalizer $canonical;
 
 	public function __construct( BuilderGraphInspectionRequest $request ) {
-		if ( 'elementor' !== $request->document()->builder || 'page' !== $request->document()->native_kind || null !== $request->editor() ) {
-			throw new ContractException( 'unsupported_operation', 'Elementor candidate facts require one saved page.' );
+		if ( 'elementor' !== $request->document()->builder || ! in_array( $request->document()->native_kind, ElementorSemanticManifest::document_kinds(), true ) || null !== $request->editor() ) {
+			throw new ContractException( 'unsupported_operation', 'Elementor candidate facts require one saved native document.' );
 		}
 		$this->request = $request;
 		$this->canonical = new JsonCanonicalizer();
@@ -99,7 +99,7 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 		$current = $this->current( $owner, $document_key, $version );
 		$native = $current->graph();
 		if ( 'complete' !== ( $candidate->completeness ?? null ) || 'complete' !== ( $candidate->consumer_coverage ?? null ) || ! is_array( $candidate->nodes ?? null ) || ! is_array( $candidate->edges ?? null ) || 2000 < count( $candidate->nodes ) || 5000 < count( $candidate->edges ) || $this->canonical->encode( $candidate->document ?? null ) !== $this->canonical->encode( $native->document ) || $this->canonical->encode( $candidate->version ?? null ) !== $this->canonical->encode( $native->version ) ) {
-			throw new ContractException( 'incomplete_graph', 'Elementor candidate differs from the complete saved page.' );
+			throw new ContractException( 'incomplete_graph', 'Elementor candidate differs from the complete saved document.' );
 		}
 		$source_nodes = array();
 		foreach ( $native->nodes as $node ) {

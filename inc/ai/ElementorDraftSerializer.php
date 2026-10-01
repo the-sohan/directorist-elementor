@@ -21,6 +21,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	private const MAX_NODES = 80;
 	private const MAX_DEPTH = 12;
 	private const MAX_IMAGE_BYTES = 20971520;
+	private const TEMPLATE_KINDS = array( 'template:single_listing', 'template:archive_listing', 'template:taxonomy_category', 'template:taxonomy_location', 'template:taxonomy_tag', 'template:author_listing', 'template:home_search' );
 	private JsonCanonicalizer $canonical;
 	private array $media_dependencies = array();
 
@@ -36,7 +37,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	public function authoring_contract(): object {
 		return (object) array(
 			'revision'             => 'elementor-draft-compiler-v1',
-			'document_kinds'       => array( 'page' ),
+			'document_kinds'       => array_merge( array( 'page' ), self::TEMPLATE_KINDS ),
 			'max_changes'          => 1,
 			'operations'           => array( 'insert', 'set_control' ),
 			'insert_parents'       => array(
@@ -79,14 +80,15 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	/** Compile one bounded insertion or text refinement against an exact saved page bundle. */
 	public function serialize( string $source_content, object $graph, array $changes ): object {
 		$this->media_dependencies = array();
-		if ( strlen( $source_content ) > self::MAX_SOURCE_BYTES || ! isset( $graph->version->source_hash ) || ! is_string( $graph->version->source_hash ) || ! hash_equals( $graph->version->source_hash, hash( 'sha256', $source_content ) ) || null !== ( $graph->version->editor_epoch ?? null ) || 'elementor' !== ( $graph->document->builder ?? null ) || 'page' !== ( $graph->document->native_kind ?? null ) || 'complete' !== ( $graph->completeness ?? null ) || 'complete' !== ( $graph->consumer_coverage ?? null ) ) {
-			throw new ContractException( 'incomplete_graph', 'Elementor draft needs one complete saved page source.' );
+		if ( strlen( $source_content ) > self::MAX_SOURCE_BYTES || ! isset( $graph->version->source_hash ) || ! is_string( $graph->version->source_hash ) || ! hash_equals( $graph->version->source_hash, hash( 'sha256', $source_content ) ) || null !== ( $graph->version->editor_epoch ?? null ) || 'elementor' !== ( $graph->document->builder ?? null ) || ! in_array( $graph->document->native_kind ?? null, array_merge( array( 'page' ), self::TEMPLATE_KINDS ), true ) || 'complete' !== ( $graph->completeness ?? null ) || 'complete' !== ( $graph->consumer_coverage ?? null ) ) {
+			throw new ContractException( 'incomplete_graph', 'Elementor draft needs one complete saved native source.' );
 		}
 		( new JsonDecoder( 2097152, 40 ) )->check( $graph );
 		( new JsonDecoder( 2097152, 40 ) )->check( $changes );
 		$bundle = ( new JsonDecoder( self::MAX_SOURCE_BYTES, 40 ) )->decode( $source_content );
-		if ( ! $bundle instanceof \stdClass || ! is_int( $bundle->post_id ?? null ) || 1 > $bundle->post_id || ( $graph->document->native_id ?? null ) !== 'post:' . $bundle->post_id || 'page' !== ( $bundle->post_type ?? null ) || ! is_string( $bundle->elementor_data ?? null ) ) {
-			throw new ContractException( 'stale_version', 'Elementor saved source bundle differs from the page graph.' );
+		$source_type = 'template:archive_listing' === $graph->document->native_kind || 'page' === $graph->document->native_kind ? 'page' : 'elementor_library';
+		if ( ! $bundle instanceof \stdClass || ! is_int( $bundle->post_id ?? null ) || 1 > $bundle->post_id || ( $graph->document->native_id ?? null ) !== 'post:' . $bundle->post_id || $source_type !== ( $bundle->post_type ?? null ) || ( 'elementor_library' === $source_type && ! is_string( $bundle->template_type ?? null ) ) || ! is_string( $bundle->elementor_data ?? null ) ) {
+			throw new ContractException( 'stale_version', 'Elementor saved source bundle differs from the selected graph.' );
 		}
 		$original = '' === $bundle->elementor_data ? array() : ( new JsonDecoder( self::MAX_SOURCE_BYTES, 48 ) )->decode( $bundle->elementor_data );
 		if ( ! is_array( $original ) || ! $this->is_list( $original ) ) {

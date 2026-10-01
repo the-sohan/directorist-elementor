@@ -12,6 +12,7 @@ namespace DirectoristElementor\AI;
 /** Native services are registered only when the companion graph contracts exist. */
 final class ElementorGraphRegistrar {
 	public function hooks(): void {
+		( new ElementorDraftConditionGuard() )->hooks();
 		add_action( 'directorist_ai_pro_register_builder_graph_providers', array( $this, 'register_provider' ) );
 		add_action( 'directorist_ai_pro_register_builder_semantic_rules', array( $this, 'register_rules' ) );
 		add_action( 'directorist_ai_pro_register_builder_planning_policies', array( $this, 'register_policies' ) );
