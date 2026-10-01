@@ -10,6 +10,13 @@ namespace DirectoristElementor\AI;
 /** Native document types may add their default condition during every save. */
 final class ElementorDraftConditionGuard {
 	private const TYPES = array( 'template:single_listing', 'template:taxonomy_category', 'template:taxonomy_location', 'template:taxonomy_tag', 'template:author_listing', 'template:home_search' );
+	private const GLOBAL_CONDITIONS = array(
+		'template:taxonomy_category' => 'include/directorist_listing_category_archives',
+		'template:taxonomy_location' => 'include/directorist_listing_location_archives',
+		'template:taxonomy_tag'      => 'include/directorist_listing_tag_archives',
+		'template:author_listing'    => 'include/directorist_listing_author_archive',
+		'template:home_search'       => 'include/directorist_home_search_result',
+	);
 
 	/** Register the late native save boundary for owned template drafts. */
 	public function hooks(): void {
@@ -43,7 +50,12 @@ final class ElementorDraftConditionGuard {
 		}
 		$marker = get_post_meta( $post->ID, ElementorTemplateAssignmentAdapter::MARKER, true );
 		$conditions = get_post_meta( $post->ID, '_elementor_conditions', true );
-		if ( 'template:single_listing' === get_post_meta( $post->ID, '_directorist_ai_elementor_draft_kind', true ) && is_array( $marker ) && 'assigned' === ( $marker['state'] ?? null ) && 'publish' === $post->post_status && is_string( $marker['operation_id'] ?? null ) && is_int( $marker['directory_id'] ?? null ) && is_int( $marker['source_id'] ?? null ) && $marker['source_id'] === (int) $source_id && $operation === ( $marker['draft_operation_id'] ?? null ) && array( 'include/directorist_listing/directorist_listing_directory/' . $marker['directory_id'] ) === $conditions && $conditions[0] === ( $marker['condition'] ?? null ) && true === apply_filters( 'directorist_ai_elementor_assignment_receipt_valid', false, $post->ID, $marker['operation_id'], $marker ) ) {
+		$kind = get_post_meta( $post->ID, '_directorist_ai_elementor_draft_kind', true );
+		$directory = is_array( $marker ) ? ( $marker['directory_id'] ?? null ) : null;
+		$expected = 'template:single_listing' === $kind && is_int( $directory ) && 0 < $directory
+			? 'include/directorist_listing/directorist_listing_directory/' . $directory
+			: ( 0 === $directory ? ( self::GLOBAL_CONDITIONS[ $kind ] ?? null ) : null );
+		if ( is_string( $expected ) && is_array( $marker ) && 'assigned' === ( $marker['state'] ?? null ) && 'publish' === $post->post_status && is_string( $marker['operation_id'] ?? null ) && is_int( $marker['source_id'] ?? null ) && $marker['source_id'] === (int) $source_id && $operation === ( $marker['draft_operation_id'] ?? null ) && array( $expected ) === $conditions && $expected === ( $marker['condition'] ?? null ) && true === apply_filters( 'directorist_ai_elementor_assignment_receipt_valid', false, $post->ID, $marker['operation_id'], $marker ) ) {
 			return;
 		}
 		if ( ! class_exists( '\\ElementorPro\\Modules\\ThemeBuilder\\Module' ) ) {

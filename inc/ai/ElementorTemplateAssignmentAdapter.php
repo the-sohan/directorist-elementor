@@ -20,6 +20,13 @@ use DirectoristElementor\ElementorV4\Bridge\DirectoristBridge;
 final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignmentAdapter {
 	public const MARKER     = '_directorist_ai_elementor_assignment_state';
 	private const CONDITION = 'include/directorist_listing/directorist_listing_directory/';
+	private const GLOBAL = array(
+		'template:taxonomy_category' => array( 'directorist-listing-category-archive', 'directorist_listing_category_archives', 'category' ),
+		'template:taxonomy_location' => array( 'directorist-listing-location-archive', 'directorist_listing_location_archives', 'location' ),
+		'template:taxonomy_tag'      => array( 'directorist-listing-tag-archive', 'directorist_listing_tag_archives', 'tag' ),
+		'template:author_listing'    => array( 'directorist-listing-author-archive', 'directorist_listing_author_archive', 'author' ),
+		'template:home_search'       => array( 'directorist-home-search-result', 'directorist_home_search_result', 'home' ),
+	);
 	private const LIMIT     = 500;
 	private const SAVEPOINT = 'dai_elementor_assignment';
 	private NativeElementorGraphProvider $reader;
@@ -34,6 +41,7 @@ final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignm
 
 	public function inspect( int $draft_id, string $draft_operation_id, int $directory_id ): object {
 		$this->validate_identity( $draft_id, $draft_operation_id, $directory_id, false );
+		$family = $this->family( $draft_id, $directory_id );
 		$before = $this->snapshot( $draft_id );
 		if ( 'draft' !== $before->post_status || array() !== $before->conditions || metadata_exists( 'post', $draft_id, self::MARKER ) ) {
 			throw new ContractException( 'evidence_stale', 'Owned Elementor template is no longer an unassigned draft.' );
@@ -41,8 +49,8 @@ final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignm
 		$inventory = $this->inventory( $draft_id, $directory_id );
 		$source_id = (int) $before->post_parent;
 		$source    = get_post( $source_id );
-		if ( ! $source instanceof \WP_Post || 'draft' !== $source->post_status || ! ElementorEditorSnapshotBinding::matches_saved_document( $source_id, 'template:single_listing', $directory_id ) ) {
-			throw new ContractException( 'scope_conflict', 'Single-listing source must be an inactive, certified native template.' );
+		if ( ! $source instanceof \WP_Post || 'draft' !== $source->post_status || ! ElementorEditorSnapshotBinding::matches_saved_document( $source_id, $family->kind, $family->directory ) ) {
+			throw new ContractException( 'scope_conflict', 'Source must be an inactive, certified native Elementor template.' );
 		}
 		$dependency  = $this->hash(
 			(object) array(
@@ -50,7 +58,7 @@ final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignm
 				'directory'         => $inventory->directory,
 				'elementor_version' => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : '',
 				'pro_version'       => defined( 'ELEMENTOR_PRO_VERSION' ) ? ELEMENTOR_PRO_VERSION : '',
-				'condition'         => self::CONDITION . $directory_id,
+				'condition'         => $family->condition,
 			)
 		);
 		$before_hash = $this->hash( $before );
@@ -66,12 +74,12 @@ final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignm
 			'draft_id'        => $draft_id,
 			'source_id'       => $source_id,
 			'directory_id'    => $directory_id,
-			'native_kind'     => 'template:single_listing',
+			'native_kind'     => $family->kind,
 			'before_hash'     => $before_hash,
 			'impact_hash'     => $impact_hash,
 			'dependency_hash' => $dependency,
 			'inventory_hash'  => $this->hash( $inventory->templates ),
-			'consumer_ids'    => array_map( static fn( object $consumer ): string => 'post:' . $consumer->id, $inventory->consumers ),
+			'consumer_ids'    => array_map( static fn( object $consumer ): string => isset( $consumer->ref ) ? $consumer->ref : 'post:' . $consumer->id, $inventory->consumers ),
 			'consumer_count'  => count( $inventory->consumers ),
 			'before_native'   => (object) array(
 				'post_status'   => 'draft',
@@ -95,9 +103,10 @@ final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignm
 					$inspection = $this->inspect( $draft_id, $draft_operation_id, $directory_id );
 					$this->assert_hashes( $inspection, $before_hash, $impact_hash );
 					$pre_commit();
-					$condition = self::CONDITION . $directory_id;
+					$family    = $this->family( $draft_id, $directory_id );
+					$condition = $family->condition;
 					$manager   = $this->conditions_manager();
-					if ( ! $manager->save_conditions( $draft_id, array( array( 'include', 'directorist_listing', 'directorist_listing_directory', (string) $directory_id ) ) ) ) {
+					if ( ! $manager->save_conditions( $draft_id, array( $family->path ) ) ) {
 						throw new ContractException( 'native_write_failed', 'Elementor rejected the reviewed template condition.' );
 					}
 					$result = BuilderTemplateDraftSaveGuard::publish_reviewed(
@@ -159,7 +168,7 @@ final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignm
 			return $this->receipt( 'unknown', $draft_id, $source_id, $operation_id, $before_hash, '', $impact_hash, 'native_marker_absent' );
 		}
 		$after = $this->snapshot( $draft_id );
-		if ( 'publish' !== $after->post_status || array( self::CONDITION . $directory_id ) !== $after->conditions || ! hash_equals( (string) $marker['after_hash'], $this->hash( $after ) ) || ! hash_equals( $impact_hash, $this->current_impact( $draft_id, $directory_id ) ) ) {
+		if ( 'publish' !== $after->post_status || array( $this->family( $draft_id, $directory_id )->condition ) !== $after->conditions || ! hash_equals( (string) $marker['after_hash'], $this->hash( $after ) ) || ! hash_equals( $impact_hash, $this->current_impact( $draft_id, $directory_id ) ) ) {
 			return $this->receipt( 'unknown', $draft_id, $source_id, $operation_id, $before_hash, '', $impact_hash, 'native_state_changed' );
 		}
 		return $this->receipt( 'succeeded', $draft_id, $source_id, $operation_id, $before_hash, $marker['after_hash'], $impact_hash, null );
@@ -240,10 +249,11 @@ final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignm
 		GraphVersion::identifier( $operation );
 		$post      = get_post( $draft_id );
 		$source    = $post instanceof \WP_Post ? get_post( (int) $post->post_parent ) : null;
-		$type      = 'directorist-single-listing-directory-' . $directory_id;
+		$family    = $this->family( $draft_id, $directory_id );
+		$type      = $family->type;
 		$post_type = get_post_type_object( 'elementor_library' );
-		if ( 0 >= $directory_id || ! $post instanceof \WP_Post || ! $source instanceof \WP_Post || ! $post_type instanceof \WP_Post_Type || 'elementor_library' !== $post->post_type || 'elementor_library' !== $source->post_type || ! in_array( $post->post_status, $assigned ? array( 'draft', 'publish' ) : array( 'draft' ), true ) || get_current_user_id() !== (int) $post->post_author || ! current_user_can( 'edit_post', $draft_id ) || ! current_user_can( 'edit_post', $source->ID ) || ! current_user_can( $post_type->cap->publish_posts ) || ! current_user_can( 'edit_theme_options' ) || $operation !== get_post_meta( $draft_id, '_directorist_ai_elementor_draft_operation', true ) || 'template:single_listing' !== get_post_meta( $draft_id, '_directorist_ai_elementor_draft_kind', true ) || (string) $source->ID !== (string) get_post_meta( $draft_id, '_directorist_ai_elementor_draft_source_page', true ) || $type !== get_post_meta( $draft_id, '_elementor_template_type', true ) || $type !== get_post_meta( $source->ID, '_elementor_template_type', true ) || 'builder' !== get_post_meta( $draft_id, '_elementor_edit_mode', true ) || 'on' === get_post_meta( $draft_id, '_et_pb_use_builder', true ) || ( ! $assigned && ! hash_equals( (string) get_post_meta( $draft_id, '_directorist_ai_elementor_draft_content_hash', true ), hash( 'sha256', (string) get_post_meta( $draft_id, '_elementor_data', true ) ) ) ) ) {
-			throw new ContractException( 'evidence_stale', 'Owned Elementor single-listing stage or author authority changed.' );
+		if ( ! $post instanceof \WP_Post || ! $source instanceof \WP_Post || ! $post_type instanceof \WP_Post_Type || 'elementor_library' !== $post->post_type || 'elementor_library' !== $source->post_type || ! in_array( $post->post_status, $assigned ? array( 'draft', 'publish' ) : array( 'draft' ), true ) || get_current_user_id() !== (int) $post->post_author || ! current_user_can( 'edit_post', $draft_id ) || ! current_user_can( 'edit_post', $source->ID ) || ! current_user_can( $post_type->cap->publish_posts ) || ! current_user_can( 'edit_theme_options' ) || $operation !== get_post_meta( $draft_id, '_directorist_ai_elementor_draft_operation', true ) || $family->kind !== get_post_meta( $draft_id, '_directorist_ai_elementor_draft_kind', true ) || (string) $source->ID !== (string) get_post_meta( $draft_id, '_directorist_ai_elementor_draft_source_page', true ) || $type !== get_post_meta( $draft_id, '_elementor_template_type', true ) || $type !== get_post_meta( $source->ID, '_elementor_template_type', true ) || 'builder' !== get_post_meta( $draft_id, '_elementor_edit_mode', true ) || 'on' === get_post_meta( $draft_id, '_et_pb_use_builder', true ) || ( ! $assigned && ! hash_equals( (string) get_post_meta( $draft_id, '_directorist_ai_elementor_draft_content_hash', true ), hash( 'sha256', (string) get_post_meta( $draft_id, '_elementor_data', true ) ) ) ) ) {
+			throw new ContractException( 'evidence_stale', 'Owned Elementor template stage or author authority changed.' );
 		}
 		if ( ! hash_equals( (string) get_post_meta( $draft_id, '_directorist_ai_elementor_draft_source_hash', true ), hash( 'sha256', $this->reader->read_saved_bundle_for_post( $source->ID ) ) ) ) {
 			throw new ContractException( 'stale_version', 'Original Elementor template changed after the private draft was created.' );
@@ -252,9 +262,24 @@ final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignm
 			throw new ContractException( 'unsupported_dependency', 'Elementor Theme Builder is unavailable.' );
 		}
 		$document = \Elementor\Plugin::instance()->documents->get( $draft_id );
-		if ( ! $document instanceof \Elementor\Core\Base\Document || ! $document->is_editable_by_current_user() || $type !== $document->get_name() || 'single' !== $document->get_location() ) {
-			throw new ContractException( 'unsupported_dependency', 'Owned Elementor single document is unavailable.' );
+		if ( ! $document instanceof \Elementor\Core\Base\Document || ! $document->is_editable_by_current_user() || $type !== $document->get_name() || $family->location !== $document->get_location() ) {
+			throw new ContractException( 'unsupported_dependency', 'Owned Elementor template document is unavailable.' );
 		}
+	}
+
+	/** Resolve only the staged native kind and its fixed Theme Builder condition. */
+	private function family( int $draft_id, int $directory_id ): object {
+		$kind = get_post_meta( $draft_id, '_directorist_ai_elementor_draft_kind', true );
+		if ( 'template:single_listing' === $kind && 0 < $directory_id ) {
+			$path = array( 'include', 'directorist_listing', 'directorist_listing_directory', (string) $directory_id );
+			return (object) array( 'kind' => $kind, 'type' => 'directorist-single-listing-directory-' . $directory_id, 'condition' => implode( '/', $path ), 'path' => $path, 'directory' => $directory_id, 'location' => 'single', 'consumer' => 'post' );
+		}
+		if ( 0 === $directory_id && is_string( $kind ) && isset( self::GLOBAL[ $kind ] ) ) {
+			list( $type, $root, $consumer ) = self::GLOBAL[ $kind ];
+			$path = array( 'include', $root );
+			return (object) array( 'kind' => $kind, 'type' => $type, 'condition' => implode( '/', $path ), 'path' => $path, 'directory' => null, 'location' => 'archive', 'consumer' => $consumer );
+		}
+		throw new ContractException( 'scope_conflict', 'Only exact native Elementor single or global route templates can be assigned.' );
 	}
 
 	private function assert_restore_ready( int $draft_id, string $draft_operation_id, int $directory_id, string $assignment_operation_id, string $expected_after_hash, string $impact_hash, object $before_native ): array {
@@ -287,6 +312,10 @@ final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignm
 	}
 
 	private function inventory( int $draft_id, int $directory_id ): object {
+		$family = $this->family( $draft_id, $directory_id );
+		if ( 'template:single_listing' !== $family->kind ) {
+			return $this->global_inventory( $draft_id, $family );
+		}
 		global $wpdb;
 		$bridge   = DirectoristBridge::get_instance();
 		$taxonomy = $bridge->get_directory_taxonomy();
@@ -360,6 +389,63 @@ final class ElementorTemplateAssignmentAdapter implements BuilderTemplateAssignm
 			'consumers' => $consumers,
 			'templates' => $templates,
 		);
+	}
+
+	/** Bound the actual global routes and the active native archive precedence graph. */
+	private function global_inventory( int $draft_id, object $family ): object {
+		global $wpdb;
+		$bridge = DirectoristBridge::get_instance();
+		$consumers = array();
+		if ( in_array( $family->consumer, array( 'category', 'location', 'tag' ), true ) ) {
+			$taxonomy = array( 'category' => $bridge->get_category_taxonomy(), 'location' => $bridge->get_location_taxonomy(), 'tag' => $bridge->get_tag_taxonomy() )[ $family->consumer ];
+			if ( ! taxonomy_exists( $taxonomy ) ) {
+				throw new ContractException( 'unsupported_dependency', 'Directorist archive taxonomy is unavailable.' );
+			}
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT t.term_id,t.slug,t.name,tt.term_taxonomy_id,tt.parent,tt.count FROM {$wpdb->terms} t INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id=t.term_id WHERE tt.taxonomy=%s ORDER BY t.term_id LIMIT %d", $taxonomy, self::LIMIT + 1 ), ARRAY_A );
+			if ( '' !== $wpdb->last_error || ! is_array( $rows ) || count( $rows ) > self::LIMIT ) {
+				throw new ContractException( 'incomplete_graph', 'Native taxonomy archive routes exceed the certified bound.' );
+			}
+			foreach ( $rows as $row ) {
+				$consumers[] = (object) array( 'ref' => 'term:' . $taxonomy . ':' . (int) $row['term_id'], 'slug' => $row['slug'], 'name' => $row['name'], 'term_taxonomy_id' => (int) $row['term_taxonomy_id'], 'parent' => (int) $row['parent'], 'count' => (int) $row['count'] );
+			}
+		} elseif ( 'author' === $family->consumer ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID,user_nicename,user_registered,user_status FROM {$wpdb->users} ORDER BY ID LIMIT %d", self::LIMIT + 1 ), ARRAY_A );
+			if ( '' !== $wpdb->last_error || ! is_array( $rows ) || count( $rows ) > self::LIMIT ) {
+				throw new ContractException( 'incomplete_graph', 'Native author profile routes exceed the certified bound.' );
+			}
+			foreach ( $rows as $row ) {
+				$consumers[] = (object) array( 'ref' => 'author:' . (int) $row['ID'], 'slug' => $row['user_nicename'], 'registered' => $row['user_registered'], 'status' => (int) $row['user_status'] );
+			}
+		} else {
+			$consumers[] = (object) array( 'ref' => 'route:home-search', 'home' => home_url( '/' ), 'query_arg' => DirectoristBridge::HOME_SEARCH_RESULT_QUERY_ARG );
+		}
+		$template_ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type=%s AND post_status=%s AND ID<>%d ORDER BY ID LIMIT %d", 'elementor_library', 'publish', $draft_id, self::LIMIT + 1 ) );
+		if ( '' !== $wpdb->last_error || count( $template_ids ) > self::LIMIT ) {
+			throw new ContractException( 'incomplete_graph', 'Active Elementor template inventory exceeds the certified bound.' );
+		}
+		$templates = array();
+		foreach ( $template_ids as $id ) {
+			$id = (int) $id;
+			$document = \ElementorPro\Modules\ThemeBuilder\Module::instance()->get_document( $id );
+			if ( ! is_object( $document ) || ! method_exists( $document, 'get_location' ) || 'archive' !== $document->get_location() ) {
+				continue;
+			}
+			$conditions = get_post_meta( $id, '_elementor_conditions', true );
+			if ( ! is_array( $conditions ) || count( $conditions ) > 8 || array_filter( $conditions, 'is_string' ) !== $conditions ) {
+				throw new ContractException( 'incomplete_graph', 'Active Elementor archive conditions are unverified.' );
+			}
+			$type = (string) get_post_meta( $id, '_elementor_template_type', true );
+			if ( $type === $family->type ) {
+				throw new ContractException( 'scope_conflict', 'An active native template already serves this global route family.' );
+			}
+			foreach ( $conditions as $condition ) {
+				if ( ! in_array( $condition, array( 'include/directorist_listing_category_archives', 'include/directorist_listing_location_archives', 'include/directorist_listing_tag_archives', 'include/directorist_listing_author_archive' ), true ) || $condition === $family->condition || 'home' === $family->consumer ) {
+					throw new ContractException( 'scope_conflict', 'Existing native archive condition may overlap the reviewed global route.' );
+				}
+			}
+			$templates[] = (object) array( 'id' => $id, 'type' => $type, 'conditions' => $conditions, 'modified' => get_post( $id )->post_modified_gmt );
+		}
+		return (object) array( 'directory' => (object) array( 'id' => 0, 'kind' => $family->kind, 'condition' => $family->condition ), 'consumers' => $consumers, 'templates' => $templates );
 	}
 
 	private function current_impact( int $draft_id, int $directory_id ): string {
