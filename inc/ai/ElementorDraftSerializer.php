@@ -171,7 +171,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			throw new ContractException( 'unauthorized', 'Elementor native source document is unavailable.' );
 		}
 		try {
-			$normalized = $document->get_elements_raw_data( $this->native_array( $candidate ) );
+			$normalized = $this->normalize_candidate( $document, $this->native_array( $candidate ) );
 		} catch ( \Throwable $error ) {
 			throw new ContractException( 'native_invalid', 'Elementor rejected the candidate hierarchy during normalization.' );
 		}
@@ -237,7 +237,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			throw new ContractException( 'unauthorized', 'Elementor native source document is unavailable.' );
 		}
 		try {
-			$normalized = $document->get_elements_raw_data( $this->native_array( $candidate ) );
+			$normalized = $this->normalize_candidate( $document, $this->native_array( $candidate ) );
 		} catch ( \Throwable $error ) {
 			throw new ContractException( 'native_invalid', 'Elementor rejected the text refinement during normalization.' );
 		}
@@ -269,6 +269,27 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			'root_name'           => $target->native_id,
 			'dependency_revision' => null,
 		);
+	}
+
+	/** Normalize a proposed tree without invoking the document load filter on its protected source. */
+	private function normalize_candidate( \Elementor\Core\Base\Document $document, array $candidate ): array {
+		$plugin = \Elementor\Plugin::instance();
+		$plugin->documents->switch_to_document( $document );
+		try {
+			$normalized = array();
+			foreach ( $candidate as $element_data ) {
+				if ( ! is_array( $element_data ) ) {
+					throw new \UnexpectedValueException( 'Elementor candidate contains a non-array element.' );
+				}
+				$element = $plugin->elements_manager->create_element_instance( $element_data );
+				if ( $element ) {
+					$normalized[] = $element->get_raw_data( false );
+				}
+			}
+			return $normalized;
+		} finally {
+			$plugin->documents->restore_document();
+		}
 	}
 
 	/** Resolve an ordinary saved element by its exact graph path and native ID. */

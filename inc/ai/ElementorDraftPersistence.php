@@ -115,6 +115,9 @@ final class ElementorDraftPersistence {
 			$document = \Elementor\Plugin::instance()->documents->get( $created );
 			$tree = json_decode( $draft->content, true, 48, JSON_THROW_ON_ERROR );
 			$saved = $document instanceof \Elementor\Core\Base\Document && true === $document->save( array( 'elements' => $tree ) );
+			// Complete native JSON-meta migrations on this owned draft before publishing its receipt/version.
+			// Readback below still requires exactly the compiled data; an actual migration cannot silently alter it.
+			$saved = $saved && is_array( $document->get_elements_raw_data() );
 		} catch ( \Throwable $error ) {
 			$saved = false;
 		}
