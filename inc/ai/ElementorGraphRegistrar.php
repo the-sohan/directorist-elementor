@@ -19,7 +19,54 @@ final class ElementorGraphRegistrar {
 		add_action( 'directorist_ai_pro_register_builder_draft_adapters', array( $this, 'register_draft_adapter' ) );
 		add_action( 'directorist_ai_pro_register_builder_page_publication_adapters', array( $this, 'register_page_publication_adapter' ) );
 		add_action( 'directorist_ai_pro_register_builder_template_assignment_adapters', array( $this, 'register_template_assignment_adapter' ) );
+		if ( did_action( 'plugins_loaded' ) ) {
+			$this->enable_scoped_live();
+		} else {
+			add_action( 'plugins_loaded', array( $this, 'enable_scoped_live' ), 25 );
+		}
 		add_filter( 'directorist_ai_pro_builder_source_targets', array( $this, 'source_targets' ), 10, 2 );
+	}
+
+	/** Register only the independently certified native Pro generation after all plugins load. */
+	public function enable_scoped_live(): void {
+		$host      = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
+		$qa        = defined( 'DIRECTORIST_AI_ELEMENTOR_SCOPED_LIVE_QA' ) && true === DIRECTORIST_AI_ELEMENTOR_SCOPED_LIVE_QA && ( in_array( $host, array( '127.0.0.1', 'localhost' ), true ) || str_ends_with( $host, '.invalid' ) );
+		$certified = defined( 'ELEMENTOR_VERSION' ) && '4.2.1' === ELEMENTOR_VERSION && defined( 'ELEMENTOR_PRO_VERSION' ) && '4.0.4' === ELEMENTOR_PRO_VERSION && ! defined( 'IS_PRO_ELEMENTS' );
+		if ( ! $certified && ! $qa ) {
+			return;
+		}
+		$live = new ElementorScopedLiveApplyAdapter();
+		$live->hooks();
+		add_action( 'elementor/editor/after_enqueue_scripts', array( $this, 'enqueue_scoped_live_editor' ), 110 );
+		add_action(
+			'directorist_ai_pro_register_builder_scoped_live_adapters',
+			static function ( $registry ) use ( $live ): void {
+				if ( interface_exists( 'DirectoristAIPro\\Builder\\BuilderScopedLiveApplyAdapter' ) && class_exists( 'DirectoristAIPro\\Builder\\BuilderScopedLiveApplyRegistry' ) && $registry instanceof \DirectoristAIPro\Builder\BuilderScopedLiveApplyRegistry ) {
+					$registry->register( $live );
+				}
+			}
+		);
+	}
+
+	/** Load the reviewed native history command only inside the eligible Elementor editor. */
+	public function enqueue_scoped_live_editor(): void {
+		if ( ! class_exists( 'DirectoristAIPro\\Builder\\BuilderScopedLiveApply' ) || ! wp_script_is( 'directorist-ai-elementor-editor-snapshot', 'enqueued' ) ) {
+			return;
+		}
+		$path   = \DirectoristElementor\Core\Plugin::$plugin_path . 'assets/js/elementor-scoped-live.js';
+		$handle = 'directorist-ai-elementor-scoped-live';
+		wp_enqueue_script( $handle, \DirectoristElementor\Core\Plugin::$plugin_url . 'assets/js/elementor-scoped-live.js', array( 'directorist-ai-elementor-editor-snapshot' ), hash_file( 'sha256', $path ), true );
+		wp_add_inline_script(
+			$handle,
+			'window.directoristAIElementorLiveBoot = ' . wp_json_encode(
+				array(
+					'endpoint'  => rest_url( 'directorist-ai/v1/builder/live/' ),
+					'dashboard' => admin_url( 'edit.php?post_type=at_biz_dir&page=directorist-ai-pro' ),
+					'nonce'     => wp_create_nonce( 'wp_rest' ),
+				)
+			) . ';',
+			'before'
+		);
 	}
 
 	public function register_provider( $registry ): void {
