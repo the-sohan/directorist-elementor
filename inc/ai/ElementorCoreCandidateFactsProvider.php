@@ -307,13 +307,15 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 		return null;
 	}
 
-	/** A draft may revise only the visible plain-text control of a saved core text node. */
+	/** A draft may revise one visible plain-text control on a saved text node. */
 	private function unchanged_or_plain_text_control( object $source, object $candidate ): bool {
 		if ( $this->canonical->encode( $source ) === $this->canonical->encode( $candidate ) ) {
 			return true;
 		}
-		$key = 'heading' === ( $source->native_id ?? null ) ? 'title' : ( 'text-editor' === ( $source->native_id ?? null ) ? 'editor' : null );
-		if ( null === $key || 'elementor/core' !== ( $source->provider_id ?? null ) || ! $source->attributes instanceof \stdClass || ! property_exists( $source->attributes, $key ) || ! $candidate->attributes instanceof \stdClass || ! is_string( $candidate->attributes->{$key} ?? null ) || '' === trim( $candidate->attributes->{$key} ) || strlen( $candidate->attributes->{$key} ) > 2048 || 1 !== preg_match( '//u', $candidate->attributes->{$key} ) || preg_match( '/[<>\x00-\x1f\x7f]/', $candidate->attributes->{$key} ) ) {
+		$core = 'elementor/core' === ( $source->provider_id ?? null );
+		$header = 'directorist-elementor' === ( $source->provider_id ?? null ) && 'directorist_listings_header' === ( $source->native_id ?? null ) && is_string( $source->scope->directory_id ?? null ) && in_array( $source->scope->view ?? null, array( 'grid', 'list', 'map' ), true );
+		$key = $header ? 'listings_count_text' : ( 'heading' === ( $source->native_id ?? null ) ? 'title' : ( 'text-editor' === ( $source->native_id ?? null ) ? 'editor' : null ) );
+		if ( null === $key || ( ! $core && ! $header ) || ! $source->attributes instanceof \stdClass || ! property_exists( $source->attributes, $key ) || ! $candidate->attributes instanceof \stdClass || ! is_string( $candidate->attributes->{$key} ?? null ) || '' === trim( $candidate->attributes->{$key} ) || strlen( $candidate->attributes->{$key} ) > 2048 || 1 !== preg_match( '//u', $candidate->attributes->{$key} ) || preg_match( '/[<>\x00-\x1f\x7f]/', $candidate->attributes->{$key} ) ) {
 			return false;
 		}
 		$copy = clone $candidate;

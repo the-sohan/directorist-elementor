@@ -13,7 +13,7 @@ use DirectoristAIPro\Builder\BuilderPlanningPolicyRegistry;
 
 /** Static schema is available at early bootstrap; native managers decide execution. */
 final class ElementorCoreDraftPlanningPolicies {
-	public const REVISION = 'p5-10-core-v7';
+	public const REVISION = 'p5-11-core-v8';
 
 	public static function register( BuilderPlanningPolicyRegistry $registry ): void {
 		$plain = (object) array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 2048, 'pattern' => '^[^<>]*$' );
@@ -50,7 +50,7 @@ final class ElementorCoreDraftPlanningPolicies {
 					'native_id'                => $native,
 					'revision'                 => self::REVISION,
 					'insert_attributes_schema' => $empty,
-					'controls'                 => array(),
+					'controls'                 => 'directorist_listings_header' === $native ? array( (object) array( 'path' => 'listings_count_text', 'value_schema' => $plain, 'field_types' => array(), 'private' => false ) ) : array(),
 					'existing_variants'        => array(),
 					'allow_new_variants'       => false,
 					'variant_plan_schema'      => $empty,

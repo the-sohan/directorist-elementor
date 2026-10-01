@@ -82,6 +82,11 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 					'native_id'   => 'text-editor',
 					'path'        => 'editor',
 				),
+				(object) array(
+					'provider_id' => 'directorist-elementor',
+					'native_id'   => 'directorist_listings_header',
+					'path'        => 'listings_count_text',
+				),
 			),
 		);
 	}
@@ -268,7 +273,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	/** Create a separate draft after changing one exact saved Heading or Text Editor control. */
 	private function serialize_text_control( object $bundle, array $original, object $graph, object $change ): object {
 		$key = $change->control_path ?? null;
-		if ( ! in_array( $key, array( 'title', 'editor' ), true ) || ! is_string( $change->target_id ?? null ) || ! is_string( $change->value ?? null ) || '' === trim( $change->value ) || strlen( $change->value ) > 2048 || 1 !== preg_match( '//u', $change->value ) || preg_match( '/[<>\x00-\x1f\x7f]/', $change->value ) ) {
+		if ( ! in_array( $key, array( 'title', 'editor', 'listings_count_text' ), true ) || ! is_string( $change->target_id ?? null ) || ! is_string( $change->value ?? null ) || '' === trim( $change->value ) || strlen( $change->value ) > 2048 || 1 !== preg_match( '//u', $change->value ) || preg_match( '/[<>\x00-\x1f\x7f]/', $change->value ) ) {
 			throw new ContractException( 'unsupported_operation', 'Elementor text refinement needs one bounded plain-text control.' );
 		}
 		$target = null;
@@ -278,7 +283,9 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 				break;
 			}
 		}
-		if ( ! $target instanceof \stdClass || 'elementor/core' !== ( $target->provider_id ?? null ) || ( 'title' === $key ? 'heading' : 'text-editor' ) !== ( $target->native_id ?? null ) || null !== ( $target->opaque_ref ?? null ) || $this->canonical->encode( $target->scope ) !== $this->canonical->encode( $change->scope ?? null ) ) {
+		$core_text = 'elementor/core' === ( $target->provider_id ?? null ) && ( 'title' === $key ? 'heading' : 'text-editor' ) === ( $target->native_id ?? null ) && in_array( $key, array( 'title', 'editor' ), true );
+		$loop_text = 'listings_count_text' === $key && 'directorist-elementor' === ( $target->provider_id ?? null ) && 'directorist_listings_header' === ( $target->native_id ?? null ) && is_string( $target->scope->directory_id ?? null ) && in_array( $target->scope->view ?? null, array( 'grid', 'list', 'map' ), true );
+		if ( ! $target instanceof \stdClass || ( ! $core_text && ! $loop_text ) || null !== ( $target->opaque_ref ?? null ) || $this->canonical->encode( $target->scope ) !== $this->canonical->encode( $change->scope ?? null ) ) {
 			throw new ContractException( 'scope_conflict', 'Elementor refinement target is not an exact saved core text node.' );
 		}
 		$candidate = json_decode( json_encode( $original, JSON_THROW_ON_ERROR ), false, 48, JSON_THROW_ON_ERROR );
@@ -375,7 +382,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			}
 			$element =& $slot[ $index ];
 			if ( count( $path ) - 1 === $offset ) {
-				if ( ( $element->id ?? null ) !== $target->locator->native_id || ( 'heading' === $target->native_id ? 'heading' : 'text-editor' ) !== ( $element->widgetType ?? null ) || 'widget' !== ( $element->elType ?? null ) ) {
+				if ( ( $element->id ?? null ) !== $target->locator->native_id || $target->native_id !== ( $element->widgetType ?? null ) || 'widget' !== ( $element->elType ?? null ) ) {
 					throw new ContractException( 'scope_conflict', 'Elementor saved text identity differs from its graph locator.' );
 				}
 				return $element;
@@ -392,7 +399,8 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			throw new ContractException( 'scope_conflict', 'Card locator is outside the ordinary saved tree.' );
 		}
 		$slot =& $tree;
-		for ( $offset = 1; $offset < count( $path ); $offset += 2 ) {
+		$path_count = count( $path );
+		for ( $offset = 1; $offset < $path_count; $offset += 2 ) {
 			if ( ! preg_match( '/^i(0|[1-9][0-9]*)$/D', (string) $path[ $offset ] ) || ( $offset > 1 && 'elements' !== $path[ $offset - 1 ] ) ) {
 				throw new ContractException( 'scope_conflict', 'Card locator is not an ordinary element path.' );
 			}

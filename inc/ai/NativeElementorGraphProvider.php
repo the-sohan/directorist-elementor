@@ -925,7 +925,7 @@ final class NativeElementorGraphProvider implements BuilderNativeSourceReader {
 
 	private function public_settings( array $settings, string $native ): object {
 		$public = array();
-		$text_key = 'heading' === $native ? 'title' : ( 'text-editor' === $native ? 'editor' : null );
+		$text_key = 'heading' === $native ? 'title' : ( 'text-editor' === $native ? 'editor' : ( 'directorist_listings_header' === $native ? 'listings_count_text' : null ) );
 		if ( null !== $text_key && is_string( $settings[ $text_key ] ?? null ) && '' !== trim( $settings[ $text_key ] ) && strlen( $settings[ $text_key ] ) <= 2048 && 1 === preg_match( '//u', $settings[ $text_key ] ) && ! preg_match( '/[<>\x00-\x1f\x7f]/', $settings[ $text_key ] ) ) {
 			$public[ $text_key ] = $settings[ $text_key ];
 		}
