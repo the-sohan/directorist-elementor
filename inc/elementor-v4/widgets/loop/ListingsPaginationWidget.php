@@ -589,12 +589,23 @@ class ListingsPaginationWidget extends AbstractLoopUtilityWidget {
 						$next_text_filter     = static function( $current_text ) use ( $next_markup_for_frontend ) {
 							return '' !== $next_markup_for_frontend ? $next_markup_for_frontend : $current_text;
 						};
+						$pagination_url_filter = static function ( $navigation ) {
+							// Directorist escapes get_pagenum_link() before paginate_links(),
+							// then escapes its result again. Restore query separators before
+							// Directorist runs wp_kses_post() on this navigation markup.
+							return str_replace( array( '&amp;#038;', '&#038;', '#038;' ), '&', (string) $navigation );
+						};
 
 						add_filter( 'directorist_pagination_prev_text', $previous_text_filter, 9999 );
 						add_filter( 'directorist_pagination_next_text', $next_text_filter, 9999 );
-						$controller->pagination();
-						remove_filter( 'directorist_pagination_prev_text', $previous_text_filter, 9999 );
-						remove_filter( 'directorist_pagination_next_text', $next_text_filter, 9999 );
+						add_filter( 'directorist_pagination', $pagination_url_filter, 9999 );
+						try {
+							$controller->pagination();
+						} finally {
+							remove_filter( 'directorist_pagination_prev_text', $previous_text_filter, 9999 );
+							remove_filter( 'directorist_pagination_next_text', $next_text_filter, 9999 );
+							remove_filter( 'directorist_pagination', $pagination_url_filter, 9999 );
+						}
 					} else {
 						$controller->pagination();
 					}
