@@ -7,6 +7,8 @@
 
 namespace DirectoristElementor\Core;
 
+use DirectoristElementor\AI\CatalogRegistrar;
+use DirectoristElementor\AI\ElementorGraphRegistrar;
 use DirectoristElementor\ElementorV4\Bootstrap;
 use DirectoristElementor\ElementorV4\FeatureDependencyManager;
 use DirectoristElementor\ElementorV4\Templates\TemplateImportBootstrap;
@@ -97,6 +99,8 @@ final class Plugin {
 	 * @return void
 	 */
 	protected function init_services(): void {
+		( new CatalogRegistrar() )->hooks();
+		( new ElementorGraphRegistrar() )->hooks();
 		DirectoristDependencyService::get_instance();
 		UpdateService::get_instance();
 		FeatureDependencyManager::get_instance();

@@ -372,6 +372,12 @@ abstract class AbstractCustomFieldWidget extends AbstractIconTextFieldWidget {
 	 * @return array<string,mixed>
 	 */
 	protected function get_raw_control_settings(): array {
+		// Registered widget prototypes have no element data in Elementor.
+		// Their control scan must not call a getter that sanitizes settings.
+		if ( $this->is_type_instance() ) {
+			return [];
+		}
+
 		if ( method_exists( $this, 'get_raw_data' ) ) {
 			try {
 				$raw_data = $this->get_raw_data();

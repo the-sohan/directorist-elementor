@@ -1759,40 +1759,13 @@
 	}
 
 	function serializeElementModel( model ) {
-		if ( ! model || 'function' !== typeof model.get ) {
+		if ( ! model || 'function' !== typeof model.toJSON ) {
 			return null;
 		}
 
-		const childElements = model.get( 'elements' );
-		const elements = [];
-
-		if ( childElements && 'function' === typeof childElements.forEach ) {
-			childElements.forEach( function( childModel ) {
-				const serializedChild = serializeElementModel( childModel );
-
-				if ( serializedChild ) {
-					elements.push( serializedChild );
-				}
-			} );
-		}
-
-		const elementData = {
-			id: model.get( 'id' ),
-			elType: model.get( 'elType' ),
-			settings: serializeEditorValue( model.get( 'settings' ) ),
-			elements: elements,
-			isInner: !! model.get( 'isInner' ),
-		};
-
-		if ( true === model.get( 'hidden' ) ) {
-			elementData.hidden = true;
-		}
-
-		if ( model.get( 'widgetType' ) ) {
-			elementData.widgetType = model.get( 'widgetType' );
-		}
-
-		return elementData;
+		// Use the native Saver contract for the complete typed element tree.
+		// Reconstructing selected keys loses locks, interactions and unknown source data.
+		return model.toJSON( { remove: [ 'default', 'editSettings', 'defaultEditSettings' ] } );
 	}
 
 	function serializeLoopUtilityElements( model ) {

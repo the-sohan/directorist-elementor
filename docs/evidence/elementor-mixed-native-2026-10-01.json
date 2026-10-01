@@ -1,0 +1,56 @@
+{
+  "contract": "p5-14-elementor-mixed-native-page-v1",
+  "date": "2026-10-01",
+  "fixture": [
+    "tests/mixed-native-conformance.php",
+    "tests/integration/mixed-native-browser-run.py"
+  ],
+  "tuple": {
+    "wordpress": "7.1",
+    "php": "8.2.33",
+    "theme_stylesheet": "twentytwentyfive",
+    "theme_version": "1.5",
+    "elementor": "4.2.1",
+    "providers": [
+      "Elementor Pro 4.0.4",
+      "PRO Elements 4.1.0"
+    ]
+  },
+  "journey": {
+    "source": "Published page-backed archive with native Container and Heading, Directorist Listings Loop, title search input, filters, header, scoped listing card, and numbered pagination",
+    "private_authoring": "ElementorNativeDraftWriter inserts a certified preset Excerpt into the A/Grid card of a new owned draft; source Elementor data and A/List, A/Map, B/Grid, B/List, B/Map card payloads remain byte-identical",
+    "editor": "Native Elementor editor Save draft, independent database readback, reload, and structural reopen passed for both providers",
+    "frontend_page_one": "Desktop 1440 and mobile 390 show exact A1/A2 listing permalink identities, title facts, A1-FACT/A2-FACT custom field facts, title search input q, filters, and numbered page two; A3 and B1 are absent",
+    "frontend_page_two": "Published source page-two link resolves to current page 2 and shows A3 plus A3-FACT; A1/A2 and B1 are absent",
+    "responsive": "Temporary native Elementor mobile_extra breakpoint at 820 resolves Heading text-align:end; desktop resolves start and mobile 390 resolves center, with A1/A2 facts present at all three widths and no horizontal overflow",
+    "pagination_fix": "ListingsPaginationWidget normalizes Directorist's encoded query separator only during its pagination render before Directorist applies wp_kses_post; the formerly malformed #038;paged=2 route now works"
+  },
+  "runs": [
+    {
+      "provider": "elementor-pro",
+      "result": "passed",
+      "listing_a_ids": [7655, 7656, 7657],
+      "listing_b_id_excluded": 7658,
+      "source_preserved": true,
+      "hidden_scopes_preserved": true,
+      "native_editor_reopened": true,
+      "published_page_two_fact": "A3-FACT"
+    },
+    {
+      "provider": "pro-elements",
+      "result": "passed",
+      "listing_a_ids": [7666, 7667, 7668],
+      "listing_b_id_excluded": 7669,
+      "source_preserved": true,
+      "hidden_scopes_preserved": true,
+      "native_editor_reopened": true,
+      "published_page_two_fact": "A3-FACT"
+    }
+  ],
+  "qa_cleanup": "Disposable pages, listings, directories, browser authentication, HTTP server, URL/plugin options, QA pagination source, and temporary Elementor Kit breakpoint settings restored; baseline Pro active and mobile/tablet breakpoints only",
+  "limits": [
+    "This is one page-backed archive authoring journey; it is not Theme Builder assignment evidence.",
+    "Title search input and filter panel were rendered, but submitted search predicates and advanced filter combinations were not exercised.",
+    "Only A/Grid was authored; hidden view and directory branches were checked for exact saved-state preservation, not independently rendered."
+  ]
+}

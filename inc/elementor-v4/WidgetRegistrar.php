@@ -11,6 +11,7 @@ use DirectoristElementor\ElementorV4\Widgets\Extensions\SocialFieldsWidget;
 use DirectoristElementor\ElementorV4\Widgets\Archive\AllCategoriesWidget;
 use DirectoristElementor\ElementorV4\Widgets\Archive\AllListingsWidget;
 use DirectoristElementor\ElementorV4\Widgets\Archive\AllLocationsWidget;
+use DirectoristElementor\ElementorV4\Widgets\Chat\ChatPlacementWidget;
 use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileAvatarWidget;
 use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileBioWidget;
 use DirectoristElementor\ElementorV4\Widgets\Author\AuthorProfileButtonWidget;
@@ -152,6 +153,7 @@ class WidgetRegistrar {
 		}
 
 		$widgets = [
+			new ChatPlacementWidget(),
 			new AllListingsWidget(),
 			new AllCategoriesWidget(),
 			new AllLocationsWidget(),
