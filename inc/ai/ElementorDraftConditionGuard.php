@@ -11,10 +11,18 @@ namespace DirectoristElementor\AI;
 final class ElementorDraftConditionGuard {
 	private const TYPES = array( 'template:single_listing', 'template:taxonomy_category', 'template:taxonomy_location', 'template:taxonomy_tag', 'template:author_listing', 'template:home_search' );
 
+	/** Register the late native save boundary for owned template drafts. */
 	public function hooks(): void {
 		add_action( 'elementor/document/after_save', array( $this, 'remove_owned_draft_conditions' ), PHP_INT_MAX, 2 );
 	}
 
+	/**
+	 * Clear any condition that cannot be traced to a settled assignment receipt.
+	 *
+	 * @param mixed $document Native Elementor document.
+	 * @param mixed $data Native save payload; Elementor supplies it to the hook.
+	 * @throws \RuntimeException When an owned draft's condition cannot be isolated.
+	 */
 	public function remove_owned_draft_conditions( $document, $data ): void {
 		if ( ! $document instanceof \Elementor\Core\Base\Document ) {
 			return;
@@ -31,6 +39,11 @@ final class ElementorDraftConditionGuard {
 			throw new \RuntimeException( 'Owned Elementor draft lineage is invalid after native save.' );
 		}
 		if ( empty( get_post_meta( $post->ID, '_elementor_conditions', true ) ) ) {
+			return;
+		}
+		$marker = get_post_meta( $post->ID, ElementorTemplateAssignmentAdapter::MARKER, true );
+		$conditions = get_post_meta( $post->ID, '_elementor_conditions', true );
+		if ( 'template:single_listing' === get_post_meta( $post->ID, '_directorist_ai_elementor_draft_kind', true ) && is_array( $marker ) && 'assigned' === ( $marker['state'] ?? null ) && 'publish' === $post->post_status && is_string( $marker['operation_id'] ?? null ) && is_int( $marker['directory_id'] ?? null ) && is_int( $marker['source_id'] ?? null ) && $marker['source_id'] === (int) $source_id && $operation === ( $marker['draft_operation_id'] ?? null ) && array( 'include/directorist_listing/directorist_listing_directory/' . $marker['directory_id'] ) === $conditions && $conditions[0] === ( $marker['condition'] ?? null ) && true === apply_filters( 'directorist_ai_elementor_assignment_receipt_valid', false, $post->ID, $marker['operation_id'], $marker ) ) {
 			return;
 		}
 		if ( ! class_exists( '\\ElementorPro\\Modules\\ThemeBuilder\\Module' ) ) {

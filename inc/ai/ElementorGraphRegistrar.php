@@ -18,6 +18,7 @@ final class ElementorGraphRegistrar {
 		add_action( 'directorist_ai_pro_register_builder_planning_policies', array( $this, 'register_policies' ) );
 		add_action( 'directorist_ai_pro_register_builder_draft_adapters', array( $this, 'register_draft_adapter' ) );
 		add_action( 'directorist_ai_pro_register_builder_page_publication_adapters', array( $this, 'register_page_publication_adapter' ) );
+		add_action( 'directorist_ai_pro_register_builder_template_assignment_adapters', array( $this, 'register_template_assignment_adapter' ) );
 		add_filter( 'directorist_ai_pro_builder_source_targets', array( $this, 'source_targets' ), 10, 2 );
 	}
 
@@ -76,6 +77,12 @@ final class ElementorGraphRegistrar {
 	public function register_page_publication_adapter( $registry ): void {
 		if ( class_exists( 'DirectoristAIPro\\Builder\\BuilderPagePublicationRegistry' ) && $registry instanceof \DirectoristAIPro\Builder\BuilderPagePublicationRegistry ) {
 			$registry->register( new ElementorPagePublicationAdapter() );
+		}
+	}
+
+	public function register_template_assignment_adapter( $registry ): void {
+		if ( interface_exists( 'DirectoristAIPro\\Builder\\BuilderTemplateAssignmentAdapter' ) && class_exists( 'DirectoristAIPro\\Builder\\BuilderTemplateAssignmentRegistry' ) && $registry instanceof \DirectoristAIPro\Builder\BuilderTemplateAssignmentRegistry ) {
+			$registry->register( new ElementorTemplateAssignmentAdapter() );
 		}
 	}
 }
