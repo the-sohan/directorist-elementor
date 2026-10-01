@@ -37,7 +37,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	/** Describe the existing compiler limits without granting a native operation. */
 	public function authoring_contract(): object {
 		return (object) array(
-			'revision'             => 'elementor-draft-compiler-v3',
+			'revision'             => 'elementor-draft-compiler-v4',
 			'document_kinds'       => array_merge( array( 'page' ), self::TEMPLATE_KINDS ),
 			'max_changes'          => 1,
 			'operations'           => array( 'insert', 'set_control' ),
@@ -162,6 +162,13 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		if ( ! is_string( $root_id ) || ! isset( $nodes[ $root_id ] ) ) {
 			throw new ContractException( 'invalid_input', 'Elementor draft root is unavailable.' );
 		}
+		if ( $loop && 'directorist_listing_card_template' === $nodes[ $root_id ]->native_id ) {
+			foreach ( $slot as $existing ) {
+				if ( 'directorist_listing_card_template' === ( $existing->elType ?? null ) ) {
+					throw new ContractException( 'scope_conflict', 'Saved Listings Loop already has a card template.' );
+				}
+			}
+		}
 		$children = array();
 		$parents = array();
 		$query_context = false;
@@ -179,7 +186,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		if ( isset( $parents[ $root_id ] ) || count( $parents ) !== count( $nodes ) - 1 ) {
 			throw new ContractException( 'incomplete_graph', 'Elementor candidate is disconnected or cyclic.' );
 		}
-		if ( ( $loop || $search ) && ( 1 !== count( $nodes ) || $query_context || 'directorist-elementor' !== $nodes[ $root_id ]->provider_id || ! in_array( $nodes[ $root_id ]->native_id, $loop ? array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination' ) : array( 'directorist_search_directory_types', 'directorist_search_submit_button', 'directorist_search_more_filters_button' ), true ) ) ) {
+		if ( ( $loop || $search ) && ( 1 !== count( $nodes ) || $query_context || 'directorist-elementor' !== $nodes[ $root_id ]->provider_id || ! in_array( $nodes[ $root_id ]->native_id, $loop ? array( 'directorist_listing_card_template', 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination' ) : array( 'directorist_search_directory_types', 'directorist_search_submit_button', 'directorist_search_more_filters_button' ), true ) ) ) {
 			throw new ContractException( 'scope_conflict', 'Directorist insertion needs one native widget whose context is derived from its saved parent.' );
 		}
 		if ( $card && ( 1 !== count( $nodes ) || $query_context || 'directorist-elementor' !== $nodes[ $root_id ]->provider_id || ! in_array( $nodes[ $root_id ]->native_id, self::CARD_FIELDS, true ) ) ) {
@@ -189,7 +196,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 			throw new ContractException( 'scope_conflict', 'Directorist widgets need a supported saved composition parent.' );
 		}
 		$visited = array();
-		$inserted = $this->element( $root_id, $nodes, $children, $used, $visited, $graph->version->source_hash, 0 );
+		$inserted = $this->element( $root_id, $nodes, $children, $used, $visited, $graph->version->source_hash, $change->scope, 0 );
 		if ( count( $visited ) !== count( $nodes ) ) {
 			throw new ContractException( 'incomplete_graph', 'Elementor candidate has unreachable nodes.' );
 		}
@@ -242,7 +249,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		return (object) array(
 			'content'             => $content,
 			'content_hash'        => hash( 'sha256', $content ),
-			'block_count'         => count( $visited ),
+			'block_count'         => count( $visited ) + ( 'directorist_listing_card_template' === $nodes[ $root_id ]->native_id ? 2 : 0 ),
 			'root_name'           => $nodes[ $root_id ]->native_id,
 			'dependency_revision' => $this->media_dependencies ? hash( 'sha256', $this->canonical->encode( $this->media_dependencies ) ) : null,
 		);
@@ -444,20 +451,21 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		throw new ContractException( 'scope_conflict', 'Elementor Container path is incomplete.' );
 	}
 
-	private function element( string $id, array $nodes, array $children, array &$used, array &$visited, string $source_hash, int $depth ): array {
+	private function element( string $id, array $nodes, array $children, array &$used, array &$visited, string $source_hash, object $scope, int $depth ): array {
 		if ( $depth > self::MAX_DEPTH || isset( $visited[ $id ] ) ) {
 			throw new ContractException( 'incomplete_graph', 'Elementor draft hierarchy is cyclic or too deep.' );
 		}
 		$visited[ $id ] = true;
 		$node = $nodes[ $id ];
 		$native = $node->native_id;
+		$card_template = 'directorist-elementor' === $node->provider_id && 'directorist_listing_card_template' === $native;
 		$utility = 'directorist-elementor' === $node->provider_id && in_array( $native, array_merge( array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination', 'directorist_search_directory_types', 'directorist_search_submit_button', 'directorist_search_more_filters_button' ), self::CARD_FIELDS ), true );
-		if ( ! $utility && ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ) ) {
+		if ( ! $utility && ! $card_template && ( 'elementor/core' !== $node->provider_id || ! in_array( $native, array( 'container', 'heading', 'text-editor', 'image' ), true ) ) ) {
 			throw new ContractException( 'unsupported_operation', 'Elementor candidate component is outside the native core draft subset.' );
 		}
-		$this->assert_native_component( $native, $utility );
+		$this->assert_native_component( $native, $utility || $card_template );
 		$attributes = get_object_vars( $node->attributes );
-		if ( $utility || 'container' === $native ) {
+		if ( $utility || $card_template || 'container' === $native ) {
 			if ( $attributes ) {
 				throw new ContractException( 'unsupported_operation', 'Native Container and loop utility candidates accept no model controls yet.' );
 			}
@@ -500,16 +508,25 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 		}
 		$elements = array();
 		foreach ( $ordered as $child ) {
-			$elements[] = $this->element( $child, $nodes, $children, $used, $visited, $source_hash, $depth + 1 );
+			$elements[] = $this->element( $child, $nodes, $children, $used, $visited, $source_hash, $scope, $depth + 1 );
+		}
+		if ( $card_template ) {
+			if ( ! is_string( $scope->directory_id ?? null ) || ! preg_match( '/^[1-9][0-9]*$/D', $scope->directory_id ) || ! in_array( $scope->view ?? null, array( 'grid', 'list', 'map' ), true ) ) {
+				throw new ContractException( 'scope_conflict', 'New listing card needs an exact saved directory and view scope.' );
+			}
+			$elements = $this->native_card_children( $id, $source_hash, $used );
+			$key = 'dir-' . $scope->directory_id . '-' . $scope->view;
+			$scopes = array( $key => array( 'directory_type_id' => (int) $scope->directory_id, 'view_type' => $scope->view, 'settings' => array(), 'elements' => $elements ) );
+			$settings = array( 'active_template_key' => $key, 'scoped_templates' => wp_json_encode( $scopes ) );
 		}
 		$result = array(
 			'id'       => $native_id,
-			'elType'   => 'container' === $native ? 'container' : 'widget',
+			'elType'   => $card_template ? $native : ( 'container' === $native ? 'container' : 'widget' ),
 			'settings' => $settings,
 			'elements' => $elements,
-			'isInner'  => false,
+			'isInner'  => $card_template,
 		);
-		if ( 'container' !== $native ) {
+		if ( 'container' !== $native && ! $card_template ) {
 			$result['widgetType'] = $native;
 		}
 		return $result;
@@ -581,7 +598,7 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	/** Resolve the installed manager at execution time, after Elementor init. */
 	private function assert_native_component( string $native, bool $utility = false ): void {
 		$plugin = \Elementor\Plugin::instance();
-		$definition = 'container' === $native ? $plugin->elements_manager->get_element_types( $native ) : $plugin->widgets_manager->get_widget_types( $native );
+		$definition = in_array( $native, array( 'container', 'directorist_listing_card_template' ), true ) ? $plugin->elements_manager->get_element_types( $native ) : $plugin->widgets_manager->get_widget_types( $native );
 		if ( ! is_object( $definition ) || ! method_exists( $definition, 'get_name' ) || $native !== $definition->get_name() || ! method_exists( $definition, 'get_controls' ) ) {
 			throw new ContractException( 'unsupported_dependency', 'Elementor core component is absent from its native manager.' );
 		}
@@ -592,6 +609,31 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 				throw new ContractException( 'unsupported_dependency', 'Elementor core text control is unavailable.' );
 			}
 		}
+	}
+
+	/** Hydrate the two fields from the installed Card Template definition. */
+	private function native_card_children( string $candidate_id, string $source_hash, array &$used ): array {
+		$definition = \Elementor\Plugin::instance()->elements_manager->get_element_types( 'directorist_listing_card_template' );
+		$config = is_object( $definition ) && method_exists( $definition, 'get_config' ) ? $definition->get_config() : null;
+		$defaults = is_array( $config ) ? ( $config['default_children'] ?? null ) : null;
+		if ( ! is_array( $defaults ) || 2 !== count( $defaults ) ) {
+			throw new ContractException( 'unsupported_dependency', 'Installed Card Template defaults are unavailable.' );
+		}
+		$children = array();
+		foreach ( $defaults as $index => $child ) {
+			$expected = 0 === $index ? 'directorist_listing_card_thumbnail' : 'directorist_listing_card_title';
+			if ( ! is_array( $child ) || 'widget' !== ( $child['elType'] ?? null ) || $expected !== ( $child['widgetType'] ?? null ) || ! is_array( $child['settings'] ?? null ) || ! empty( $child['elements'] ?? null ) || isset( $child['id'] ) ) {
+				throw new ContractException( 'unsupported_dependency', 'Installed Card Template default fields changed.' );
+			}
+			$this->assert_native_component( $expected, true );
+			$id = substr( hash( 'sha256', $source_hash . '|' . $candidate_id . '|card-default|' . $index ), 0, 8 );
+			if ( isset( $used[ $id ] ) ) {
+				throw new ContractException( 'scope_conflict', 'Card default field identity conflicts with the saved source.' );
+			}
+			$used[ $id ] = true;
+			$children[] = array( 'id' => $id, 'elType' => 'widget', 'widgetType' => $expected, 'settings' => $child['settings'], 'elements' => array(), 'isInner' => false );
+		}
+		return $children;
 	}
 
 	/** Native defaults may be added, but intended identities, controls and children must survive. */
