@@ -21,10 +21,11 @@ use DirectoristAIPro\Storage\Owner;
 use DirectoristAIPro\Validation\ContractException;
 use DirectoristAIPro\Validation\JsonCanonicalizer;
 
-/** Core inserts and three loop utilities preserve every saved listing and kit scope. */
+/** Core inserts and bounded composition utilities preserve saved listing and kit scopes. */
 final class ElementorCoreCandidateFactsProvider implements CandidateRelationshipFactsProvider, CandidateGraphRelationshipAugmentor {
 	private const CORE = array( 'container', 'heading', 'text-editor', 'image' );
 	private const LOOP_UTILITIES = array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination' );
+	private const SEARCH_UTILITIES = array( 'directorist_search_directory_types', 'directorist_search_submit_button', 'directorist_search_more_filters_button' );
 	private BuilderGraphInspectionRequest $request;
 	private JsonCanonicalizer $canonical;
 
@@ -40,7 +41,7 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 		return $this->current( $owner, $document_key, $version )->facts();
 	}
 
-	/** Complete only relationships inherited from an exact saved Listings Loop. */
+	/** Complete only relationships inherited from an exact saved native parent. */
 	public function complete_candidate( Owner $owner, string $document_key, GraphVersion $version, object $candidate, array $inserted_node_ids ): object {
 		$current = $this->current( $owner, $document_key, $version );
 		$source_nodes = array();
@@ -50,12 +51,12 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 		$inserted = array_fill_keys( $inserted_node_ids, true );
 		$result = json_decode( $this->canonical->encode( $candidate ), false, 64, JSON_THROW_ON_ERROR );
 		foreach ( $candidate->nodes as $node ) {
-			if ( ! isset( $inserted[ $node->id ] ) || 'directorist-elementor' !== ( $node->provider_id ?? null ) || ! in_array( $node->native_id ?? null, self::LOOP_UTILITIES, true ) ) {
+			if ( ! isset( $inserted[ $node->id ] ) || 'directorist-elementor' !== ( $node->provider_id ?? null ) || ! in_array( $node->native_id ?? null, array_merge( self::LOOP_UTILITIES, self::SEARCH_UTILITIES ), true ) ) {
 				continue;
 			}
 			$parent = $this->utility_parent( $node, $source_nodes, $candidate->edges );
 			if ( null === $parent || get_object_vars( $node->attributes ) ) {
-				throw new ContractException( 'scope_conflict', 'Directorist utility needs an exact saved Listings Loop parent.' );
+				throw new ContractException( 'scope_conflict', 'Directorist utility needs an exact saved native composition parent.' );
 			}
 			$result->edges[] = $this->derived_edge( 'context', $parent, $node, 'directorist.query' );
 			foreach ( array( 'directorist', 'directorist-elementor' ) as $dependency_id ) {
@@ -129,7 +130,7 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 				continue;
 			}
 			$core = 'elementor/core' === ( $node->provider_id ?? null ) && in_array( $node->native_id ?? null, self::CORE, true );
-			$utility = 'directorist-elementor' === ( $node->provider_id ?? null ) && in_array( $node->native_id ?? null, self::LOOP_UTILITIES, true );
+			$utility = 'directorist-elementor' === ( $node->provider_id ?? null ) && in_array( $node->native_id ?? null, array_merge( self::LOOP_UTILITIES, self::SEARCH_UTILITIES ), true );
 			$scope_safe = $core ? $root_scope === $this->canonical->encode( $node->scope ?? null ) : $this->utility_context( $node, $source_nodes, $candidate->edges );
 			if ( 80 <= count( $new ) || ( ! $core && ! $utility ) || null !== ( $node->opaque_ref ?? null ) || ! $node->attributes instanceof \stdClass || ! $scope_safe ) {
 				throw new ContractException( 'needs_expansion', 'Elementor candidate adds an unsupported native node.' );
@@ -200,14 +201,15 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 		return false;
 	}
 
-	/** A new utility may inherit only an existing saved loop's exact query scope. */
+	/** A new utility may inherit only its allowed saved parent's exact query scope. */
 	private function utility_context( object $node, array $source_nodes, array $edges ): bool {
 		return null !== $this->utility_parent( $node, $source_nodes, $edges );
 	}
 
 	private function utility_parent( object $node, array $source_nodes, array $edges ): ?object {
+		$parents = in_array( $node->native_id ?? null, self::SEARCH_UTILITIES, true ) ? array( 'directorist_listings_search', 'directorist_homepage_search' ) : array( 'directorist_listings_loop' );
 		foreach ( $source_nodes as $parent ) {
-			if ( 'directorist-elementor' !== ( $parent->provider_id ?? null ) || 'directorist_listings_loop' !== ( $parent->native_id ?? null ) || $this->canonical->encode( $parent->scope ?? null ) !== $this->canonical->encode( $node->scope ?? null ) ) {
+			if ( 'directorist-elementor' !== ( $parent->provider_id ?? null ) || ! in_array( $parent->native_id ?? null, $parents, true ) || $this->canonical->encode( $parent->scope ?? null ) !== $this->canonical->encode( $node->scope ?? null ) ) {
 				continue;
 			}
 			$contains = false;

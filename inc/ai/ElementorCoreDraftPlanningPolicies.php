@@ -13,7 +13,7 @@ use DirectoristAIPro\Builder\BuilderPlanningPolicyRegistry;
 
 /** Static schema is available at early bootstrap; native managers decide execution. */
 final class ElementorCoreDraftPlanningPolicies {
-	public const REVISION = 'p5-10-core-v3';
+	public const REVISION = 'p5-10-core-v4';
 
 	public static function register( BuilderPlanningPolicyRegistry $registry ): void {
 		$plain = (object) array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 2048, 'pattern' => '^[^<>]*$' );
@@ -41,9 +41,9 @@ final class ElementorCoreDraftPlanningPolicies {
 				)
 			);
 		}
-		// These native widgets inherit their query from the containing Listings
-		// Loop. The model cannot supply a directory, query or arbitrary controls.
-		foreach ( array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination' ) as $native ) {
+		// These native widgets inherit their query from the exact saved Loop or
+		// search composition. The model cannot supply query or directory controls.
+		foreach ( array( 'directorist_listings_header', 'directorist_listings_filters', 'directorist_listings_pagination', 'directorist_search_directory_types', 'directorist_search_submit_button', 'directorist_search_more_filters_button' ) as $native ) {
 			$registry->register(
 				(object) array(
 					'provider_id'              => 'directorist-elementor',
