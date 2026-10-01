@@ -130,13 +130,13 @@ class TaxonomyCompositionRenderService {
 			);
 		}
 
-		$output = do_shortcode(
+		$output = $this->with_imported_term_order( $shortcode, $attributes, static fn() => do_shortcode(
 			sprintf(
 				'[%1$s%2$s]',
 				sanitize_key( $shortcode ),
 				empty( $pairs ) ? '' : ' ' . implode( ' ', $pairs )
 			)
-		);
+		) );
 
 		if ( ! empty( $tab_settings ) ) {
 			$output = $this->process_directory_tabs( $output, $tab_settings );
@@ -198,8 +198,10 @@ class TaxonomyCompositionRenderService {
 		}
 
 		$taxonomy_attributes = $this->filter_shortcode_attributes( $attributes );
-		$taxonomy            = new \Directorist\Directorist_Listing_Taxonomy( $taxonomy_attributes, $scope );
-		$items    = array_values( (array) $taxonomy->tax_data() );
+		[ $taxonomy, $items ] = $this->with_imported_term_order( $shortcode, $attributes, static function () use ( $taxonomy_attributes, $scope ) {
+			$taxonomy = new \Directorist\Directorist_Listing_Taxonomy( $taxonomy_attributes, $scope );
+			return [ $taxonomy, array_values( (array) $taxonomy->tax_data() ) ];
+		} );
 
 		ob_start();
 
@@ -747,6 +749,29 @@ class TaxonomyCompositionRenderService {
 		$css = is_string( $attributes['_direl_placement_style'] ?? null ) ? trim( (string) $attributes['_direl_placement_style'] ) : '';
 
 		return '' === $css ? '' : '<style>' . $css . '</style>';
+	}
+
+	/** Preserve imported ID order without freezing the query or its pagination. */
+	protected function with_imported_term_order( string $shortcode, array $attributes, callable $render ) {
+		$ids = array_values( array_unique( array_filter( array_map( 'absint', explode( ',', (string) ( $attributes['imported_term_order'] ?? '' ) ) ) ) ) );
+		if ( empty( $ids ) || ! in_array( $attributes['orderby'] ?? 'id', [ 'id', 'term_id' ], true ) ) {
+			return $render();
+		}
+		$taxonomy = 'directorist_all_locations' === $shortcode ? 'at_biz_dir-location' : 'at_biz_dir-category';
+		$cases = [];
+		foreach ( $ids as $rank => $id ) {
+			$cases[] = 'WHEN ' . $id . ' THEN ' . $rank;
+		}
+		$sql = 'CASE t.term_id ' . implode( ' ', $cases ) . ' ELSE ' . count( $ids ) . ' + t.term_id END';
+		$filter = static function ( $orderby, $args, $taxonomies ) use ( $taxonomy, $sql ) {
+			return [ $taxonomy ] === array_values( (array) $taxonomies ) && in_array( $args['orderby'] ?? '', [ 'id', 'term_id' ], true ) ? $sql : $orderby;
+		};
+		add_filter( 'get_terms_orderby', $filter, 10, 3 );
+		try {
+			return $render();
+		} finally {
+			remove_filter( 'get_terms_orderby', $filter, 10 );
+		}
 	}
 
 	/**

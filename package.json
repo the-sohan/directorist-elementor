@@ -1,6 +1,6 @@
 {
   "name": "directorist-elementor",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Elementor integration for Directorist archive layouts, listing cards, and single listing templates.",
   "main": "directorist-elementor.php",
   "scripts": {

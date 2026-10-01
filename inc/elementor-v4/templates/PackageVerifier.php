@@ -169,6 +169,34 @@ class PackageVerifier {
 			);
 		}
 
+		return $this->verify_elementor_compatibility( $manifest );
+	}
+
+	/**
+	 * Reject newer builder data before native import creates any content.
+	 *
+	 * @param array<string,mixed> $manifest Package manifest.
+	 * @return true|WP_Error
+	 */
+	public function verify_elementor_compatibility( array $manifest ) {
+		$required = (string) ( $manifest['requirements']['min_elementor_version'] ?? '' );
+		$exported = (string) ( $manifest['elementor_version'] ?? '' );
+		if ( '' !== $exported && ( '' === $required || version_compare( $exported, $required, '>' ) ) ) {
+			$required = $exported;
+		}
+		$current = defined( 'ELEMENTOR_VERSION' ) ? (string) ELEMENTOR_VERSION : '0';
+		if ( '' !== $required && version_compare( $current, $required, '<' ) ) {
+			return new WP_Error(
+				'directorist_elementor_builder_version',
+				sprintf(
+					/* translators: 1: Required Elementor version, 2: installed version. */
+					__( 'This package requires Elementor %1$s or higher. Current version: %2$s. Update Elementor before importing; no content has been imported.', 'directorist-elementor' ),
+					$required,
+					$current
+				),
+				[ 'status' => 400 ]
+			);
+		}
 		return true;
 	}
 

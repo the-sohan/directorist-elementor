@@ -23,6 +23,29 @@ class TemplateImportRestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
+		register_rest_route( self::REST_NAMESPACE, '/template-import/jobs/(?P<id>[a-f0-9-]{36})', [
+			'methods' => 'GET',
+			'callback' => function ( WP_REST_Request $request ) {
+				$job = ImportJob::load( (string) $request->get_param( 'id' ) );
+				if ( is_wp_error( $job ) ) {
+					return $job;
+				}
+				$busy = $job->is_busy();
+				$response = $job->response();
+				if ( isset( $response['job'] ) ) {
+					$response['job']['busy'] = $busy;
+				}
+				return $response;
+			},
+			'permission_callback' => [ $this, 'permissions_check' ],
+		] );
+		register_rest_route( self::REST_NAMESPACE, '/template-import/jobs/(?P<id>[a-f0-9-]{36})/step', [
+			'methods' => 'POST',
+			'callback' => function ( WP_REST_Request $request ) {
+				return TemplateImportService::get_instance()->step_import_job( (string) $request->get_param( 'id' ) );
+			},
+			'permission_callback' => [ $this, 'permissions_check' ],
+		] );
 		register_rest_route(
 			self::REST_NAMESPACE,
 			'/template-import/catalog',
@@ -78,7 +101,6 @@ class TemplateImportRestController {
 					],
 						'activate_templates' => [
 							'type'    => 'boolean',
-							'default' => false,
 						],
 						'include_templates' => [
 							'type'    => 'boolean',
@@ -90,15 +112,12 @@ class TemplateImportRestController {
 						],
 						'apply_site_settings' => [
 							'type'    => 'boolean',
-							'default' => false,
 						],
 						'apply_template_conditions' => [
 							'type'    => 'boolean',
-							'default' => false,
 						],
 						'set_homepage' => [
 							'type'    => 'boolean',
-							'default' => false,
 						],
 					],
 				]
@@ -255,7 +274,7 @@ class TemplateImportRestController {
 			return $requirements;
 		}
 
-		$result = TemplateImportService::get_instance()->import_item(
+		$result = TemplateImportService::get_instance()->begin_import_job(
 			$item,
 			$this->get_import_options_from_request( $request )
 		);
@@ -312,7 +331,7 @@ class TemplateImportRestController {
 		$args                  = $this->get_import_options_from_request( $request );
 		$args['uploaded_file'] = sanitize_file_name( (string) $file['name'] );
 
-		$result = TemplateImportService::get_instance()->import_downloaded_package( (string) $uploaded['file'], $args );
+		$result = TemplateImportService::get_instance()->begin_import_job( [], $args, (string) $uploaded['file'] );
 
 		if ( is_wp_error( $result ) ) {
 			return $result;
@@ -328,14 +347,17 @@ class TemplateImportRestController {
 	 * @return array<string,mixed>
 	 */
 	private function get_import_options_from_request( WP_REST_Request $request ): array {
-		return [
+		$options = [
 			'conflict_behavior'          => sanitize_key( (string) $request->get_param( 'conflict_behavior' ) ),
-			'activate_templates'        => (bool) $request->get_param( 'activate_templates' ),
 			'include_templates'         => null === $request->get_param( 'include_templates' ) ? true : (bool) $request->get_param( 'include_templates' ),
 			'include_content'           => null === $request->get_param( 'include_content' ) ? true : (bool) $request->get_param( 'include_content' ),
-			'apply_site_settings'       => (bool) $request->get_param( 'apply_site_settings' ),
-			'apply_template_conditions' => (bool) $request->get_param( 'apply_template_conditions' ),
-			'set_homepage'              => (bool) $request->get_param( 'set_homepage' ),
 		];
+		foreach ( [ 'activate_templates', 'apply_site_settings', 'apply_template_conditions', 'set_homepage' ] as $key ) {
+			$value = $request->get_param( $key );
+			if ( null !== $value ) {
+				$options[ $key ] = (bool) $value;
+			}
+		}
+		return $options;
 	}
 }

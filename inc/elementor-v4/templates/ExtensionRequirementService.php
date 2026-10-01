@@ -266,6 +266,19 @@ class ExtensionRequirementService {
 		$plugins = $this->get_installed_plugins();
 		$plugin  = (string) ( $requirement['plugin'] ?? '' );
 		$slug    = sanitize_key( (string) ( $requirement['slug'] ?? '' ) );
+		if ( 'elementor-pro' === $slug ) {
+			$candidates = array_values( array_unique( array_filter( [ $plugin, 'elementor-pro/elementor-pro.php', 'pro-elements/pro-elements.php' ] ) ) );
+			foreach ( $candidates as $candidate ) {
+				if ( isset( $plugins[ $candidate ] ) && $this->is_plugin_active( $candidate ) ) {
+					return $candidate;
+				}
+			}
+			foreach ( $candidates as $candidate ) {
+				if ( isset( $plugins[ $candidate ] ) ) {
+					return $candidate;
+				}
+			}
+		}
 
 		if ( '' !== $plugin && isset( $plugins[ $plugin ] ) ) {
 			return $plugin;

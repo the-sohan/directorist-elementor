@@ -148,7 +148,7 @@ class WidgetRegistrar {
 	 * @return void
 	 */
 	public function register_widgets( $widgets_manager ): void {
-		if ( ! Compatibility::get_instance()->is_supported() ) {
+		if ( ! Compatibility::get_instance()->is_supported() || ! FeatureDependencyManager::get_instance()->are_active() ) {
 			return;
 		}
 

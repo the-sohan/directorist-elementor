@@ -35,7 +35,7 @@ class ElementRegistrar {
 	 * @return void
 	 */
 	public function register_elements( $elements_manager ): void {
-		if ( ! Compatibility::get_instance()->is_supported() ) {
+		if ( ! Compatibility::get_instance()->is_supported() || ! FeatureDependencyManager::get_instance()->are_active() ) {
 			return;
 		}
 

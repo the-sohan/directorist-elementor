@@ -10,8 +10,10 @@ namespace DirectoristElementor\Core;
 use DirectoristElementor\AI\CatalogRegistrar;
 use DirectoristElementor\AI\ElementorGraphRegistrar;
 use DirectoristElementor\ElementorV4\Bootstrap;
+use DirectoristElementor\ElementorV4\FeatureDependencyManager;
 use DirectoristElementor\ElementorV4\Templates\TemplateImportBootstrap;
 use DirectoristElementor\Services\DirectoristDependencyService;
+use DirectoristElementor\Services\UpdateService;
 use DirectoristElementor\Traits\Singleton;
 
 final class Plugin {
@@ -56,8 +58,12 @@ final class Plugin {
 	 * @return void
 	 */
 	protected function define_constants(): void {
-		self::$plugin_path = trailingslashit( dirname( __DIR__, 2 ) );
-		self::$plugin_url  = plugin_dir_url( self::$plugin_path . 'directorist-elementor.php' );
+		self::$plugin_path = \defined( 'DIRECTORIST_ELEMENTOR_PATH' )
+			? DIRECTORIST_ELEMENTOR_PATH
+			: trailingslashit( dirname( __DIR__, 2 ) );
+		self::$plugin_url  = \defined( 'DIRECTORIST_ELEMENTOR_URL' )
+			? DIRECTORIST_ELEMENTOR_URL
+			: plugin_dir_url( self::$plugin_path . 'directorist-elementor.php' );
 	}
 
 	/**
@@ -96,6 +102,8 @@ final class Plugin {
 		( new CatalogRegistrar() )->hooks();
 		( new ElementorGraphRegistrar() )->hooks();
 		DirectoristDependencyService::get_instance();
+		UpdateService::get_instance();
+		FeatureDependencyManager::get_instance();
 		TemplateImportBootstrap::get_instance();
 		Bootstrap::get_instance();
 	}
@@ -118,7 +126,11 @@ final class Plugin {
 		load_plugin_textdomain(
 			'directorist-elementor',
 			false,
-			dirname( plugin_basename( self::$plugin_path . 'directorist-elementor.php' ) ) . '/languages'
+			dirname(
+				\defined( 'DIRECTORIST_ELEMENTOR_BASENAME' )
+					? DIRECTORIST_ELEMENTOR_BASENAME
+					: plugin_basename( self::$plugin_path . 'directorist-elementor.php' )
+			) . '/languages'
 		);
 	}
 
