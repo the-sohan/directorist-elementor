@@ -101,7 +101,7 @@ final class ElementorCoreCandidateFactsProvider implements CandidateRelationship
 	public function read_candidate( Owner $owner, string $document_key, GraphVersion $version, object $candidate ): RelationshipFacts {
 		$current = $this->current( $owner, $document_key, $version );
 		$native = $current->graph();
-		if ( 'complete' !== ( $candidate->completeness ?? null ) || 'complete' !== ( $candidate->consumer_coverage ?? null ) || ! is_array( $candidate->nodes ?? null ) || ! is_array( $candidate->edges ?? null ) || 2000 < count( $candidate->nodes ) || 5000 < count( $candidate->edges ) || $this->canonical->encode( $candidate->document ?? null ) !== $this->canonical->encode( $native->document ) || $this->canonical->encode( $candidate->version ?? null ) !== $this->canonical->encode( $native->version ) ) {
+		if ( 'complete' !== ( $candidate->completeness ?? null ) || ( $candidate->consumer_coverage ?? null ) !== $native->consumer_coverage || ! is_array( $candidate->nodes ?? null ) || ! is_array( $candidate->edges ?? null ) || 2000 < count( $candidate->nodes ) || 5000 < count( $candidate->edges ) || $this->canonical->encode( $candidate->document ?? null ) !== $this->canonical->encode( $native->document ) || $this->canonical->encode( $candidate->version ?? null ) !== $this->canonical->encode( $native->version ) ) {
 			throw new ContractException( 'incomplete_graph', 'Elementor candidate differs from the complete saved document.' );
 		}
 		$source_nodes = array();

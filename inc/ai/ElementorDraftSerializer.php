@@ -93,7 +93,8 @@ final class ElementorDraftSerializer implements BuilderDraftCandidateCompiler {
 	/** Compile one bounded insertion or text refinement against an exact saved page bundle. */
 	public function serialize( string $source_content, object $graph, array $changes ): object {
 		$this->media_dependencies = array();
-		if ( strlen( $source_content ) > self::MAX_SOURCE_BYTES || ! isset( $graph->version->source_hash ) || ! is_string( $graph->version->source_hash ) || ! hash_equals( $graph->version->source_hash, hash( 'sha256', $source_content ) ) || null !== ( $graph->version->editor_epoch ?? null ) || 'elementor' !== ( $graph->document->builder ?? null ) || ! in_array( $graph->document->native_kind ?? null, array_merge( array( 'page' ), self::TEMPLATE_KINDS ), true ) || 'complete' !== ( $graph->completeness ?? null ) || 'complete' !== ( $graph->consumer_coverage ?? null ) ) {
+		$template_copy_coverage = in_array( $graph->document->native_kind ?? null, self::TEMPLATE_KINDS, true ) && 'partial' === ( $graph->consumer_coverage ?? null ) && array() === ( $graph->omissions ?? null );
+		if ( strlen( $source_content ) > self::MAX_SOURCE_BYTES || ! isset( $graph->version->source_hash ) || ! is_string( $graph->version->source_hash ) || ! hash_equals( $graph->version->source_hash, hash( 'sha256', $source_content ) ) || null !== ( $graph->version->editor_epoch ?? null ) || 'elementor' !== ( $graph->document->builder ?? null ) || ! in_array( $graph->document->native_kind ?? null, array_merge( array( 'page' ), self::TEMPLATE_KINDS ), true ) || 'complete' !== ( $graph->completeness ?? null ) || ( 'complete' !== ( $graph->consumer_coverage ?? null ) && ! $template_copy_coverage ) ) {
 			throw new ContractException( 'incomplete_graph', 'Elementor draft needs one complete saved native source.' );
 		}
 		( new JsonDecoder( 2097152, 40 ) )->check( $graph );
