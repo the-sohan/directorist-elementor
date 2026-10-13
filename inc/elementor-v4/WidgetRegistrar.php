@@ -131,7 +131,7 @@ class WidgetRegistrar {
 	protected function __construct() {
 		add_action( 'elementor/widgets/register', [ $this, 'register_widgets' ] );
 
-		if ( class_exists( '\\Elementor\\Plugin' ) ) {
+		if ( did_action( 'elementor/widgets/register' ) && class_exists( '\\Elementor\\Plugin' ) ) {
 			$plugin = \Elementor\Plugin::instance();
 
 			if ( isset( $plugin->widgets_manager ) ) {

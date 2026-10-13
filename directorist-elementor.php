@@ -7,7 +7,7 @@
  * Author URI:      https://directorist.com
  * Text Domain:     directorist-elementor
  * Domain Path:     /languages
- * Version:         1.1
+ * Version:         1.1.1
  * Requires PHP:    8.0
  * Requires at least: 6.5
  * Tested up to:    6.9
@@ -27,7 +27,7 @@ if ( ! defined( 'DIRECTORIST_ELEMENTOR_FILE' ) ) {
 }
 
 if ( ! defined( 'DIRECTORIST_ELEMENTOR_VERSION' ) ) {
-	define( 'DIRECTORIST_ELEMENTOR_VERSION', '1.1' );
+	define( 'DIRECTORIST_ELEMENTOR_VERSION', '1.1.1' );
 }
 
 if ( ! defined( 'DIRECTORIST_ELEMENTOR_PATH' ) ) {

@@ -36,7 +36,7 @@ final class Plugin {
 	 *
 	 * @var string
 	 */
-	public static string $version = '1.1';
+	public static string $version = '1.1.1';
 
 	/**
 	 * Constructor.
