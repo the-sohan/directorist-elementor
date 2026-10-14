@@ -9506,6 +9506,19 @@
 				return;
 			}
 
+			// AddonsKit also registers some Directorist widget names as regular widgets.
+			// Only replace Elementor's element type for our nested widget implementation.
+			const widgetConfig = getElementTypeConfig( widgetType );
+
+			if ( ! widgetConfig.name ) {
+				return;
+			}
+
+			if ( ! widgetConfig.support_nesting ) {
+				registeredElementTypes[ widgetType ] = true;
+				return;
+			}
+
 			const ElementTypeClass = createNestedElementTypeClass( BaseType, nestedRepeater, widgetType );
 
 			if ( ! ElementTypeClass ) {
